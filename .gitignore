@@ -18,3 +18,13 @@ env/
 # File di sistema
 Thumbs.db
 .DS_Store
+
+# Dati di esercizio: non vanno MAI nel repository.
+# Pesi del modello (~40 MB), foto delle allerte, database dello storico,
+# configurazione con dentro token Telegram e password della telecamera.
+VESTA-dati/
+evidenze/
+*.onnx
+*.tar.gz
+*.db
+config.json

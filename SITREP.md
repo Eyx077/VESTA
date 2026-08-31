@@ -105,6 +105,16 @@ Tutto questo nei prossimi giorni."*
   ancora, quale comprare). Da li' dipende tutto: URL RTSP, credenziali, se sta
   sulla stessa rete della sede o dietro un router. Serve anche sapere dove sara'
   puntata, per le zone da ignorare.
+- **MATERIA PRIMA PER LA WIKI, GIA' RACCOLTA (31/08/2026).** Otto agenti hanno
+  letto tutto il codice e prodotto la mappa fattuale completa -- ciclo passo per
+  passo, schema del database, ogni criterio del Modello B, ogni stringa d'errore
+  con causa e rimedio, 24+ scenari di guasto, critica dell'interfaccia. Sta in:
+  `D:\Temp\claude\C--Users-Tommaso-Pieri-Desktop-VESTA\89667e8f-b2b8-447e-9ecb-2d818e7cfebb\tasks\w45pdczo7.output`
+  (454 KB JSON, chiavi: motore, temporale, server-ui, rilevatore-telegram,
+  cli-installazione, guasti-avvio, guasti-esercizio, critica-ui).
+  **Leggilo a pezzi, una chiave alla volta**, non tutto insieme. Se il file di
+  scratch e' stato ripulito, si rigenera con lo script in
+  `.claude/projects/.../workflows/scripts/vesta-mappa-per-wiki-wf_7af8e10c-9d8.js`.
 - **C. Una wiki.** Non note sparse: un documento unico che spieghi (1) come
   funziona VESTA, (2) come si usa giorno per giorno, (3) cosa fare quando
   qualcosa non va. Il pubblico sono i **volontari VAB, non tecnici**. Va scritta
