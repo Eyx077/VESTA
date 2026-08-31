@@ -131,13 +131,15 @@ con tutto quello che comporta per un'associazione. Puntata su un crinale
 boscato a chilometri, il problema semplicemente non esiste. E' anche la
 posizione che funziona meglio.
 
-**La password della telecamera finisce in chiaro nell'interfaccia.** L'ho
-trovato scrivendo questa pagina: `Config.pubblica()` (`config.py:235-239`)
-maschera il token di Telegram ma **non** il campo `sorgente`, che contiene
-`rtsp://utente:password@...`. Chiunque apra l'interfaccia la legge. Con
-`ascolta_lan` spento e' solo chi sta a quel PC; con `ascolta_lan` acceso e'
-tutta la rete della sede. **Da correggere prima di mettere una telecamera
-vera.**
+**La password della telecamera non esce piu' in chiaro** -- ma c'e' voluta una
+correzione. Scrivendo questa pagina avevo trovato che `Config.pubblica()`
+mascherava il token di Telegram ma **non** il campo `sorgente`, che contiene
+`rtsp://utente:password@...`: chiunque aprisse l'interfaccia la leggeva.
+Corretto il 31/08/2026 (commit `6cf3e82`): adesso `/api/config` e `/api/stato`
+restituiscono `rtsp://utente:***@...`, e risalvare le impostazioni non
+sovrascrive il valore vero con la maschera. Resta valido il consiglio di
+tenere `ascolta_lan` spento se non ti serve: le API di comando **non hanno
+ancora autenticazione**.
 
 ---
 
