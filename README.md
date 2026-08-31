@@ -13,7 +13,7 @@ con una rete neurale (YOLO/Pyronear) e avvisa su Telegram — ma solo dopo aver
 verificato che il rilevamento persista nella stessa zona per più minuti,
 eliminando i falsi allarmi che rendono inutile qualsiasi sistema di allerta.
 
-Pensato per la squadra **VAB Toscana**.
+Pensato per **VAB Toscana**.
 
 ## Caratteristiche
 
