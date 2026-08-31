@@ -1,0 +1,227 @@
+# Project VESTA
+
+Rilevamento precoce di incendi boschivi da telecamera fissa: un fotogramma al
+minuto, verifica temporale su piu' minuti, allerta su Telegram.
+
+Applicazione desktop. Una versione sola, ~70 MB, gira su qualunque PC.
+
+---
+
+## In due minuti
+
+**Doppio clic su `VESTA.bat`.** Si apre un menu:
+
+```
+  1. Avvia VESTA
+  2. Installa o aggiorna
+  3. Scarica i pesi
+  4. Collauda (misura ritardo e falsi allarmi)
+  5. Diagnostica: cosa c'e' e cosa manca
+  6. Prove automatiche
+```
+
+La prima volta si sceglie **2**, poi **1**. Si apre una finestra sua — non una
+scheda del browser. Impostazioni → indirizzo RTSP della telecamera, token del
+bot Telegram, salva.
+
+Da terminale c'e' `python vesta.py <comando>`, con gli stessi comandi.
+
+---
+
+## Niente GPU, e non e' una rinuncia
+
+VESTA gira **solo su CPU**, con ONNX Runtime. Non e' una versione ridotta:
+e' l'unica versione.
+
+A un fotogramma al minuto hai **60 secondi di budget**. Misurato su un i5-12400F
+con i pesi `rapid-raccoon`:
+
+| | senza tiling | con tiling |
+|---|---:|---:|
+| CPU piena (12 thread) | 0,20 s | 0,61 s |
+| 2 thread (simula un PC datato) | 0,35 s | **1,05 s** |
+
+Meno del 2% del minuto. Un PC del 2014 ha core piu' lenti — diciamo quattro
+volte — e siamo comunque a ~4 secondi su 60.
+
+C'era anche un profilo con PyTorch + CUDA + Ultralytics. Costava 2,5 GB di
+dipendenze invece di 70 MB, due percorsi di codice da provare invece di uno, e
+la licenza **AGPL-3.0** di Ultralytics addosso al progetto — per guadagnare
+tempo su un budget gia' vuoto al 98%. E' stato tolto.
+
+**La GPU serve per addestrare, non per sorvegliare**, e si addestra su Colab
+una volta ogni tanto. E' la ragione per cui in sede non serve comprare niente.
+
+C'era anche un modo "centrale + nodo" per distribuire il lavoro su due PC,
+nato quando si pensava che la macchina di sede non ce l'avrebbe fatta. Non e'
+vero, e non c'e' piu': tornera' il giorno che ci saranno due telecamere.
+
+---
+
+## Come decide
+
+```
+   dorme
+     │
+     ▼  allo scoccare del minuto
+   cattura un fotogramma ─────────── watchdog se la telecamera tace
+     │
+     ▼
+   Modello A — rete neurale (YOLO11s Pyronear), soglia BASSA di proposito
+     │
+     ▼
+   FILTRO DI PERSISTENZA — K rilevazioni su N minuti NELLA STESSA ZONA
+     │                     (predefinito: 3 su 10)
+     ▼
+   Modello B — verifica temporale: cresce? sale? resta ancorata a terra?
+     │          bordi morbidi? la variazione e' locale o e' tutto il frame?
+     ▼
+   storico (SEMPRE, anche gli scarti) → pausa admin → Telegram → cooldown
+```
+
+**Perche' niente burst a 2 secondi.** In sei secondi un pennacchio e' identico a
+se stesso. Cio' che lo distingue da nebbia, nuvole basse, foschia e polvere e'
+la dinamica su 2-10 minuti. Al posto del burst c'e' un buffer degli ultimi 12
+fotogrammi al minuto.
+
+**Perche' il filtro di persistenza e' il pezzo piu' importante.** Una telecamera
+produce 1440 fotogrammi al giorno. Con l'1% di falsi positivi per fotogramma
+sono 14 allarmi falsi al giorno, e la squadra smette di guardare il telefono in
+una settimana. Con K=3 su N=10 e ancoraggio spaziale servono tre errori
+indipendenti nella stessa cella entro dieci minuti: la probabilita' crolla di
+circa tre ordini di grandezza. Costa (K−1) minuti di ritardo, che su un
+incendio boschivo non cambiano niente.
+
+**Perche' il Modello B non e' una seconda rete.** Due reti addestrate sugli
+stessi dati sbagliano insieme: la "doppia conferma" vale molto meno di quanto
+sembri. Il Modello B guarda una grandezza diversa — l'evoluzione geometrica
+della regione — quindi i suoi errori sono davvero scorrelati.
+
+---
+
+## I pesi
+
+Vengono da [Pyronear](https://pyronear.org), associazione francese che gestisce
+una rete di telecamere antincendio con i vigili del fuoco (SDIS). Apache-2.0.
+
+Sono addestrati su fumo ripreso da **torri di avvistamento**: telecamera fissa,
+pennacchio lontano, incendio nascente. E' esattamente questo caso d'uso.
+
+```
+python vesta.py dati --elenco      quali rilasci ci sono
+python vesta.py dati --scarica     scarica i pesi ONNX
+```
+
+> **Non usare FLAME.** E' ripreso da drone, su incendi gia' sviluppati, da
+> vicino. Dominio sbagliato: il modello valida bene e sul campo non vede
+> niente. E' l'errore piu' costoso di questo tipo di progetto.
+
+---
+
+## Addestrare (fuori da VESTA)
+
+Il fine-tuning si fa **su Colab**, non su questa macchina: e' un lavoro che si
+fa una volta ogni tanto, richiede una GPU e 3,3 GB di dataset, e non ha senso
+tenerne le dipendenze installate in sede tutto l'anno. Si allena su
+`pyronear/pyro-sdis`, si esporta in ONNX, si copia il file e si punta
+`pesi_personali` dalle Impostazioni.
+
+Il salto vero lo fanno **i tuoi** fotogrammi: 200-500 immagini del tuo
+panorama, annotate in formato YOLO, meta' con fumo e meta' senza ma difficili
+(nebbia, controluce, polvere). Spostano l'accuratezza sul tuo sito piu' di
+altre diecimila immagini generiche.
+
+*(Gli script di addestramento che stavano qui sono in `_archivio/`.)*
+
+---
+
+## Misurare (la parte che quasi nessuno fa)
+
+L'accuratezza per fotogramma non dice niente. Le domande vere sono due:
+
+```
+python vesta.py collauda --incendio ./sequenza --ignizione 40
+python vesta.py collauda --negativo ./settimana_tranquilla
+python vesta.py collauda --incendio A --negativo B --griglia
+```
+
+(oppure la voce **4** del menu di `VESTA.bat`, che le chiede a domande)
+
+1. **quanto ci mette** — minuti fra ignizione e allerta
+   (riferimento: SmokeyNet su FIgLib, 3,12 minuti medi)
+2. **quanto rompe** — falsi allarmi per telecamera-giorno
+   (sopra 1 al giorno il sistema vale zero, per quanto buono sia il modello)
+
+Il set negativo migliore lo produci tu: lascia girare VESTA una settimana con
+l'invio spento e la cartella `evidenze` diventa il tuo banco di prova, con la
+tua nebbia e i tuoi camini.
+
+---
+
+## L'azimut
+
+Ogni allerta riporta la direzione bussola della colonna. Per una squadra
+"fumo a 212°, SSO" vale dieci volte piu' di una foto.
+
+Si calibra una volta: punta due riferimenti noti sull'orizzonte, misurane la
+direzione con una bussola, e ricava campo visivo e azimut del centro.
+Impostazioni → Geometria.
+
+Con **due** telecamere in punti diversi, l'intersezione dei due azimut ti da'
+la posizione dell'incendio — e la conferma piu' solida che esista, perche' due
+telecamere non condividono ne' l'ottica ne' gli artefatti.
+
+---
+
+## Struttura
+
+```
+VESTA.bat                   l'unico file da aprire: menu a numeri
+vesta.py                    l'unico comando: instrada i sottocomandi
+avvia.py                    avvia la sorveglianza
+vesta/
+  config.py                 configurazione persistente
+  rilevatori.py             ONNX su CPU, piu' un ripiego senza pesi
+  sorgenti.py               RTSP, USB, cartella, video, sintetica
+  temporale.py              buffer, filtro di persistenza, Modello B
+  motore.py                 il ciclo, storico SQLite, evidenze
+  notifiche.py              Telegram
+  server.py                 API locale, interfaccia, finestra desktop
+  web/                      interfaccia (nessuna risorsa da internet)
+strumenti/
+  setup.py                  verifica ambiente, scarica i pesi
+  collauda.py               ritardo di rilevazione e falsi allarmi
+prove/
+  test_vesta.py             prove automatiche (python vesta.py prove)
+_archivio/                  roba tolta, tenuta per sicurezza: si puo' cancellare
+```
+
+Dati, pesi, storico ed evidenze finiscono in `~/VESTA-dati` (cambiabile con la
+variabile d'ambiente `VESTA_DATI`).
+
+---
+
+## Limiti dichiarati
+
+- **Di notte il sistema e' cieco.** Niente luce, niente fumo visibile. Diversi
+  inneschi dolosi sono notturni: va detto alla squadra, non nascosto.
+- **Non sostituisce la vigilanza umana.** Ogni allerta va verificata prima di
+  muovere una squadra. Il messaggio Telegram lo dice esplicitamente.
+- **I falsi positivi che incontrerai davvero**, in ordine: nebbia mattutina e
+  nubi basse, foschia in controluce all'alba, polvere da strade bianche e mezzi
+  agricoli, abbruciamenti autorizzati (che *sono* fumo: serve una whitelist),
+  camini d'inverno, ragnatele sull'obiettivo, auto-esposizione della telecamera.
+  Contro le zone fisse c'e' la maschera statica; contro il resto, il filtro
+  temporale.
+
+---
+
+## Licenze
+
+Codice VESTA: usalo come vuoi.
+Pesi e dataset Pyronear: Apache-2.0.
+OpenCV: BSD. ONNX Runtime: MIT. FastAPI: MIT.
+
+**Nessuna dipendenza copyleft.** Ultralytics e' AGPL-3.0 ed e' uscito insieme
+al profilo GPU: e' uno dei motivi per cui e' stato tolto. Se un giorno VESTA
+passa a un'altra sezione VAB, non si porta dietro obblighi di licenza.

@@ -1,0 +1,19 @@
+# Project VESTA - dipendenze, tutte quante.
+#
+# Installazione complessiva ~70 MB. Niente PyTorch, niente CUDA, niente
+# ultralytics: VESTA gira su onnxruntime e basta, perche' a un fotogramma al
+# minuto un'inferenza su CPU costa circa un secondo e la GPU non servirebbe
+# a nulla. (Vedi la misura in vesta/config.py.)
+#
+# ATTENZIONE a opencv: qui usiamo la variante "headless", senza interfaccia
+# grafica, che e' quella giusta per un servizio. Se sulla macchina e' gia'
+# installato 'opencv-python' normale vanno in conflitto -- due pacchetti che
+# forniscono lo stesso modulo cv2. L'installatore lo toglie prima.
+opencv-python-headless>=4.8
+numpy>=1.24
+onnxruntime>=1.16
+fastapi>=0.110
+uvicorn>=0.27
+requests>=2.31
+huggingface_hub>=0.23
+onnx>=1.16          # solo per le prove: costruisce un ONNX finto in prove/crea_onnx_finto.py

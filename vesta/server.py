@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Project VESTA -- vesta/server.py
+L'applicazione: motore + interfaccia + endpoint per i nodi.
+
+PERCHE' UN'INTERFACCIA WEB LOCALE E NON ELECTRON
+------------------------------------------------
+Electron significa un Chromium intero: ~150 MB di download e 200-300 MB di RAM
+occupata prima ancora di mostrare un pixel. Su un PC datato -- che e' il
+vincolo del progetto -- e' proprio la parte che non ti puoi permettere.
+
+Un server locale piu' una pagina servita al browser costa qualche MB, usa il
+motore WebView2 che su Windows c'e' gia', e in piu' ti regala tre cose che
+Electron non ti da':
+
+  - la apri dal PC in sede, dal tuo, e dal telefono in caposquadra,
+    tutti sulla stessa pagina, senza installare niente
+  - se il PC e' senza monitor (un fisso in un armadio) la controlli comunque
+  - l'interfaccia puo' morire senza portarsi dietro la vigilanza: il motore
+    e' un thread separato che continua a girare
+
+E resta un'app desktop a tutti gli effetti, non una scheda del browser:
+apri_finestra() qui sotto la apre in modalita' '--app', senza barra degli
+indirizzi e con un'icona sua sulla barra delle applicazioni.
+"""
+
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import threading
+import webbrowser
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import cv2
+import numpy as np
+from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+
+from . import config as cfgmod
+from .config import Config, FILE_CONFIG
+from .motore import MotoreVesta, configura_log, log
+
+CARTELLA_WEB = Path(__file__).parent / "web"
+
+
+# =============================================================================
+# APPLICAZIONE
+# =============================================================================
+
+class ApplicazioneVesta:
+    def __init__(self, config: Config) -> None:
+        self.config = config
+        self.motore = MotoreVesta(config)
+        self.app = FastAPI(title="Project VESTA", docs_url=None, redoc_url=None)
+        self._rotte()
+
+    # -- rotte ---------------------------------------------------------------
+
+    def _rotte(self) -> None:
+        app = self.app
+
+        # --- pagina ---------------------------------------------------------
+        @app.get("/", response_class=HTMLResponse)
+        def pagina():
+            f = CARTELLA_WEB / "index.html"
+            if not f.exists():
+                return HTMLResponse("<h1>VESTA</h1><p>Interfaccia non trovata.</p>", 500)
+            return HTMLResponse(f.read_text(encoding="utf-8"))
+
+        @app.get("/stile.css")
+        def stile():
+            return FileResponse(CARTELLA_WEB / "stile.css", media_type="text/css")
+
+        @app.get("/app.js")
+        def script():
+            return FileResponse(CARTELLA_WEB / "app.js", media_type="application/javascript")
+
+        # --- stato ----------------------------------------------------------
+        @app.get("/api/stato")
+        def stato():
+            return JSONResponse(self.motore.istantanea())
+
+        @app.get("/api/diagnostica")
+        def diagnostica():
+            d = cfgmod.diagnostica()
+            d["cartella_dati"] = str(cfgmod.CARTELLA_DATI)
+            d["pesi_trovati"] = [str(p.relative_to(cfgmod.CARTELLA_PESI))
+                                 for p in sorted(cfgmod.CARTELLA_PESI.glob("**/*"))
+                                 if p.is_file() and p.suffix in {".pt", ".onnx", ".gz"}]
+            return JSONResponse(d)
+
+        @app.get("/api/anteprima.jpg")
+        def anteprima():
+            dati = self.motore.ultimo_jpeg
+            if not dati:
+                return Response(_immagine_di_attesa(), media_type="image/jpeg")
+            return Response(dati, media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store"})
+
+        @app.get("/api/eventi")
+        def eventi(limite: int = Query(80, ge=1, le=1000), solo_allerte: bool = False):
+            return JSONResponse(self.motore.storico.ultimi(limite, solo_allerte))
+
+        @app.get("/api/evidenza/{evento_id}")
+        def evidenza(evento_id: int):
+            righe = [e for e in self.motore.storico.ultimi(1000) if e["id"] == evento_id]
+            if not righe or not righe[0].get("evidenza"):
+                raise HTTPException(404, "nessuna evidenza per questo evento")
+            percorso = Path(righe[0]["evidenza"])
+            if not percorso.exists():
+                raise HTTPException(404, "file di evidenza mancante")
+            return FileResponse(percorso, media_type="image/jpeg")
+
+        # --- comandi --------------------------------------------------------
+        @app.post("/api/comando")
+        def comando(corpo: Dict[str, Any] = Body(...)):
+            azione = str(corpo.get("azione", "")).lower()
+            try:
+                if azione == "avvia":
+                    self.motore.avvia()
+                    esito = "motore avviato"
+                elif azione == "ferma":
+                    self.motore.ferma()
+                    esito = "motore fermato"
+                elif azione == "ciclo":
+                    self.motore.forza_ciclo()
+                    esito = "analisi forzata"
+                elif azione in {"pausa", "riprendi"}:
+                    self.config.pausa_admin = (azione == "pausa")
+                    self.motore.config.pausa_admin = self.config.pausa_admin
+                    self.config.salva()
+                    esito = "notifiche in pausa" if self.config.pausa_admin else "notifiche riattivate"
+                elif azione == "prova_telegram":
+                    e = self.motore.notificatore.prova()
+                    esito = e.dettaglio
+                else:
+                    raise HTTPException(400, f"azione sconosciuta: {azione}")
+            except HTTPException:
+                raise
+            except Exception as exc:
+                raise HTTPException(500, f"{type(exc).__name__}: {exc}")
+            return {"ok": True, "esito": esito, "stato": self.motore.istantanea()}
+
+        # --- configurazione -------------------------------------------------
+        @app.get("/api/config")
+        def leggi_config():
+            return JSONResponse(self.config.pubblica())
+
+        @app.post("/api/config")
+        def scrivi_config(corpo: Dict[str, Any] = Body(...)):
+            corpo = {k: v for k, v in corpo.items() if v != "***"}
+            nuova = Config(**{**vars(self.config), **{}})
+            nuova.aggiorna(corpo)
+            pesanti = self.motore.applica_config(nuova)
+            self.config = nuova
+            self.config.salva()
+            return {
+                "ok": True,
+                "riavvio_necessario": pesanti,
+                "config": self.config.pubblica(),
+            }
+
+        @app.get("/api/salute")
+        def salute():
+            return {"ok": True, "attivo": self.motore.attivo, "cicli": self.motore.cicli}
+
+    # -- avvio ---------------------------------------------------------------
+
+    def esegui(self) -> None:
+        import uvicorn
+
+        host = "0.0.0.0" if self.config.ascolta_lan else "127.0.0.1"
+        indirizzo = f"http://127.0.0.1:{self.config.porta}"
+
+        print(_intestazione(self.config, indirizzo))
+        try:
+            self.motore.avvia()
+        except SystemExit as exc:
+            print(f"\n[!] Il motore non e' partito: {exc}\n"
+                  f"    L'interfaccia si apre comunque: usala per configurare.\n")
+        except Exception as exc:
+            log.exception("avvio motore fallito")
+            print(f"\n[!] Il motore non e' partito: {exc}\n")
+
+        if self.config.apri_browser:
+            threading.Timer(1.2, lambda: apri_finestra(indirizzo)).start()
+
+        try:
+            uvicorn.run(self.app, host=host, port=self.config.porta, log_level="warning")
+        finally:
+            self.motore.ferma()
+
+
+# =============================================================================
+# SUPPORTO
+# =============================================================================
+
+def apri_finestra(indirizzo: str) -> str:
+    """
+    Apre VESTA come una finestra sua, non come una scheda del browser.
+
+    Edge (e Chrome) hanno una modalita' '--app' che mostra la pagina senza
+    barra degli indirizzi, senza schede e con un'icona propria sulla barra
+    delle applicazioni: a vederla e' un'applicazione desktop. Costa zero,
+    perche' il motore WebView2 e' gia' dentro Windows -- mentre impacchettare
+    un Chromium con Electron vorrebbe dire ~150 MB di scarico e 200-300 MB di
+    RAM occupata prima ancora di mostrare un pixel. Su un PC datato, che e' il
+    vincolo del progetto, e' proprio la parte che non ci si puo' permettere.
+
+    Se non trova ne' Edge ne' Chrome ripiega sul browser predefinito: peggio
+    esteticamente, identico come funzionamento.
+    """
+    candidati = [
+        Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
+        / "Microsoft/Edge/Application/msedge.exe",
+        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+        / "Microsoft/Edge/Application/msedge.exe",
+        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+        / "Google/Chrome/Application/chrome.exe",
+    ]
+    profilo = cfgmod.CARTELLA_DATI / "finestra"
+    for esclusivo in candidati:
+        if not esclusivo.exists():
+            continue
+        try:
+            subprocess.Popen(
+                [str(esclusivo), f"--app={indirizzo}",
+                 f"--user-data-dir={profilo}", "--window-size=1280,860"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            return esclusivo.stem
+        except Exception as exc:
+            log.warning("finestra con %s fallita: %s", esclusivo.name, exc)
+    webbrowser.open(indirizzo)
+    return "browser"
+
+
+def _ip_locale() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def _intestazione(config: Config, indirizzo: str) -> str:
+    righe = [
+        "",
+        "  ┌──────────────────────────────────────────────────────────┐",
+        "  │  PROJECT VESTA — rilevamento precoce di incendi boschivi │",
+        "  └──────────────────────────────────────────────────────────┘",
+        f"   postazione   {config.postazione}",
+        f"   rilevatore   ONNX su CPU, {config.imgsz}px"
+        f"{', tiling ' + str(config.tile_lato) + 'px' if config.tiling else ''}",
+        f"   sorgente     {config.sorgente}",
+        f"   interfaccia  {indirizzo}",
+    ]
+    if config.ascolta_lan:
+        righe.append(f"   in rete      http://{_ip_locale()}:{config.porta}   "
+                     f"(altri PC e telefono)")
+    righe += ["", "   Ctrl+C per chiudere.", ""]
+    return "\n".join(righe)
+
+
+def _immagine_di_attesa() -> bytes:
+    tela = np.full((360, 640, 3), 38, np.uint8)
+    cv2.putText(tela, "in attesa del primo fotogramma", (110, 190),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (150, 150, 150), 1, cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", tela)
+    return buf.tobytes() if ok else b""
+
+
+def crea_applicazione(config: Optional[Config] = None) -> ApplicazioneVesta:
+    configura_log()
+    cfgmod.prepara_cartelle()
+    return ApplicazioneVesta(config or Config.carica())

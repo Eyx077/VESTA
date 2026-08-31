@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project VESTA</title>
+<link rel="stylesheet" href="/stile.css">
+</head>
+<body>
+
+<header class="testa">
+  <div class="marchio">
+    <div class="occhiello">Rilevamento precoce incendi boschivi</div>
+    <h1>Project <span>VESTA</span></h1>
+  </div>
+  <div class="identita">
+    <div class="postazione" id="postazione">—</div>
+    <div class="chip-riga">
+      <span class="chip" id="chip-rilevatore">rilevatore —</span>
+      <span class="chip" id="chip-modello">modello —</span>
+    </div>
+  </div>
+  <div class="stato-blocco">
+    <div class="stato" id="stato"><i class="pallino"></i><span id="stato-testo">connessione…</span></div>
+    <div class="sotto-stato" id="sotto-stato">&nbsp;</div>
+    <button class="btn minuscolo tema" id="btn-tema" type="button"
+            title="Alterna tema chiaro e scuro">tema</button>
+  </div>
+</header>
+
+<div class="avviso" id="avviso" hidden></div>
+
+<main>
+
+  <section class="pannello vista">
+    <div class="pannello-testa">
+      <h2>Ultimo fotogramma</h2>
+      <span class="ora" id="ora-frame">—</span>
+    </div>
+    <div class="cornice">
+      <img id="anteprima" alt="ultimo fotogramma analizzato">
+      <div class="didascalia" id="didascalia"></div>
+    </div>
+    <div class="comandi">
+      <button class="btn primario" id="btn-avvia">Avvia vigilanza</button>
+      <button class="btn" id="btn-ferma">Ferma</button>
+      <button class="btn" id="btn-ciclo">Analizza adesso</button>
+      <button class="btn" id="btn-pausa">Sospendi notifiche</button>
+      <button class="btn tenue" id="btn-telegram">Prova Telegram</button>
+    </div>
+    <div class="esito-comando" id="esito-comando"></div>
+  </section>
+
+  <section class="pannello misure">
+    <div class="pannello-testa"><h2>Misure</h2><span class="ora">ultimi 7 giorni</span></div>
+    <div class="griglia-kpi">
+      <div class="kpi"><div class="kpi-valore" id="kpi-cicli">—</div><div class="kpi-nome">cicli eseguiti</div></div>
+      <div class="kpi"><div class="kpi-valore ambra" id="kpi-allerte">—</div><div class="kpi-nome">allerte inviate</div></div>
+      <div class="kpi"><div class="kpi-valore" id="kpi-algiorno">—</div><div class="kpi-nome">allerte / giorno</div></div>
+      <div class="kpi"><div class="kpi-valore" id="kpi-scartati">—</div><div class="kpi-nome">fermate dal Modello B</div></div>
+    </div>
+    <dl class="dettagli" id="dettagli"></dl>
+  </section>
+
+  <section class="pannello sistema">
+    <div class="pannello-testa"><h2>Sistema</h2><span class="ora" id="cartella-dati"></span></div>
+    <dl class="dettagli" id="diagnostica"></dl>
+  </section>
+
+  <section class="pannello flusso">
+    <div class="pannello-testa">
+      <h2>Flusso eventi</h2>
+      <label class="interruttore"><input type="checkbox" id="solo-allerte"> solo allerte</label>
+    </div>
+    <div class="tabella-avvolgi">
+      <table class="tabella">
+        <thead><tr>
+          <th>ora</th><th>esito</th><th>rete A</th><th>persistenza</th>
+          <th>verifica B</th><th>azimut</th><th></th>
+        </tr></thead>
+        <tbody id="eventi"><tr><td colspan="7" class="vuoto">nessun evento</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pannello impostazioni">
+    <div class="pannello-testa">
+      <h2>Impostazioni</h2>
+      <button class="btn minuscolo" id="btn-apri-imp">apri</button>
+    </div>
+    <form id="modulo" hidden>
+
+      <fieldset>
+        <legend>Postazione e sorgente</legend>
+        <label>Nome postazione <input name="postazione" type="text"></label>
+        <label>Sorgente <input name="sorgente" type="text" placeholder="rtsp://… oppure 0, una cartella, sintetica"></label>
+        <label class="riga-doppia">
+          <span>Tiling <input name="tiling" type="checkbox"></span>
+          <small>analizza a tasselli: vede meglio il fumo lontano, costa ~1 s in piu'</small>
+        </label>
+        <label>Intervallo (secondi) <input name="intervallo_sec" type="number" min="5" max="3600"></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Soglie e filtro temporale</legend>
+        <label>Soglia rete A <input name="soglia_modello_a" type="number" step="0.05" min="0" max="1"></label>
+        <label>Soglia verifica B <input name="soglia_verifica_b" type="number" step="0.05" min="0" max="1"></label>
+        <label>Persistenza K (rilevazioni) <input name="persistenza_k" type="number" min="1" max="10"></label>
+        <label>Finestra N (minuti) <input name="persistenza_n" type="number" min="2" max="60"></label>
+        <label>Cooldown (minuti) <input name="cooldown_minuti" type="number" min="1" max="240"></label>
+        <p class="nota">Alzare K riduce i falsi allarmi e ritarda l'allerta di (K−1) minuti.
+        Abbassare la soglia A senza alzare K e' il modo piu' rapido per essere sommersi di notifiche.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Geometria — per dire alla squadra dove guardare</legend>
+        <label>Campo visivo orizzontale (gradi) <input name="fov_gradi" type="number" step="1" min="5" max="180"></label>
+        <label>Azimut del centro inquadratura (gradi bussola) <input name="azimut_centro" type="number" step="1" min="0" max="359"></label>
+        <p class="nota">Si calibra una volta: punta due riferimenti noti sull'orizzonte,
+        misura la loro direzione con una bussola, e ricava questi due numeri.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Allerta Telegram</legend>
+        <label>Token del bot <input name="telegram_token" type="password" placeholder="lascia vuoto per non cambiarlo"></label>
+        <label>Chat ID <input name="telegram_chat_id" type="text"></label>
+        <label class="riga"><input name="invio_reale" type="checkbox"> invio reale (senza spunta scrive solo nel log)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Rete</legend>
+        <label>Porta <input name="porta" type="number" min="1024" max="65535"></label>
+        <label class="riga"><input name="ascolta_lan" type="checkbox"> raggiungibile dagli altri PC della rete</label>
+      </fieldset>
+
+      <div class="comandi">
+        <button class="btn primario" type="submit">Salva</button>
+        <span class="esito-comando" id="esito-config"></span>
+      </div>
+    </form>
+  </section>
+
+
+</main>
+
+<footer>
+  Sistema di supporto alla vigilanza. Verificare sempre prima di muovere la squadra.
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,289 @@
+/* Project VESTA -- interfaccia locale.
+   Nessun font o risorsa da internet: l'applicazione deve funzionare in una
+   sede senza connessione. Niente CDN, niente Tailwind, niente Google Fonts:
+   se la linea cade la pagina deve restare identica, perche' e' proprio nei
+   giorni brutti che serve.
+
+   IDENTITA'
+   ---------
+   Arancione alta visibilita' e giallo segnale su ardesia-navy: sono i colori
+   dell'antincendio boschivo, quelli delle divise e dei mezzi. L'arancione e'
+   riservato a cio' che richiede attenzione -- allerte, valori fuori norma --
+   e non viene mai usato per decorare, altrimenti smette di voler dire
+   qualcosa.
+
+   Tutti i colori stanno qui dentro. Per cambiare l'aspetto dell'intera
+   applicazione si toccano queste righe e nient'altro. */
+
+:root{
+  /* --- tema scuro: e' il predefinito, si veglia soprattutto di notte --- */
+  --fondo:#0e1620;
+  --fondo-2:#131e2a;
+  --pannello:rgba(21,33,46,.72);
+  --pannello-solido:#15212e;
+  --pannello-alto:#1b2937;
+  --bordo:#2a3c4e;
+  --bordo-tenue:#223243;
+  --testo:#e8eef4;
+  --testo-tenue:#9db0c2;
+  --testo-fioco:#6b8096;
+  --ambra:#ff7a1a;            /* arancione alta visibilita' */
+  --ambra-scuro:#a84c00;
+  --giallo:#ffc72c;           /* giallo segnale */
+  --verde:#4fb477;
+  --rosso:#e2452f;
+  --velo:rgba(255,255,255,.04);
+  --alone:0 1px 2px rgba(0,0,0,.4);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --sans:"Segoe UI",Inter,system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+  --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+}
+
+/* --- tema chiaro: se il sistema lo chiede, o se lo si sceglie a mano ---
+   L'arancione qui e' piu' scuro: #ff7a1a su bianco non ha contrasto
+   sufficiente per un testo, e questa e' un'interfaccia che si legge di
+   corsa. */
+@media (prefers-color-scheme: light){
+  :root:not([data-tema="scuro"]){
+    --fondo:#f2f5f8;
+    --fondo-2:#e7edf3;
+    --pannello:rgba(255,255,255,.78);
+    --pannello-solido:#ffffff;
+    --pannello-alto:#ffffff;
+    --bordo:#c7d3df;
+    --bordo-tenue:#dbe3eb;
+    --testo:#16222e;
+    --testo-tenue:#45596c;
+    --testo-fioco:#68798a;
+    --ambra:#c94f06;
+    --ambra-scuro:#a03f00;
+    --giallo:#a87400;
+    --verde:#2e7d4f;
+    --rosso:#c0341d;
+    --velo:rgba(14,22,32,.03);
+    --alone:0 1px 2px rgba(14,22,32,.08);
+  }
+}
+:root[data-tema="chiaro"]{
+  --fondo:#f2f5f8;
+  --fondo-2:#e7edf3;
+  --pannello:rgba(255,255,255,.78);
+  --pannello-solido:#ffffff;
+  --pannello-alto:#ffffff;
+  --bordo:#c7d3df;
+  --bordo-tenue:#dbe3eb;
+  --testo:#16222e;
+  --testo-tenue:#45596c;
+  --testo-fioco:#68798a;
+  --ambra:#c94f06;
+  --ambra-scuro:#a03f00;
+  --giallo:#a87400;
+  --verde:#2e7d4f;
+  --rosso:#c0341d;
+  --velo:rgba(14,22,32,.03);
+  --alone:0 1px 2px rgba(14,22,32,.08);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--fondo); color:var(--testo);
+  font-family:var(--sans); font-size:14px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+  /* due aloni tenui dietro il vetro: senza qualcosa da sfocare, il
+     backdrop-filter dei pannelli non si vedrebbe */
+  background-image:
+    radial-gradient(1100px 600px at 12% -8%, rgba(255,122,26,.09), transparent 60%),
+    radial-gradient(900px 500px at 92% 4%, rgba(255,199,44,.05), transparent 62%);
+  background-attachment:fixed;
+}
+
+/* ---------- testata ---------- */
+.testa{
+  display:grid; grid-template-columns:1fr auto auto; gap:28px; align-items:center;
+  padding:22px 28px 20px; border-bottom:1px solid var(--bordo);
+  background:linear-gradient(180deg,var(--fondo-2),var(--fondo));
+}
+.occhiello{
+  font-size:10px; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--ambra); margin-bottom:4px;
+}
+.testa h1{
+  font-family:var(--serif); font-size:27px; font-weight:400;
+  margin:0; letter-spacing:.01em;
+}
+.testa h1 span{color:var(--ambra)}
+.identita{text-align:right}
+.postazione{font-family:var(--serif); font-size:15px; color:var(--testo-tenue); margin-bottom:6px}
+.chip-riga{display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap}
+.chip{
+  font-size:10.5px; letter-spacing:.08em; text-transform:uppercase;
+  border:1px solid var(--bordo); border-radius:999px; padding:3px 10px;
+  color:var(--testo-fioco); white-space:nowrap;
+}
+.stato-blocco{text-align:right; min-width:190px}
+.stato{
+  display:inline-flex; align-items:center; gap:9px;
+  font-size:12px; letter-spacing:.1em; text-transform:uppercase;
+  border:1px solid var(--bordo); border-radius:6px; padding:8px 14px;
+  background:var(--pannello);
+}
+.pallino{width:8px;height:8px;border-radius:50%;background:var(--testo-fioco);flex:none}
+.stato.attivo .pallino{background:var(--verde); box-shadow:0 0 0 0 rgba(127,160,90,.6); animation:battito 2.4s infinite}
+.stato.allerta{border-color:var(--ambra); color:var(--ambra)}
+.stato.allerta .pallino{background:var(--ambra); animation:battito .9s infinite}
+.stato.guasto{border-color:var(--rosso); color:var(--rosso)}
+.stato.guasto .pallino{background:var(--rosso)}
+@keyframes battito{
+  0%{box-shadow:0 0 0 0 rgba(255,122,26,.55)}
+  70%{box-shadow:0 0 0 9px rgba(255,122,26,0)}
+  100%{box-shadow:0 0 0 0 rgba(255,122,26,0)}
+}
+/* chi ha chiesto meno animazioni non deve vedere un puntino che pulsa
+   tutto il giorno su uno schermo sempre acceso */
+@media (prefers-reduced-motion: reduce){
+  .stato .pallino{animation:none !important}
+}
+.sotto-stato{font-size:11px; color:var(--testo-fioco); margin-top:6px; font-family:var(--mono)}
+.btn.tema{margin-top:8px; text-transform:lowercase; letter-spacing:.06em}
+
+/* ---------- avviso ---------- */
+.avviso{
+  margin:16px 28px 0; padding:12px 16px; border-radius:8px;
+  border:1px dashed var(--ambra); background:color-mix(in srgb, var(--ambra) 9%, transparent);
+  color:var(--ambra); font-size:13px;
+}
+
+/* ---------- griglia ---------- */
+main{
+  display:grid; gap:18px; padding:22px 28px 40px;
+  grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);
+  align-items:start;
+}
+.vista{grid-row:span 2}
+.flusso,.impostazioni{grid-column:1 / -1}
+@media (max-width:960px){
+  main{grid-template-columns:1fr}
+  .vista{grid-row:auto}
+  .testa{grid-template-columns:1fr; gap:14px}
+  .identita,.stato-blocco{text-align:left}
+  .chip-riga{justify-content:flex-start}
+}
+
+/* ---------- pannelli ---------- */
+.pannello{
+  background:var(--pannello); border:1px solid var(--bordo); border-radius:12px;
+  padding:16px 18px 18px; min-width:0;
+  backdrop-filter:blur(14px) saturate(1.2);
+  -webkit-backdrop-filter:blur(14px) saturate(1.2);
+  box-shadow:0 1px 0 var(--velo) inset, 0 8px 24px rgba(0,0,0,.16);
+}
+/* se il browser non sa sfocare (o l'utente ha ridotto la trasparenza),
+   il pannello resta pieno invece di diventare illeggibile */
+@supports not (backdrop-filter: blur(1px)){
+  .pannello{background:var(--pannello-solido)}
+}
+.pannello-testa{
+  display:flex; align-items:baseline; justify-content:space-between;
+  gap:12px; margin-bottom:14px; padding-bottom:10px;
+  border-bottom:1px solid var(--bordo-tenue);
+}
+.pannello-testa h2{
+  font-family:var(--serif); font-weight:400; font-size:16px; margin:0;
+}
+.ora{font-size:11px; color:var(--testo-fioco); font-family:var(--mono)}
+
+/* ---------- anteprima ---------- */
+.cornice{position:relative; border-radius:8px; overflow:hidden; background:#0a1119; border:1px solid var(--bordo-tenue)}
+.cornice img{display:block; width:100%; height:auto; max-height:60vh; object-fit:contain}
+.didascalia{
+  position:absolute; left:0; right:0; bottom:0; padding:9px 13px;
+  background:linear-gradient(180deg,transparent,rgba(6,12,19,.92));
+  color:#c9d6e2;
+  font-family:var(--mono); font-size:11.5px; color:var(--testo-tenue);
+  display:flex; gap:16px; flex-wrap:wrap;
+}
+.didascalia b{color:var(--ambra); font-weight:600}
+
+/* ---------- comandi ---------- */
+.comandi{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; align-items:center}
+.btn{
+  font:inherit; font-size:12.5px; color:var(--testo);
+  background:var(--pannello-alto); border:1px solid var(--bordo);
+  border-radius:7px; padding:8px 14px; cursor:pointer;
+  transition:border-color .15s, background .15s, color .15s, transform .08s;
+}
+.btn:hover:not(:disabled){border-color:var(--ambra); color:var(--ambra)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:focus-visible{outline:2px solid var(--ambra); outline-offset:2px}
+.btn:disabled{opacity:.4; cursor:not-allowed}
+.btn.primario{background:var(--ambra-scuro); border-color:var(--ambra-scuro); color:#fff5ec}
+.btn.primario:hover:not(:disabled){background:var(--ambra); border-color:var(--ambra); color:#fff}
+.btn.tenue{color:var(--testo-fioco)}
+.btn.minuscolo{padding:4px 10px; font-size:11px}
+.esito-comando{font-size:11.5px; color:var(--testo-fioco); font-family:var(--mono); margin-top:8px; min-height:16px}
+
+/* ---------- kpi ---------- */
+.griglia-kpi{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:16px}
+.kpi{background:var(--fondo-2); border:1px solid var(--bordo-tenue); border-radius:9px; padding:12px 14px}
+.kpi-valore{font-family:var(--serif); font-size:26px; line-height:1.1}
+.kpi-valore.ambra{color:var(--ambra)}
+.kpi-nome{font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--testo-fioco); margin-top:3px}
+
+/* ---------- liste dettaglio ---------- */
+.dettagli{margin:0; display:grid; grid-template-columns:auto 1fr; gap:5px 16px; font-size:12.5px}
+.dettagli dt{color:var(--testo-fioco); white-space:nowrap}
+.dettagli dd{margin:0; font-family:var(--mono); font-size:11.5px; color:var(--testo-tenue); overflow-wrap:anywhere}
+.dettagli dd.si{color:var(--verde)} .dettagli dd.no{color:var(--testo-fioco)}
+.dettagli dd.attenzione{color:var(--ambra)}
+
+/* ---------- tabella ---------- */
+.tabella-avvolgi{overflow-x:auto; max-height:380px; overflow-y:auto}
+.tabella{width:100%; border-collapse:collapse; font-size:12.5px}
+.tabella th{
+  /* intestazione fissa: qui il pannello di vetro non va, il contenuto che
+     scorre si vedrebbe attraverso */
+  position:sticky; top:0; background:var(--pannello-solido); z-index:1;
+  text-align:left; font-weight:500; font-size:10.5px; letter-spacing:.09em;
+  text-transform:uppercase; color:var(--testo-fioco);
+  padding:7px 10px; border-bottom:1px solid var(--bordo);
+}
+.tabella td{padding:7px 10px; border-bottom:1px solid var(--bordo-tenue); font-family:var(--mono); font-size:11.5px; white-space:nowrap}
+.tabella tr:hover td{background:var(--velo)}
+.vuoto{color:var(--testo-fioco); text-align:center; padding:22px}
+.etichetta{
+  display:inline-block; padding:2px 8px; border-radius:3px; font-size:10.5px;
+  letter-spacing:.05em; border:1px solid var(--bordo);
+}
+.et-allerta{background:var(--ambra-scuro); border-color:var(--ambra); color:#fff5ec}
+.et-cooldown{color:var(--ambra); border-color:var(--ambra-scuro)}
+.et-scarto{color:var(--testo-fioco)}
+.et-osserva{color:var(--testo-fioco); border-color:var(--bordo-tenue)}
+.et-guasto{color:var(--rosso); border-color:var(--rosso)}
+.et-sospeso{color:var(--ambra); border-style:dashed}
+.miniatura{height:26px; border-radius:3px; border:1px solid var(--bordo); vertical-align:middle}
+
+/* ---------- modulo ---------- */
+form{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px}
+fieldset{border:1px solid var(--bordo-tenue); border-radius:6px; padding:12px 14px 14px; margin:0; min-width:0}
+legend{font-family:var(--serif); font-size:13px; color:var(--ambra); padding:0 6px}
+form label{display:block; font-size:11px; letter-spacing:.05em; color:var(--testo-fioco); margin-bottom:10px; text-transform:uppercase}
+form label.riga{display:flex; align-items:center; gap:8px; text-transform:none; font-size:12px; letter-spacing:0}
+form input[type=text],form input[type=password],form input[type=number],form select{
+  display:block; width:100%; margin-top:4px; font:inherit; font-size:12.5px;
+  text-transform:none; letter-spacing:0;
+  background:var(--fondo-2); color:var(--testo);
+  border:1px solid var(--bordo); border-radius:4px; padding:7px 9px;
+}
+form input:focus,form select:focus{outline:none; border-color:var(--ambra)}
+form input[type=checkbox]{width:auto; margin:0; accent-color:var(--ambra)}
+.nota{font-size:11.5px; color:var(--testo-fioco); text-transform:none; letter-spacing:0; margin:4px 0 0; line-height:1.5}
+form .comandi{grid-column:1/-1}
+.interruttore{font-size:11px; color:var(--testo-fioco); display:flex; align-items:center; gap:6px}
+.interruttore input{accent-color:var(--ambra)}
+
+footer{
+  padding:16px 28px 30px; border-top:1px solid var(--bordo);
+  font-size:11.5px; color:var(--testo-fioco); text-align:center;
+}

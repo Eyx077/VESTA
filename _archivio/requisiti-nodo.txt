@@ -1,0 +1,5 @@
+# Project VESTA - solo NODO DI CATTURA (il PC in sede)
+# Nessuna inferenza: cattura un fotogramma al minuto e lo spedisce.
+opencv-python-headless>=4.8
+numpy>=1.24
+requests>=2.31
