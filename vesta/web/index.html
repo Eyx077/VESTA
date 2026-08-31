@@ -8,69 +8,126 @@
 </head>
 <body>
 
+<!-- =====================================================================
+     TESTATA. Quattro schermate, una sola visibile per volta. Storico, Guida
+     e Impostazioni stavano tutte nella pagina di vigilanza, tutte insieme:
+     era il motivo per cui non si capiva dove guardare.
+     ===================================================================== -->
 <header class="testa">
-  <div class="marchio">
-    <div class="occhiello">Rilevamento precoce incendi boschivi</div>
-    <h1>Project <span>VESTA</span></h1>
-  </div>
-  <div class="identita">
-    <div class="postazione" id="postazione">—</div>
-    <div class="chip-riga">
-      <span class="chip" id="chip-rilevatore">rilevatore —</span>
-      <span class="chip" id="chip-modello">modello —</span>
+  <div class="testa-interno">
+    <div class="marchio">
+      <b>VESTA</b>
+      <small>rilevamento precoce incendi boschivi</small>
     </div>
-  </div>
-  <div class="stato-blocco">
-    <div class="stato" id="stato"><i class="pallino"></i><span id="stato-testo">connessione…</span></div>
-    <div class="sotto-stato" id="sotto-stato">&nbsp;</div>
-    <button class="btn minuscolo tema" id="btn-tema" type="button"
-            title="Alterna tema chiaro e scuro">tema</button>
+    <nav class="nav" id="nav">
+      <button data-vista="vigilanza" aria-current="page">Vigilanza</button>
+      <button data-vista="storico">Storico</button>
+      <button data-vista="guida">Guida</button>
+      <button data-vista="impostazioni">Impostazioni</button>
+    </nav>
+    <div class="postazione" id="postazione">&mdash;</div>
+    <button class="btn-tema" id="btn-tema" type="button" title="Alterna tema chiaro e scuro">tema</button>
   </div>
 </header>
 
-<div class="avviso" id="avviso" hidden></div>
+<!-- =====================================================================
+     LA FASCIA DI STATO. L'unica cosa che deve leggersi dalla terza fila.
+     Non mostra la fase del motore (cattura / analisi / attesa: cambia ogni
+     secondo ed e' rumore) ma lo stato operativo: CALMO, IN OSSERVAZIONE,
+     ALLERTA, FERMO, GUASTO.
+     ===================================================================== -->
+<section class="fascia fermo" id="fascia" aria-live="polite">
+  <div class="fascia-interno">
+    <h1 class="fascia-parola" id="fascia-parola">CONNESSIONE</h1>
+    <div class="fascia-spiega" id="fascia-spiega">in attesa del motore</div>
+    <div class="fascia-ora" id="fascia-ora"></div>
+  </div>
+</section>
 
-<main>
+<div class="contenuto">
+  <div class="avvisi" id="avvisi"></div>
+</div>
 
-  <section class="pannello vista">
-    <div class="pannello-testa">
-      <h2>Ultimo fotogramma</h2>
-      <span class="ora" id="ora-frame">—</span>
-    </div>
+
+<!-- =====================================================================
+     SCHERMATA 1 -- VIGILANZA
+     ===================================================================== -->
+<main class="vista attiva contenuto" id="vista-vigilanza">
+
+  <div class="scena">
+
     <div class="cornice">
-      <img id="anteprima" alt="ultimo fotogramma analizzato">
+      <div class="vuoto-immagine" id="vuoto-immagine">nessun fotogramma ancora</div>
+      <img id="anteprima" alt="ultimo fotogramma analizzato" hidden>
       <div class="didascalia" id="didascalia"></div>
     </div>
-    <div class="comandi">
-      <button class="btn primario" id="btn-avvia">Avvia vigilanza</button>
-      <button class="btn" id="btn-ferma">Ferma</button>
-      <button class="btn" id="btn-ciclo">Analizza adesso</button>
-      <button class="btn" id="btn-pausa">Sospendi notifiche</button>
-      <button class="btn tenue" id="btn-telegram">Prova Telegram</button>
+
+    <div class="numeri">
+
+      <!-- I tre numeri che decidono, e nient'altro. Tutto il resto e' in
+           Storico o nella striscia qui sotto. -->
+      <div class="numero" id="n-persistenza">
+        <div class="nome">Persistenza</div>
+        <div class="valore" id="v-persistenza">&mdash;</div>
+        <div class="sotto" id="s-persistenza">rilevazioni nella stessa zona</div>
+      </div>
+
+      <div class="numero" id="n-verifica">
+        <div class="nome">Verifica fisica</div>
+        <div class="valore" id="v-verifica">&mdash;</div>
+        <div class="sotto" id="s-verifica">il fumo sale e cresce</div>
+      </div>
+
+      <div class="numero" id="n-allerte">
+        <div class="nome">Allerte</div>
+        <div class="valore" id="v-allerte">&mdash;</div>
+        <div class="sotto" id="s-allerte">ultimi 7 giorni</div>
+      </div>
+
+      <div class="comandi">
+        <button class="btn primario" id="btn-avvia">Avvia vigilanza</button>
+        <button class="btn" id="btn-ferma">Ferma</button>
+        <button class="btn" id="btn-ciclo">Analizza adesso</button>
+        <button class="btn" id="btn-pausa">Sospendi notifiche</button>
+        <button class="btn piccolo" id="btn-telegram">Prova Telegram</button>
+      </div>
+      <div class="esito" id="esito-comando"></div>
+
     </div>
-    <div class="esito-comando" id="esito-comando"></div>
-  </section>
+  </div>
 
-  <section class="pannello misure">
-    <div class="pannello-testa"><h2>Misure</h2><span class="ora">ultimi 7 giorni</span></div>
-    <div class="griglia-kpi">
-      <div class="kpi"><div class="kpi-valore" id="kpi-cicli">—</div><div class="kpi-nome">cicli eseguiti</div></div>
-      <div class="kpi"><div class="kpi-valore ambra" id="kpi-allerte">—</div><div class="kpi-nome">allerte inviate</div></div>
-      <div class="kpi"><div class="kpi-valore" id="kpi-algiorno">—</div><div class="kpi-nome">allerte / giorno</div></div>
-      <div class="kpi"><div class="kpi-valore" id="kpi-scartati">—</div><div class="kpi-nome">fermate dal Modello B</div></div>
+  <!-- La diagnostica e' una riga, non un pannello: e' uno stato, non una
+       notizia. Diventa notiziabile solo quando va storta, e allora sale
+       negli avvisi sopra. -->
+  <div class="striscia" id="striscia"></div>
+
+</main>
+
+
+<!-- =====================================================================
+     SCHERMATA 2 -- STORICO
+     ===================================================================== -->
+<main class="vista contenuto" id="vista-storico">
+
+  <section class="pannello">
+    <div class="pannello-testa">
+      <h2>Misure</h2>
+      <span class="nota-testa">ultimi 7 giorni</span>
     </div>
-    <dl class="dettagli" id="dettagli"></dl>
+    <div class="kpi-riga">
+      <div class="kpi"><div class="v" id="kpi-cicli">&mdash;</div><div class="n">fotogrammi analizzati</div></div>
+      <div class="kpi"><div class="v" id="kpi-allerte">&mdash;</div><div class="n">allerte inviate</div></div>
+      <div class="kpi"><div class="v" id="kpi-algiorno">&mdash;</div><div class="n">allerte al giorno</div></div>
+      <div class="kpi"><div class="v" id="kpi-scartati">&mdash;</div><div class="n">fermate dalla verifica fisica</div></div>
+    </div>
   </section>
 
-  <section class="pannello sistema">
-    <div class="pannello-testa"><h2>Sistema</h2><span class="ora" id="cartella-dati"></span></div>
-    <dl class="dettagli" id="diagnostica"></dl>
-  </section>
-
-  <section class="pannello flusso">
+  <section class="pannello">
     <div class="pannello-testa">
       <h2>Flusso eventi</h2>
-      <label class="interruttore"><input type="checkbox" id="solo-allerte"> solo allerte</label>
+      <label class="interruttore nota-testa">
+        <input type="checkbox" id="solo-allerte"> solo allerte
+      </label>
     </div>
     <div class="tabella-avvolgi">
       <table class="tabella">
@@ -83,22 +140,252 @@
     </div>
   </section>
 
-  <section class="pannello impostazioni">
+  <section class="pannello">
+    <div class="pannello-testa">
+      <h2>Sistema</h2>
+      <span class="nota-testa" id="cartella-dati"></span>
+    </div>
+    <dl class="dettagli" id="diagnostica"></dl>
+  </section>
+
+</main>
+
+
+<!-- =====================================================================
+     SCHERMATA 3 -- GUIDA
+     Tutta scritta qui dentro, senza una sola richiesta a internet: la sede
+     puo' essere offline, e l'aiuto serve proprio quando qualcosa non va.
+     ===================================================================== -->
+<main class="vista contenuto" id="vista-guida">
+ <div class="guida-scena">
+  <div class="guida">
+
+    <h2>Guida a VESTA</h2>
+    <p>Tutto quello che serve per farla funzionare, e le tre cose che non sa fare.</p>
+
+    <h3 id="g1">1. Che cos'e', e che cosa non e'</h3>
+    <p>VESTA guarda un settore fisso di bosco con una telecamera ferma, analizza
+    <strong>un fotogramma al minuto</strong> e avvisa su Telegram quando vede del fumo
+    che <strong>persiste nello stesso punto</strong>. Gira su un PC normale, in sede,
+    senza server e senza abbonamenti.</p>
+    <div class="rilievo">
+      <p><strong>Non decide al posto di nessuno.</strong> E' un sistema di supporto
+      alla vigilanza: segnala e mostra la foto. Chi guarda decide, e verifica
+      sempre prima di muovere una squadra.</p>
+    </div>
+    <p>Tre limiti da conoscere prima, non dopo:</p>
+    <ul>
+      <li><strong>Di notte e' cieca.</strong> Riconosce il fumo perche' lo vede: al
+      buio non c'e' niente da vedere, e gli infrarossi della telecamera arrivano a
+      trenta metri, non a cinque chilometri. Vigilanza reale: dall'alba al tramonto.</li>
+      <li><strong>Vede il fumo, non le fiamme.</strong> Che e' un bene &mdash; il fumo
+      si alza sopra la vegetazione e si vede da lontano molto prima del fuoco &mdash;
+      ma vuol dire che su un incendio senza pennacchio visibile non ha niente su cui
+      lavorare.</li>
+      <li><strong>Vede solo dove guarda.</strong> Un settore fisso. Fuori da quello,
+      niente.</li>
+    </ul>
+
+    <h3 id="g2">2. Come decide, in tre passi</h3>
+    <p><strong>Passo 1 &mdash; la rete.</strong> Ogni fotogramma passa in una rete
+    neurale addestrata su fotografie di incendi veri (modello Pyronear, lo stesso che
+    gira sulle torri di avvistamento francesi). La soglia e' volutamente
+    <strong>bassa</strong>: da sola sbaglierebbe spesso.</p>
+    <p><strong>Passo 2 &mdash; la persistenza.</strong> Una rilevazione isolata non
+    vale niente. VESTA divide l'immagine in una griglia e pretende
+    <strong>K rilevazioni entro N minuti nella stessa cella</strong> (di serie: 3 su
+    10 minuti). Un riflesso, un uccello, un pulviscolo non tornano nello stesso punto
+    per tre minuti. Un pennacchio si'.</p>
+    <p><strong>Passo 3 &mdash; la verifica fisica.</strong> Il fumo si comporta in un
+    modo solo: <strong>sale e cresce</strong>. Una nuvola trasla, un'ombra scorre, un
+    riflesso lampeggia. VESTA confronta i fotogrammi accumulati e d&aacute; un
+    punteggio a questo comportamento. Se non lo trova, ferma l'allerta.</p>
+    <div class="rilievo">
+      <p>Per questo <strong>non si alza la soglia del singolo fotogramma</strong> per
+      ridurre i falsi allarmi: a decidere e' l'aggregazione nel tempo. Alzare la
+      soglia toglierebbe solo il fumo lontano e debole, cioe' esattamente quello che
+      serve vedere per primo.</p>
+    </div>
+
+    <h3 id="g3">3. Quanto ci mette davvero</h3>
+    <p>Misurato su tre incendi veri della raccolta FIgLib (torri di avvistamento della
+    California, un fotogramma al minuto, quaranta minuti prima dell'ignizione e
+    quaranta dopo). Nessuno di questi fotogrammi e' stato usato per addestrare
+    niente.</p>
+    <table>
+      <thead><tr><th>sequenza</th><th class="n">ritardo</th><th class="n">allerte premature</th></tr></thead>
+      <tbody>
+        <tr><td>20160604 rm-n-mobo-c</td><td class="n">2 min</td><td class="n">0</td></tr>
+        <tr><td>20170520 lp-s-iqeye</td><td class="n">4 min</td><td class="n">0</td></tr>
+        <tr><td>20190610 bh-w-mobo-c</td><td class="n">11 min</td><td class="n">0</td></tr>
+        <tr><td><strong>media</strong></td><td class="n"><strong>5,7 min</strong></td><td class="n"><strong>0 su 120 min</strong></td></tr>
+      </tbody>
+    </table>
+    <p>Il riferimento accademico sullo stesso banco di prova (SmokeyNet) e' di
+    <strong>3,12 minuti</strong>: siamo piu' lenti. In compenso, in due ore di
+    osservazione prima che l'incendio esistesse, <strong>zero falsi allarmi</strong>
+    &mdash; che e' la cosa che decide se un sistema del genere resta acceso o viene
+    spento dopo una settimana.</p>
+    <p>Puoi rifare tu la misura: <code>vesta.py dati --figlib</code> per scaricare le
+    sequenze, poi <code>vesta.py collauda --incendio &lt;cartella&gt; --ignizione auto</code>.</p>
+
+    <h3 id="g4">4. Che telecamera comprare</h3>
+    <div class="rilievo">
+      <p><strong>Non prendere una PTZ</strong>, cioe' una motorizzata che ruota.
+      Sembra meglio perche' vede di piu': per VESTA e' il contrario e la
+      <em>romperebbe</em>. Il filtro di persistenza conta le rilevazioni
+      <strong>nello stesso punto dell'inquadratura</strong>. Se la telecamera si e'
+      mossa fra un minuto e l'altro, lo stesso pennacchio cade in celle diverse, non
+      accumula mai le tre rilevazioni, e l'allerta non parte mai.</p>
+    </div>
+    <p>Serve un <strong>corpo fisso</strong>. Se ha lo zoom motorizzato (varifocale) e'
+    un vantaggio: regoli l'inquadratura una volta dal telefono senza risalire sul
+    tetto, e poi resta ferma li'.</p>
+    <p>La risoluzione conta davvero: il fotogramma grezzo va dritto all'analisi e viene
+    ritagliato in tasselli <strong>a piena risoluzione</strong>, quindi una 4K
+    quadruplica i pixel sul pennacchio. Costa circa il 12% del minuto disponibile.
+    Te la puoi permettere.</p>
+    <ul>
+      <li><strong>Consigliata &mdash; Reolink RLC-811A, ~150-200 &euro;.</strong>
+      8 MP / 4K, varifocale motorizzata 2,7-13,5 mm (campo visivo da 105&deg; a
+      31&deg;), PoE, IP67, RTSP standard.</li>
+      <li><strong>Se il budget e' stretto &mdash; Reolink RLC-810A, ~90-110 &euro;.</strong>
+      Stessa 4K, stesso PoE, ma obiettivo fisso: il puntamento lo azzecchi quando la
+      monti.</li>
+      <li><strong>Prima di spendere un euro.</strong> Un vecchio telefono Android con
+      un'app che espone RTSP, appoggiato a una finestra che guarda il bosco. Rispondi
+      gratis a domande che nessuna scheda tecnica risponde: da dove si vede davvero il
+      crinale, quante ore al giorno il sole sta in faccia, quanti falsi allarmi
+      genera quel punto di vista.</li>
+    </ul>
+    <p>Impostazione consigliata: zoom a meta' circa (~60&deg;), inquadrando il crinale
+    con <strong>un po' di cielo sopra</strong> &mdash; il fumo si vede perche' sale
+    contro il cielo, non contro il bosco.</p>
+    <p><strong>Punta il bosco, non il paese.</strong> Se l'inquadratura prende case,
+    giardini o strade con persone riconoscibili, si entra nella normativa sulla
+    videosorveglianza. Su un crinale boscato a chilometri il problema non esiste, ed
+    e' anche la posizione che funziona meglio.</p>
+
+    <h3 id="g5">5. Prima accensione</h3>
+    <ol>
+      <li>Attacca la telecamera alla rete e trova il suo indirizzo IP.</li>
+      <li>In <strong>Impostazioni &rarr; Sorgente</strong> scrivi
+      <code>rtsp://utente:password@INDIRIZZO:554/h264Preview_01_main</code>.
+      Il <code>_main</code> e' il flusso a piena risoluzione: e' quello che serve.
+      Il <code>_sub</code> e' ridotto, butteresti via i pixel.</li>
+      <li>Se non si connette, prova lo stesso indirizzo in VLC. Se non va in VLC non
+      e' colpa di VESTA.</li>
+      <li><strong>Calibra la geometria</strong> (campo visivo e azimut del centro).
+      Senza calibrazione l'allerta indica una direzione bussola sbagliata, ed e'
+      peggio che non indicarla. Si fa una volta: punta due riferimenti noti
+      sull'orizzonte, misurane la direzione con una bussola, ricava i due numeri.</li>
+      <li>Disegna le zone da ignorare su camini, case e strade bianche: risparmiano
+      mesi di falsi allarmi.</li>
+    </ol>
+
+    <h3 id="g6">6. Telegram</h3>
+    <p>Servono tre cose, e le prime due <strong>le crei tu</strong>:</p>
+    <ol>
+      <li>Su Telegram cerca <code>@BotFather</code>, mandagli <code>/newbot</code>,
+      scegli un nome. Ti risponde con un <strong>token</strong>.</li>
+      <li>Crea il gruppo dei volontari, aggiungici il bot, e ricava il
+      <strong>chat ID</strong> del gruppo.</li>
+      <li>Incolla token e chat ID in <strong>Impostazioni &rarr; Allerta Telegram</strong>
+      e spunta <strong>invio reale</strong>. Senza la spunta, VESTA scrive le allerte
+      solo nel registro e non manda niente: e' la modalita' giusta per le prove.</li>
+    </ol>
+    <p>Il pulsante <strong>Prova Telegram</strong> manda un messaggio di verifica.
+    Arriva con un'intestazione diversa da quella di un incendio, apposta: nessuno
+    deve poter scambiare una prova per un allarme.</p>
+
+    <h3 id="g7">7. Quando arriva un'allerta</h3>
+    <p>Il messaggio contiene ora, <strong>direzione bussola</strong>, quante
+    rilevazioni in quanti minuti, i due punteggi, e la <strong>foto con il riquadro
+    sul fumo</strong>.</p>
+    <ol>
+      <li>Guarda la foto. Nove volte su dieci si capisce in due secondi se e' fumo o
+      no.</li>
+      <li>Guarda la direzione e incrociala con quello che sai del territorio.</li>
+      <li><strong>Verifica</strong> &mdash; con gli occhi, con una telefonata, con
+      chiunque sia in zona.</li>
+      <li>Poi decidi. Mai muovere una squadra sulla sola allerta.</li>
+    </ol>
+    <p>Dopo un'allerta VESTA entra in <strong>cooldown</strong> per qualche minuto:
+    continua a guardare e a registrare, ma non ripete la notifica. Serve a non
+    trasformare un incendio in cinquanta messaggi.</p>
+
+    <h3 id="g8">8. Se qualcosa non va</h3>
+    <table>
+      <thead><tr><th>sintomo</th><th>cosa guardare</th></tr></thead>
+      <tbody>
+        <tr><td>&laquo;modello di prova attivo&raquo;</td>
+            <td>I pesi non sono stati scaricati: <code>vesta.py dati --scarica</code>.
+            Finche' compare questo avviso VESTA <strong>non rileva incendi veri</strong>.</td></tr>
+        <tr><td>telecamera muta</td>
+            <td>Prova l'indirizzo in VLC. Di notte e' normale: i fotogrammi troppo
+            scuri vengono scartati.</td></tr>
+        <tr><td>nessuna allerta mai</td>
+            <td>Telecamera che si muove (PTZ o vento), inquadratura senza cielo, o
+            persistenza K troppo alta.</td></tr>
+        <tr><td>troppe allerte</td>
+            <td>Alza K, oppure disegna le zone da ignorare sui camini e sulle strade
+            bianche. Non alzare la soglia della rete.</td></tr>
+        <tr><td>l'interfaccia non si apre</td>
+            <td>La porta e' occupata: cambiala in Impostazioni.</td></tr>
+      </tbody>
+    </table>
+
+    <h3 id="g9">9. Fonti e licenze</h3>
+    <ul>
+      <li><strong>Modello</strong>: pesi Pyronear (licenza Apache-2.0), addestrati sul
+      dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
+      avvistamento.</li>
+      <li><strong>Misure</strong>: sequenze FIgLib di
+      <strong>HPWREN / UC San Diego</strong> &mdash; <code>https://www.hpwren.ucsd.edu/</code>.
+      L'attribuzione e' una condizione d'uso della raccolta.</li>
+    </ul>
+
+  </div>
+
+  <nav class="indice">
+    <div class="et">In questa pagina</div>
+    <ol>
+      <li><a href="#g1">Che cos'e'</a></li>
+      <li><a href="#g2">Come decide</a></li>
+      <li><a href="#g3">Quanto ci mette</a></li>
+      <li><a href="#g4">Che telecamera</a></li>
+      <li><a href="#g5">Prima accensione</a></li>
+      <li><a href="#g6">Telegram</a></li>
+      <li><a href="#g7">Quando arriva un'allerta</a></li>
+      <li><a href="#g8">Se qualcosa non va</a></li>
+      <li><a href="#g9">Fonti e licenze</a></li>
+    </ol>
+  </nav>
+ </div>
+</main>
+
+
+<!-- =====================================================================
+     SCHERMATA 4 -- IMPOSTAZIONI
+     ===================================================================== -->
+<main class="vista contenuto" id="vista-impostazioni">
+  <section class="pannello">
     <div class="pannello-testa">
       <h2>Impostazioni</h2>
-      <button class="btn minuscolo" id="btn-apri-imp">apri</button>
+      <span class="nota-testa">alcune richiedono il riavvio della vigilanza</span>
     </div>
-    <form id="modulo" hidden>
+
+    <form id="modulo">
 
       <fieldset>
         <legend>Postazione e sorgente</legend>
         <label>Nome postazione <input name="postazione" type="text"></label>
-        <label>Sorgente <input name="sorgente" type="text" placeholder="rtsp://… oppure 0, una cartella, sintetica"></label>
-        <label class="riga-doppia">
-          <span>Tiling <input name="tiling" type="checkbox"></span>
-          <small>analizza a tasselli: vede meglio il fumo lontano, costa ~1 s in piu'</small>
-        </label>
-        <label>Intervallo (secondi) <input name="intervallo_sec" type="number" min="5" max="3600"></label>
+        <label>Sorgente <input name="sorgente" type="text" placeholder="rtsp://&hellip; oppure 0, una cartella, sintetica"></label>
+        <label class="riga"><input name="tiling" type="checkbox"> analisi a tasselli</label>
+        <p class="nota">Il tiling ritaglia la fascia dell'orizzonte a piena
+        risoluzione: vede molto meglio il fumo lontano e costa circa un secondo in
+        piu' per fotogramma, su sessanta disponibili.</p>
+        <label>Intervallo fra i fotogrammi (secondi) <input name="intervallo_sec" type="number" min="5" max="3600"></label>
       </fieldset>
 
       <fieldset>
@@ -108,43 +395,49 @@
         <label>Persistenza K (rilevazioni) <input name="persistenza_k" type="number" min="1" max="10"></label>
         <label>Finestra N (minuti) <input name="persistenza_n" type="number" min="2" max="60"></label>
         <label>Cooldown (minuti) <input name="cooldown_minuti" type="number" min="1" max="240"></label>
-        <p class="nota">Alzare K riduce i falsi allarmi e ritarda l'allerta di (K−1) minuti.
-        Abbassare la soglia A senza alzare K e' il modo piu' rapido per essere sommersi di notifiche.</p>
+        <p class="nota">Alzare K riduce i falsi allarmi e ritarda l'allerta di (K&minus;1)
+        minuti. Abbassare la soglia A senza alzare K e' il modo piu' rapido per essere
+        sommersi di notifiche.</p>
       </fieldset>
 
       <fieldset>
-        <legend>Geometria — per dire alla squadra dove guardare</legend>
+        <legend>Geometria &mdash; per dire alla squadra dove guardare</legend>
         <label>Campo visivo orizzontale (gradi) <input name="fov_gradi" type="number" step="1" min="5" max="180"></label>
         <label>Azimut del centro inquadratura (gradi bussola) <input name="azimut_centro" type="number" step="1" min="0" max="359"></label>
-        <p class="nota">Si calibra una volta: punta due riferimenti noti sull'orizzonte,
-        misura la loro direzione con una bussola, e ricava questi due numeri.</p>
+        <p class="nota">Si calibra una volta sola: punta due riferimenti noti
+        sull'orizzonte, misura la loro direzione con una bussola e ricava questi due
+        numeri. Senza calibrazione l'allerta indica una direzione sbagliata.</p>
       </fieldset>
 
       <fieldset>
         <legend>Allerta Telegram</legend>
         <label>Token del bot <input name="telegram_token" type="password" placeholder="lascia vuoto per non cambiarlo"></label>
         <label>Chat ID <input name="telegram_chat_id" type="text"></label>
-        <label class="riga"><input name="invio_reale" type="checkbox"> invio reale (senza spunta scrive solo nel log)</label>
+        <label class="riga"><input name="invio_reale" type="checkbox"> invio reale (senza spunta scrive solo nel registro)</label>
       </fieldset>
 
       <fieldset>
         <legend>Rete</legend>
         <label>Porta <input name="porta" type="number" min="1024" max="65535"></label>
         <label class="riga"><input name="ascolta_lan" type="checkbox"> raggiungibile dagli altri PC della rete</label>
+        <p class="nota">Con questa spunta l'interfaccia e' aperta a chiunque sia sulla
+        rete della sede, senza password.</p>
       </fieldset>
 
       <div class="comandi">
         <button class="btn primario" type="submit">Salva</button>
-        <span class="esito-comando" id="esito-config"></span>
       </div>
+      <div class="esito" id="esito-config"></div>
     </form>
   </section>
-
-
 </main>
 
-<footer>
-  Sistema di supporto alla vigilanza. Verificare sempre prima di muovere la squadra.
+
+<footer class="piede">
+  <div class="contenuto">
+    <span>Sistema di supporto alla vigilanza. Verificare sempre prima di muovere la squadra.</span>
+    <span id="piede-modello"></span>
+  </div>
 </footer>
 
 <script src="/app.js"></script>

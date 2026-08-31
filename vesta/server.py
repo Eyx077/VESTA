@@ -106,14 +106,28 @@ class ApplicazioneVesta:
             return JSONResponse(self.motore.storico.ultimi(limite, solo_allerte))
 
         @app.get("/api/evidenza/{evento_id}")
-        def evidenza(evento_id: int):
+        def evidenza(evento_id: int, mini: int = 0):
+            """
+            L'evidenza a piena risoluzione, oppure ridotta con ?mini=1.
+
+            Le miniature nello storico sono alte 34 pixel: servirle a 750 kB
+            l'una voleva dire scaricare tredici megabyte per disegnare una
+            tabella, e ridisegnarla ogni tre secondi. La riduzione la fa il
+            server, che il file ce l'ha gia' in mano.
+            """
             righe = [e for e in self.motore.storico.ultimi(1000) if e["id"] == evento_id]
             if not righe or not righe[0].get("evidenza"):
                 raise HTTPException(404, "nessuna evidenza per questo evento")
             percorso = Path(righe[0]["evidenza"])
             if not percorso.exists():
                 raise HTTPException(404, "file di evidenza mancante")
-            return FileResponse(percorso, media_type="image/jpeg")
+            if not mini:
+                return FileResponse(percorso, media_type="image/jpeg")
+            piccola = _miniatura(percorso)
+            if piccola is None:
+                return FileResponse(percorso, media_type="image/jpeg")
+            return Response(content=piccola, media_type="image/jpeg",
+                            headers={"Cache-Control": "public, max-age=86400"})
 
         # --- comandi --------------------------------------------------------
         @app.post("/api/comando")
@@ -271,6 +285,35 @@ def _intestazione(config: Config, indirizzo: str) -> str:
                      f"(altri PC e telefono)")
     righe += ["", "   Ctrl+C per chiudere.", ""]
     return "\n".join(righe)
+
+
+# Le miniature dello storico si ridisegnano a ogni interrogazione: la cache
+# evita di rileggere e ricomprimere gli stessi file per sempre. Sono ~4 kB
+# l'una, duecento stanno in meno di un megabyte.
+_CACHE_MINIATURE: Dict[int, bytes] = {}
+
+
+def _miniatura(percorso: Path, lato: int = 240) -> Optional[bytes]:
+    chiave = hash((str(percorso), percorso.stat().st_mtime_ns, lato))
+    if chiave in _CACHE_MINIATURE:
+        return _CACHE_MINIATURE[chiave]
+    try:
+        img = cv2.imread(str(percorso))
+        if img is None:
+            return None
+        if img.shape[1] > lato:
+            k = lato / img.shape[1]
+            img = cv2.resize(img, (lato, max(1, int(img.shape[0] * k))),
+                             interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 72])
+        if not ok:
+            return None
+    except Exception:
+        return None
+    if len(_CACHE_MINIATURE) > 400:
+        _CACHE_MINIATURE.clear()
+    _CACHE_MINIATURE[chiave] = buf.tobytes()
+    return _CACHE_MINIATURE[chiave]
 
 
 def _immagine_di_attesa() -> bytes:

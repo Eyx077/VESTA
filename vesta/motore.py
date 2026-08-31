@@ -178,6 +178,11 @@ class MotoreVesta:
         self.ultimo_evento: Optional[Dict[str, Any]] = None
         self.eventi_recenti: List[Dict[str, Any]] = []
         self.cooldown_fino: Optional[datetime] = None
+        # L'ora secondo il MOTORE. In dimostrazione la sorgente rigioca il tempo
+        # simulato (un minuto d'incendio ogni 0,35 s reali) e tutte le scadenze --
+        # cooldown compreso -- sono in quel tempo li'. Confrontarle con l'orologio
+        # del browser dava numeri assurdi tipo 'prossimo avviso fra 71 minuti'.
+        self.orologio: Optional[datetime] = None
         self.prossimo_ciclo: Optional[datetime] = None
         self.ultimo_jpeg: Optional[bytes] = None
         self.ultimo_jpeg_ora: Optional[datetime] = None
@@ -250,6 +255,7 @@ class MotoreVesta:
 
         while not self._ferma.is_set():
             adesso = tempo_virtuale if simulato else datetime.now()
+            self.orologio = adesso
             try:
                 self._un_ciclo(adesso)
             except Exception as exc:                      # nessun errore deve fermare la vigilanza
@@ -260,6 +266,7 @@ class MotoreVesta:
             self.cicli += 1
             if simulato:
                 tempo_virtuale += timedelta(seconds=self.config.intervallo_sec)
+                self.prossimo_ciclo = tempo_virtuale
                 attesa = 0.35 if not self._ferma.is_set() else 0.0
             else:
                 attesa = self._secondi_al_prossimo_minuto()
@@ -421,6 +428,7 @@ class MotoreVesta:
             "stato": self.stato,
             "postazione": self.config.postazione,
             "tiling": self.config.tiling,
+            "intervallo_sec": self.config.intervallo_sec,
             "lato_analisi": self.config.lato_analisi_effettivo(),
             "modello": getattr(self.rilevatore, "nome", "?"),
             "finto": "FINTO" in str(getattr(self.rilevatore, "nome", "")),
@@ -433,6 +441,8 @@ class MotoreVesta:
             "pausa_admin": self.config.pausa_admin,
             "invio_reale": self.config.invio_reale,
             "telegram": self.notificatore.diagnostica(),
+            "adesso": (self.orologio or datetime.now()).isoformat(),
+            "tempo_simulato": bool(getattr(self.sorgente, "tempo_simulato", False)),
             "cooldown_fino": self.cooldown_fino.isoformat() if self.cooldown_fino else None,
             "prossimo_ciclo": self.prossimo_ciclo.isoformat() if self.prossimo_ciclo else None,
             "anteprima_ora": self.ultimo_jpeg_ora.isoformat() if self.ultimo_jpeg_ora else None,
