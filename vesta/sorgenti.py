@@ -321,7 +321,10 @@ def costruisci_sorgente(specifica: str, intervallo_sec: int = 60) -> SorgenteFra
         return SorgenteTelecamera(s)
     percorso = Path(s)
     if percorso.is_dir():
-        return SorgenteCartella(s)
+        # ciclico: una dimostrazione davanti a delle persone non deve finire
+        # a meta' frase. A sequenza esaurita, senza questo, il watchdog
+        # scambia la fine per un guasto e manda un avviso vero.
+        return SorgenteCartella(s, ciclico=True)
     if percorso.is_file():
         return SorgenteVideo(s, intervallo_sec=intervallo_sec)
     raise SystemExit(

@@ -64,6 +64,30 @@ class NotificatoreTelegram:
         istante = evento.get("istante")
         if isinstance(istante, datetime):
             istante = istante.strftime("%d/%m/%Y %H:%M")
+
+        # Tre messaggi diversi, tre intestazioni diverse. Prima erano tutti
+        # "ALLERTA FUMO": il collaudo del pulsante e il guasto della telecamera
+        # arrivavano ai volontari identici a un incendio vero.
+        if evento.get("avviso_tecnico"):
+            return "\n".join([
+                "\u26A0\uFE0F *VESTA -- AVVISO TECNICO*",
+                f"*Postazione:* {self.postazione}",
+                f"*Ora:* {istante}",
+                "",
+                str(evento["avviso_tecnico"]),
+                "",
+                "_Non e' un'allerta incendio: e' un guasto. "
+                "Finche' dura, la sorveglianza e' ferma._",
+            ])
+
+        if evento.get("prova"):
+            return "\n".join([
+                "\u2705 *VESTA -- MESSAGGIO DI PROVA*",
+                f"*Postazione:* {self.postazione}",
+                f"*Ora:* {istante}",
+                "",
+                "_Collaudo del canale Telegram. Non c'e' nessun incendio._",
+            ])
         azimut = evento.get("azimut")
         righe = [
             "\U0001F525 *ALLERTA FUMO*",

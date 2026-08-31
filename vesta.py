@@ -7,6 +7,8 @@ L'unico comando. Tutto il resto passa da qui.
     python vesta.py                    avvia la sorveglianza
     python vesta.py installa           installa o aggiorna le dipendenze
     python vesta.py dati --scarica     scarica i pesi Pyronear
+    python vesta.py dati --figlib      scarica incendi VERI per prove e dimostrazioni
+    python vesta.py dimostra           rigioca un incendio vero nell'interfaccia
     python vesta.py collauda ...       misura ritardo e falsi allarmi
     python vesta.py prove              esegue le prove automatiche
     python vesta.py diagnostica        dice cosa c'e' e cosa manca
@@ -27,6 +29,7 @@ smette di partire proprio quando dovrebbe.
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -59,7 +62,87 @@ def _collauda(resto: list) -> int:
     return collauda_main(resto)
 
 
+def _dimostra(resto: list) -> int:
+    """
+    Rigioca un incendio VERO davanti a chi deve decidere.
+
+    Serve perche' la scena sintetica di '--sorgente sintetica' non convince
+    piu' nessuno appena i pesi veri sono in macchina: il modello Pyronear e'
+    addestrato su fumo vero e su un pennacchio disegnato non vede niente
+    (verificato: zero rilevazioni su tutti i fotogrammi). Le sequenze FIgLib
+    invece sono incendi reali ripresi da torri fisse a un fotogramma al
+    minuto, cioe' esattamente il mestiere di VESTA.
+
+    Il tempo e' simulato: un minuto di incendio dura una frazione di secondo,
+    quindi ottanta minuti stanno dentro una riunione.
+    """
+    from vesta.config import CARTELLA_DATI
+    p = argparse.ArgumentParser(
+        prog="vesta.py dimostra",
+        description="Rigioca un incendio vero (FIgLib) dentro l'interfaccia")
+    p.add_argument("--sequenza", help="cartella della sequenza; senza, usa la prima disponibile")
+    p.add_argument("--elenco", action="store_true", help="mostra le sequenze gia' scaricate")
+    p.add_argument("--porta", type=int)
+    p.add_argument("--lan", action="store_true", help="visibile dagli altri PC e dal telefono")
+    args = p.parse_args(resto)
+
+    radice = CARTELLA_DATI / "figlib"
+    disponibili = []
+    if radice.is_dir():
+        disponibili = sorted(c for c in radice.glob("*")
+                             if c.is_dir() and any(c.glob("*.jpg")))
+
+    if args.elenco:
+        print()
+        if not disponibili:
+            print("  Nessuna sequenza scaricata. Usa:  vesta.py dati --figlib")
+            print()
+            return 1
+        for c in disponibili:
+            print(f"    {c.name}   ({len(list(c.glob('*.jpg')))} fotogrammi)")
+        print()
+        return 0
+
+    if args.sequenza:
+        cartella = Path(args.sequenza)
+        if not cartella.is_dir():
+            cartella = radice / args.sequenza
+    elif disponibili:
+        cartella = disponibili[0]
+    else:
+        print()
+        print("  Non ci sono incendi da rigiocare.")
+        print("  Scaricali una volta sola con:  vesta.py dati --figlib")
+        print()
+        return 1
+
+    if not cartella.is_dir():
+        print()
+        print(f"  Non trovo {cartella}")
+        print()
+        return 1
+
+    print()
+    print(f"  DIMOSTRAZIONE -- {cartella.name}")
+    print(f"  {len(list(cartella.glob('*.jpg')))} fotogrammi, uno per minuto, incendio vero.")
+    print("  Fonte: FIgLib, HPWREN / UC San Diego -- https://www.hpwren.ucsd.edu/")
+    print()
+
+    resto_avvio = ["--sorgente", str(cartella)]
+    if args.porta:
+        resto_avvio += ["--porta", str(args.porta)]
+    if args.lan:
+        resto_avvio += ["--lan"]
+    return _avvia(resto_avvio)
+
+
+
 def _prove(resto: list) -> int:
+    # --lento aggiunge la prova end-to-end su un incendio vero: costa minuti
+    # perche' fa inferenza vera, quindi non sta nella suite di tutti i giorni.
+    # Va letto PRIMA dell'import, perche' le prove girano al momento dell'import.
+    if "--lento" in resto:
+        os.environ["VESTA_PROVE_LENTE"] = "1"
     from prove.test_vesta import main as prove_main
     return prove_main()
 
@@ -123,6 +206,7 @@ COMANDI = {
     "installa": (_installa, "installa o aggiorna le dipendenze e i pesi"),
     "dati": (_dati, "scarica i pesi Pyronear, mostra i rilasci disponibili"),
     "collauda": (_collauda, "misura ritardo di rilevazione e falsi allarmi"),
+    "dimostra": (_dimostra, "rigioca un incendio vero nell'interfaccia"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "dice cosa c'e' sulla macchina e cosa manca"),
 }
@@ -138,6 +222,8 @@ def _aiuto() -> int:
 
 
 def main(argv=None) -> int:
+    from vesta.config import forza_utf8
+    forza_utf8()
     argv = list(sys.argv[1:] if argv is None else argv)
 
     if argv and argv[0] in {"-h", "--help", "aiuto"}:

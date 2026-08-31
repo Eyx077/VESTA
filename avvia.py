@@ -40,6 +40,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    cfgmod.forza_utf8()
     args = parser().parse_args(argv)
 
     if args.diagnostica:

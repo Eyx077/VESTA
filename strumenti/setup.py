@@ -129,6 +129,152 @@ def scarica(nome_pesi: str = PESI_PREDEFINITI) -> list:
 
 
 # =============================================================================
+# FIgLib -- SEQUENZE DI INCENDI VERI
+# =============================================================================
+#
+# FIgLib (Fire Ignition images Library) e' l'archivio di HPWREN / UC San Diego:
+# 521 sequenze di incendi VERI ripresi da torri di avvistamento a telecamera
+# FISSA, un fotogramma al minuto, 40 minuti prima e 40 dopo la comparsa del
+# pennacchio. E' la stessa cadenza di VESTA e lo stesso identico problema.
+#
+# Serve a due cose che senza dati veri non si possono fare:
+#   1. MISURARE dopo quanti minuti VESTA se ne accorge (il riferimento
+#      pubblico e' SmokeyNet: 3,12 minuti medi su questo stesso archivio);
+#   2. DIMOSTRARE il sistema a chi deve deciderne l'acquisto, senza avere
+#      ancora una telecamera.
+#
+# Il nome del file porta l'istante di riferimento:
+#     <timestamp>_<scarto_in_SECONDI_dalla_comparsa_del_pennacchio>.jpg
+#     1591898161_-02400.jpg   ->  40 minuti PRIMA
+#     1591900561_+00000.jpg   ->  comparsa del pennacchio
+# Attenzione: lo scarto e' in SECONDI, non in fotogrammi.
+#
+# Il CDN ha la protezione anti-hotlink: senza l'intestazione Referer risponde
+# 403 a qualunque richiesta, indice compreso.
+#
+# CONDIZIONE D'USO: il lavoro derivato deve citare https://www.hpwren.ucsd.edu/
+
+FIGLIB_BASE = "https://cdn.hpwren.ucsd.edu/HPWREN-FIgLib-Data/"
+FIGLIB_CREDITO = "https://www.hpwren.ucsd.edu/"
+FIGLIB_INTESTAZIONI = {
+    "User-Agent": "Project-VESTA/3.0 (VAB C.M.; antincendio boschivo, volontariato)",
+    "Referer": "https://www.hpwren.ucsd.edu/FIgLib/",
+}
+
+# Sequenze diurne con pennacchio ben visibile.
+FIGLIB_CONSIGLIATE = [
+    "20190610_FIRE_bh-w-mobo-c",
+    "20170520_FIRE_lp-s-iqeye",
+    "20160604_FIRE_rm-n-mobo-c",
+]
+
+
+def cartella_figlib() -> Path:
+    return cfgmod.CARTELLA_DATI / "figlib"
+
+
+def figlib_elenco(limite: int = 0) -> list:
+    """Nomi delle sequenze disponibili, letti dall'indice del CDN."""
+    import re
+    import requests
+    r = requests.get(FIGLIB_BASE + "index.html", headers=FIGLIB_INTESTAZIONI, timeout=30)
+    r.raise_for_status()
+    nomi = [n for n in re.findall(r"href=([^ >]+)/index\.html", r.text)
+            if n not in ("Tar", ".", "..")]
+    return nomi[:limite] if limite else nomi
+
+
+def _scarica_file(url: str, destinazione: Path, etichetta: str) -> Path:
+    """Con barra di avanzamento. Se il file c'e' gia', non lo riscarica."""
+    import requests
+    if destinazione.exists() and destinazione.stat().st_size > 0:
+        print(f"    {etichetta}: archivio gia' presente")
+        return destinazione
+    parziale = destinazione.with_name(destinazione.name + ".parziale")
+    with requests.get(url, headers=FIGLIB_INTESTAZIONI, timeout=60, stream=True) as r:
+        r.raise_for_status()
+        totale = int(r.headers.get("Content-Length", 0))
+        fatto, ultimo_passo = 0, -1
+        interattivo = bool(getattr(sys.stdout, "isatty", lambda: False)())
+        with open(parziale, "wb") as f:
+            for pezzo in r.iter_content(chunk_size=1 << 18):
+                f.write(pezzo)
+                fatto += len(pezzo)
+                if not totale:
+                    continue
+                q = int(30 * fatto / totale)
+                if q == ultimo_passo:
+                    continue      # senza questo un log su file cresce di 60.000 righe
+                ultimo_passo = q
+                barra = "#" * q + "." * (30 - q)
+                testa = "\r    " if interattivo else "    "
+                coda = "" if interattivo else "\n"
+                print(f"{testa}{etichetta}  [{barra}] "
+                      f"{fatto/1e6:6.1f}/{totale/1e6:.1f} MB", end=coda, flush=True)
+    if interattivo:
+        print()
+    parziale.replace(destinazione)
+    return destinazione
+
+
+def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
+    """
+    Scarica e scompatta in VESTA-dati/figlib/<sequenza>/: cartelle piatte di
+    .jpg, che e' esattamente il formato che strumenti/collauda.py si aspetta.
+    """
+    import tarfile
+    sequenze = list(sequenze or FIGLIB_CONSIGLIATE)
+    radice = cartella_figlib()
+    radice.mkdir(parents=True, exist_ok=True)
+    pronte = []
+
+    print(f"\n  FIgLib -- HPWREN / UC San Diego ({FIGLIB_CREDITO})")
+    print(f"  {len(sequenze)} sequenze in {radice}\n")
+
+    for nome in sequenze:
+        cartella = radice / nome
+        gia = list(cartella.glob("*.jpg")) if cartella.exists() else []
+        if gia:
+            print(f"    {nome}: gia' pronta ({len(gia)} fotogrammi)")
+            pronte.append(cartella)
+            continue
+        archivio = radice / f"{nome}.tgz"
+        try:
+            _scarica_file(f"{FIGLIB_BASE}Tar/{nome}.tgz", archivio, nome)
+            with tarfile.open(archivio, "r:gz") as t:
+                # filter="data" impedisce a un archivio di scrivere fuori
+                # dalla propria cartella. Su Python < 3.12 non esiste.
+                try:
+                    t.extractall(radice, filter="data")
+                except TypeError:
+                    t.extractall(radice)
+        except Exception as exc:
+            print(f"    [!] {nome}: {type(exc).__name__}: {exc}")
+            continue
+        if not tieni_archivio:
+            archivio.unlink(missing_ok=True)
+        n = len(list(cartella.glob("*.jpg"))) if cartella.exists() else 0
+        if n:
+            print(f"    {nome}: {n} fotogrammi pronti")
+            pronte.append(cartella)
+        else:
+            print(f"    [!] {nome}: l'archivio non conteneva la cartella attesa")
+
+    if pronte:
+        (radice / "FONTE.txt").write_text(
+            "Sequenze da FIgLib (Fire Ignition images Library),\n"
+            "HPWREN -- High Performance Wireless Research and Education Network,\n"
+            "University of California San Diego.\n\n"
+            f"Fonte e credito obbligatorio: {FIGLIB_CREDITO}\n"
+            "Ideato e mantenuto da Hans-Werner Braun.\n\n"
+            "Nome dei file: <timestamp>_<scarto in secondi dalla comparsa del\n"
+            "pennacchio>.jpg  ->  _+00000.jpg e' il fotogramma dell'ignizione.\n",
+            encoding="utf-8")
+        print(f"\n  Fatto. Credito dovuto a {FIGLIB_CREDITO} (vedi figlib/FONTE.txt)\n")
+    return pronte
+
+
+# =============================================================================
 # CLI
 # =============================================================================
 
@@ -138,9 +284,30 @@ def main(argv=None) -> int:
     p.add_argument("--pesi", default=PESI_PREDEFINITI,
                    help=f"quale rilascio: {', '.join(PESI_DISPONIBILI)}")
     p.add_argument("--elenco", action="store_true", help="mostra i rilasci disponibili")
+    p.add_argument("--figlib", nargs="*", metavar="SEQUENZA",
+                   help="scarica sequenze di incendi VERI da FIgLib (HPWREN/UCSD). "
+                        "Senza argomenti scarica quelle consigliate.")
+    p.add_argument("--figlib-elenco", action="store_true",
+                   help="elenca le 521 sequenze FIgLib disponibili")
+    p.add_argument("--tieni-archivio", action="store_true",
+                   help="non cancellare i .tgz dopo averli scompattati")
     args = p.parse_args(argv)
 
     cfgmod.prepara_cartelle()
+
+    if args.figlib_elenco:
+        nomi = figlib_elenco()
+        print()
+        print(f"  {len(nomi)} sequenze disponibili su FIgLib ({FIGLIB_CREDITO}):")
+        print()
+        for nome in nomi:
+            print(f"    {nome}")
+        print()
+        return 0
+
+    if args.figlib is not None:
+        figlib_scarica(args.figlib or None, tieni_archivio=args.tieni_archivio)
+        return 0
 
     if args.elenco:
         print()

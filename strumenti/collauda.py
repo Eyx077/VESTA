@@ -66,6 +66,29 @@ def _immagini(cartella: Path) -> List[Path]:
     return file
 
 
+def ignizione_dal_nome(cartella: Path) -> Optional[int]:
+    """
+    FIgLib scrive nel nome del file lo scarto IN SECONDI dalla comparsa del
+    pennacchio: '1560198136_+00000.jpg' e' l'istante zero. Restituisce
+    l'indice del fotogramma piu' vicino a zero, cioe' quello che --ignizione
+    si aspetta (un indice, non un timestamp).
+
+    Torna None se la cartella non segue quella convenzione: cosi' chi usa
+    sequenze proprie non e' costretto ad adottarla.
+    """
+    import re
+    file = _immagini(cartella)
+    migliore, scarto_migliore = None, None
+    for indice, percorso in enumerate(file):
+        m = re.search(r"_([+-]\d+)$", percorso.stem)
+        if not m:
+            continue
+        scarto = abs(int(m.group(1)))
+        if scarto_migliore is None or scarto < scarto_migliore:
+            migliore, scarto_migliore = indice, scarto
+    return migliore
+
+
 def rigioca(cartella: Path, rilevatore, config: Config) -> List[dict]:
     """Passa una sequenza attraverso l'intera catena, un'immagine = un minuto."""
     pipeline = PipelineTemporale(
@@ -173,7 +196,9 @@ def griglia(cartella_incendio: Path, cartella_negativo: Path, config: Config,
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Misura ritardo di rilevazione e falsi allarmi")
     p.add_argument("--incendio", help="cartella con una sequenza che contiene un incendio")
-    p.add_argument("--ignizione", type=int, help="a quale fotogramma inizia l'incendio")
+    p.add_argument("--ignizione", default=None,
+                   help="a quale fotogramma inizia l'incendio; 'auto' lo deduce "
+                        "dal nome dei file (convenzione FIgLib: _+00000)")
     p.add_argument("--negativo", help="cartella con una sequenza senza incendi")
     p.add_argument("--griglia", action="store_true", help="prova diverse K e soglie B")
     p.add_argument("--json", metavar="FILE", help="salva i risultati")
@@ -182,6 +207,21 @@ def main(argv=None) -> int:
     if not (args.incendio or args.negativo):
         p.print_help()
         return 0
+
+    if args.ignizione == "auto":
+        if not args.incendio:
+            p.error("--ignizione auto ha senso solo insieme a --incendio")
+        args.ignizione = ignizione_dal_nome(Path(args.incendio))
+        print()
+        if args.ignizione is None:
+            print("  [!] i nomi dei file non seguono la convenzione FIgLib "
+                  "(_+00000): misuro senza ignizione.")
+        else:
+            print(f"  ignizione dedotta dal nome dei file: "
+                  f"fotogramma {args.ignizione}")
+        print()
+    elif args.ignizione is not None:
+        args.ignizione = int(args.ignizione)
 
     cfgmod.prepara_cartelle()
     config = Config.carica()

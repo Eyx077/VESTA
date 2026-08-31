@@ -42,6 +42,7 @@ import json
 import os
 import platform
 import socket
+import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -77,6 +78,46 @@ PESI_DISPONIBILI = {
 }
 PESI_PREDEFINITI = "rapid-raccoon"
 DATASET_ADDESTRAMENTO = "pyronear/pyro-sdis"
+
+
+# =============================================================================
+# CONSOLE
+# =============================================================================
+
+def forza_utf8() -> None:
+    """
+    Su Windows, quando l'output non e' una console ma una pipe o un file di
+    log, Python usa la codepage ANSI (cp1252) e qualsiasi carattere fuori da
+    quella tabella fa esplodere il print. Il messaggio di allerta comincia con
+    l'emoji della fiamma: bastava avviare VESTA con un log per far fallire
+    l'invio E, a cascata, perdere l'allerta dallo storico (l'eccezione saltava
+    _registra). 'chcp 65001' in VESTA.bat non basta: con lo stdout rediretto
+    Python non guarda la codepage della console.
+    """
+    for flusso in (sys.stdout, sys.stderr):
+        try:
+            flusso.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except Exception:
+            pass
+
+
+def maschera_credenziali(url: str) -> str:
+    """
+    'rtsp://mario:segreta@192.168.1.9:554/x' -> 'rtsp://mario:***@192.168.1.9:554/x'
+
+    La password della telecamera finiva in chiaro nell'interfaccia: con
+    ascolta_lan acceso la leggeva chiunque fosse sulla rete della sede.
+    Chi scrive la configurazione scarta i valori che contengono '***', quindi
+    rimandare indietro questa stringa non cancella la password vera.
+    """
+    if "://" not in url or "@" not in url:
+        return url
+    schema, resto = url.split("://", 1)
+    credenziali, indirizzo = resto.rsplit("@", 1)
+    if ":" not in credenziali:
+        return url
+    utente = credenziali.split(":", 1)[0]
+    return f"{schema}://{utente}:***@{indirizzo}"
 
 
 # =============================================================================
@@ -236,6 +277,7 @@ class Config:
         """Come sopra ma senza segreti: e' cio' che finisce nell'interfaccia."""
         d = asdict(self)
         d["telegram_token"] = "***" if self.telegram_token else ""
+        d["sorgente"] = maschera_credenziali(self.sorgente)
         return d
 
 

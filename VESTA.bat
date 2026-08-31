@@ -61,12 +61,19 @@ echo   ============================================================
 echo     PROJECT VESTA - rilevamento precoce di incendi boschivi
 echo   ============================================================
 echo.
-echo     1.  Avvia VESTA
-echo     2.  Installa o aggiorna
-echo     3.  Scarica i pesi
-echo     4.  Collauda: misura ritardo e falsi allarmi
-echo     5.  Diagnostica: cosa c'e' e cosa manca
-echo     6.  Prove automatiche
+echo     SORVEGLIANZA
+echo       1.  Avvia VESTA
+echo       2.  Dimostrazione su un incendio vero (senza telecamera)
+echo.
+echo     PREPARAZIONE
+echo       3.  Installa o aggiorna
+echo       4.  Scarica i pesi del modello
+echo       5.  Scarica gli incendi veri per la dimostrazione
+echo.
+echo     VERIFICA
+echo       6.  Collauda: misura ritardo e falsi allarmi
+echo       7.  Diagnostica: cosa c'e' e cosa manca
+echo       8.  Prove automatiche
 echo.
 echo     0.  Esci
 echo.
@@ -74,13 +81,34 @@ set "SCELTA="
 set /p "SCELTA=  Scegli e premi Invio:  "
 
 if "%SCELTA%"=="1" ( %PYEXE% vesta.py avvia & goto fine )
-if "%SCELTA%"=="2" ( %PYEXE% vesta.py installa & goto fine )
-if "%SCELTA%"=="3" ( %PYEXE% vesta.py dati --scarica & goto fine )
-if "%SCELTA%"=="4" goto collaudo
-if "%SCELTA%"=="5" ( %PYEXE% vesta.py diagnostica & goto fine )
-if "%SCELTA%"=="6" ( %PYEXE% vesta.py prove & goto fine )
+if "%SCELTA%"=="2" goto dimostrazione
+if "%SCELTA%"=="3" ( %PYEXE% vesta.py installa & goto fine )
+if "%SCELTA%"=="4" ( %PYEXE% vesta.py dati --scarica & goto fine )
+if "%SCELTA%"=="5" ( %PYEXE% vesta.py dati --figlib & goto fine )
+if "%SCELTA%"=="6" goto collaudo
+if "%SCELTA%"=="7" ( %PYEXE% vesta.py diagnostica & goto fine )
+if "%SCELTA%"=="8" ( %PYEXE% vesta.py prove & goto fine )
 if "%SCELTA%"=="0" exit /b 0
 goto menu
+
+rem --- dimostrazione ---------------------------------------------------------
+rem Rigioca un incendio vero della raccolta FIgLib (HPWREN / UC San Diego)
+rem alla stessa cadenza della telecamera, un fotogramma al minuto, ma con il
+rem tempo accelerato: ottanta minuti d'incendio stanno in poco piu' di un
+rem minuto reale, cioe' dentro una riunione.
+:dimostrazione
+echo.
+%PYEXE% vesta.py dimostra --elenco
+echo   Invio = il primo della lista.
+set "SEQ="
+set /p "SEQ=  Quale incendio:  "
+if "%SEQ%"=="" (
+    %PYEXE% vesta.py dimostra
+) else (
+    %PYEXE% vesta.py dimostra --sequenza "%SEQ%"
+)
+goto fine
+
 
 :collaudo
 echo.
@@ -88,9 +116,9 @@ echo   Serve una cartella di immagini, una per minuto, in ordine di nome.
 set "CARTELLA="
 set /p "CARTELLA=  Cartella con l'incendio:  "
 set "MINUTO="
-set /p "MINUTO=  A quale fotogramma inizia (Invio per saltare):  "
+set /p "MINUTO=  A quale fotogramma inizia (Invio = deducilo dai nomi):  "
 if "%MINUTO%"=="" (
-    %PYEXE% vesta.py collauda --incendio "%CARTELLA%"
+    %PYEXE% vesta.py collauda --incendio "%CARTELLA%" --ignizione auto
 ) else (
     %PYEXE% vesta.py collauda --incendio "%CARTELLA%" --ignizione %MINUTO%
 )

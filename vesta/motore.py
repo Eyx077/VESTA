@@ -36,7 +36,7 @@ import cv2
 import numpy as np
 
 from . import config as cfgmod
-from .config import Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG
+from .config import Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG, maschera_credenziali
 from .notifiche import NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
@@ -327,9 +327,18 @@ class MotoreVesta:
             else:
                 self.stato = "allerta"
                 esito["ri_allerta"] = self.allerta_in_corso
-                invio = self.notificatore.invia(esito, Path(evidenza) if evidenza else None)
-                esito["consegnato"] = invio.consegnato
-                esito["dettaglio"] = invio.dettaglio
+                # La notifica non deve MAI poter far perdere il record storico.
+                # Prima un'eccezione qui dentro (rete, codifica della console,
+                # permessi sul file) saltava il _registra() in fondo e l'allerta
+                # spariva dallo storico come se non fosse mai avvenuta.
+                try:
+                    invio = self.notificatore.invia(esito, Path(evidenza) if evidenza else None)
+                    esito["consegnato"] = invio.consegnato
+                    esito["dettaglio"] = invio.dettaglio
+                except Exception as exc:
+                    log.exception("invio dell'allerta fallito")
+                    esito["consegnato"] = False
+                    esito["dettaglio"] = f"invio fallito: {type(exc).__name__}: {exc}"
                 self.cooldown_fino = adesso + timedelta(minutes=self.config.cooldown_minuti)
                 self.allerta_in_corso = True
 
@@ -349,11 +358,14 @@ class MotoreVesta:
         if self.errori_consecutivi == WATCHDOG_SOGLIA:
             log.error("watchdog: %d cicli senza fotogramma (%s)", self.errori_consecutivi, motivo)
             if not self.config.pausa_admin:
-                self.notificatore.invia({
-                    "istante": adesso, "azimut": None, "conteggio": 0, "minuti_persistenza": 0,
-                    "confidenza_a": 0.0, "punteggio_b": 0.0,
-                    "avviso_tecnico": f"Telecamera non raggiungibile da {self.errori_consecutivi} cicli: {motivo}",
-                })
+                try:
+                    self.notificatore.invia({
+                        "istante": adesso, "azimut": None, "conteggio": 0, "minuti_persistenza": 0,
+                        "confidenza_a": 0.0, "punteggio_b": 0.0,
+                        "avviso_tecnico": f"Telecamera non raggiungibile da {self.errori_consecutivi} cicli: {motivo}",
+                    })
+                except Exception:
+                    log.exception("invio dell'avviso tecnico fallito")
             evento["stato"] = "watchdog_allerta"
         self._registra(evento)
 
@@ -401,6 +413,9 @@ class MotoreVesta:
         with self._lucchetto:
             eventi = list(self.eventi_recenti[:40])
         sorgente = self.sorgente.stato() if self.sorgente else {}
+        if sorgente.get("sorgente"):   # puo' contenere rtsp://utente:password@...
+            sorgente = {**sorgente,
+                        "sorgente": maschera_credenziali(str(sorgente["sorgente"]))}
         return {
             "attivo": self.attivo,
             "stato": self.stato,

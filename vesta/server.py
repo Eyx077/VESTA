@@ -152,7 +152,11 @@ class ApplicazioneVesta:
 
         @app.post("/api/config")
         def scrivi_config(corpo: Dict[str, Any] = Body(...)):
-            corpo = {k: v for k, v in corpo.items() if v != "***"}
+            # I valori mascherati (token, sorgente con password) tornano
+            # indietro dal modulo cosi' come sono stati mostrati: scartarli
+            # significa "lascia quello che c'e' gia'".
+            corpo = {k: v for k, v in corpo.items()
+                     if not (isinstance(v, str) and "***" in v)}
             nuova = Config(**{**vars(self.config), **{}})
             nuova.aggiorna(corpo)
             pesanti = self.motore.applica_config(nuova)
