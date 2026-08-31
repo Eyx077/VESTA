@@ -1,4 +1,4 @@
-# SITREP — Project VESTA (aggiornato 30/08/2026, sessione "dimagrimento")
+# SITREP -- Project VESTA (aggiornato 31/08/2026)
 
 Incolla tutto quello che segue come primo messaggio in Claude Code, aperto
 sulla cartella `C:\Users\Tommaso Pieri\Desktop\VESTA`. Rispondimi in italiano.
@@ -9,168 +9,148 @@ Lavoriamo su **Project VESTA**: rilevamento precoce di incendi boschivi da
 telecamera fissa, per la squadra VAB di C.M.. Un fotogramma
 al minuto, verifica temporale su piu' minuti, allerta su Telegram.
 
-Leggi `LEGGIMI.md` prima di toccare qualsiasi cosa: e' aggiornato e contiene
-l'architettura con le ragioni delle scelte.
+Leggi `LEGGIMI.md` prima di toccare qualsiasi cosa: contiene l'architettura con
+le ragioni delle scelte. Il progetto **e' sotto git** (`master`).
 
-## Cos'e' cambiato in questa sessione
+## Dove siamo
 
-Il progetto e' stato **drasticamente snellito**. Se trovi documentazione o
-ricordi che parlano di profili hardware, GPU o modo "centrale/nodo, sono
-superati.
+VESTA ha **visto incendi veri e ha misurato quanto ci mette a riconoscerli.**
+Fino al 30/08 non era mai successo: girava su scena sintetica, l'invio Telegram
+era a vuoto e la prova della catena completa era rossa.
 
-| | prima | adesso |
+### Il numero, che e' la diapositiva per il consiglio
+
+Su **3 sequenze FIgLib** (incendi veri, telecamera fissa, un fotogramma al
+minuto -- la nostra identica cadenza), con i pesi Pyronear veri su CPU:
+
+| sequenza | ritardo | allerte premature |
 |---|---:|---:|
-| dipendenze | ~2,5 GB (torch+CUDA) | **~70 MB** |
-| righe Python | 4.214 | **3.110** |
-| file `.bat` | 7 | **3** (uno vero + 2 compatibilita') |
-| CLI separate | 6 | **1** |
-| profili hardware | 3 | **nessuno** |
-| licenze copyleft | AGPL-3.0 (Ultralytics) | **nessuna** |
+| `20160604_FIRE_rm-n-mobo-c` | 2 min | 0 |
+| `20170520_FIRE_lp-s-iqeye`  | 4 min | 0 |
+| `20190610_FIRE_bh-w-mobo-c` | 11 min | 0 |
+| **media** | **5,7 min** | **0 su 120 min pre-ignizione** |
 
-1. **Niente GPU: solo CPU/ONNX.** Deciso dopo aver **misurato**: un fotogramma
-   costa 0,20 s a CPU piena e **1,05 s** con tiling e due soli thread (che
-   simula un PC datato). Su 60 secondi di budget e' meno del 2%. Via torch,
-   ultralytics, `RilevatoreUltralytics`, i tre profili e `strumenti/addestra.py`.
-   **Effetto collaterale buono**: il tiling, che prima era solo per la GPU,
-   adesso e' acceso per tutti — quindi il fumo lontano si vede *meglio* di prima.
-2. **Un solo ingresso**: `VESTA.bat` (menu a numeri, doppio clic) e `vesta.py`
-   (sottocomandi: `avvia`, `installa`, `dati`, `collauda`, `prove`,
-   `diagnostica`). `vesta.py` e' solo un instradatore: chiama i `main()` che
-   c'erano gia'.
-3. **App desktop vera**: si apre in finestra Edge `--app`, senza barra
-   indirizzi, con icona sua sulla taskbar. Zero MB aggiunti (WebView2 e' gia'
-   in Windows). Ripiego automatico sul browser se Edge manca.
-4. **Via il modo centrale/nodo** (~430 righe). Serviva solo con due telecamere.
-   Ha cancellato da solo tre problemi di sicurezza (nessun tetto sugli upload,
-   chiave nodo confrontata male, chiave lasciata a "cambiami").
-5. **Interfaccia in identita' VAB**: arancione alta visibilita' + giallo
-   segnale su navy/ardesia, tema chiaro e scuro con interruttore, glassmorphism.
-   Tutto in CSS puro, nessuna CDN (la sede puo' essere senza internet).
+Riferimento: **SmokeyNet, 3,12 minuti** sullo stesso banco. **VESTA e' piu'
+lenta, e va detto.** In cambio, zero falsi allarmi su due ore di cielo pulito
+ripreso dalle stesse telecamere -- che e' la cosa che decide se un sistema del
+genere resta acceso o viene spento dopo una settimana.
 
-**Prove: 9 superate, 1 FALLITA** (`python vesta.py prove`). La prova
-"catena completa: sintetica -> allerta -> cooldown -> storico" fallisce in modo
-deterministico (verificato su 4 esecuzioni, anche quadruplicando il tempo
-concesso). Il codice e' identico al commit precedente, quindi **era gia' rotta
-prima**: la riga "10 superate" qui sopra era un'affermazione sbagliata.
-I 9 eventi registrati sono **tutti `in_osservazione`**: sulla scena sintetica
-il filtro di persistenza non conferma mai. Ipotesi da verificare (NON ancora
-verificata): il pennacchio sintetico cresce verso l'alto piu' in fretta della
-tolleranza di 1 cella dell'ancoraggio spaziale, quindi le K=3 rilevazioni
-cadono in celle diverse e non si sommano mai. Se e' cosi' il difetto e' nella
-scena di prova, non nel filtro -- ma va dimostrato, non dato per buono.
+Si rimisura con:
 
-I file rimossi non sono stati cancellati ma spostati in **`_archivio/`** (il
-progetto non e' sotto git). Si possono eliminare quando vuoi.
+```
+python vesta.py collauda --incendio <sequenza> --ignizione auto
+```
+
+### Cosa e' stato fatto (commit `6cf3e82` e `b0bca85`)
+
+1. **La catena era rotta davvero, non solo nella prova.** Il messaggio Telegram
+   comincia con l'emoji fiamma; con `invio_reale=False` viene stampato; con
+   l'output rediretto su file Windows usa cp1252 e `print` esplodeva.
+   `self._registra(esito)` stava **dopo** quella chiamata: **ogni allerta
+   spariva dallo storico e il cooldown non veniva mai impostato** ogni volta che
+   VESTA girava come servizio o con un log. Corretto alla radice
+   (`sys.stdout.reconfigure(encoding="utf-8")` in `vesta.py`) e per robustezza
+   (la notifica non puo' piu' far perdere il record).
+   *Nota: l'ipotesi scritta nella versione precedente di questo SITREP -- il
+   pennacchio sintetico che scivola fuori dalla cella di ancoraggio -- era
+   sbagliata. Verificata e scartata.*
+2. **Tre intestazioni Telegram distinte** (allerta / prova / avviso tecnico).
+   Prima il bottone "Prova Telegram" e il watchdog "telecamera muta" arrivavano
+   ai volontari **identici a un incendio vero**.
+3. **Password della telecamera mascherata** in `/api/config` e `/api/stato`
+   (`rtsp://utente:password@...` usciva in chiaro), senza distruggere il valore
+   vero quando si risalva la configurazione.
+4. **Scaricatore FIgLib**: `python vesta.py dati --figlib`. Attribuzione
+   obbligatoria a `https://www.hpwren.ucsd.edu/`, scritta in
+   `VESTA-dati\figlib\FONTE.txt`.
+5. **`--ignizione auto`**: `collauda.py` adesso legge `_+00000` dal nome del
+   file (e' uno scarto **in secondi**, non in minuti).
+6. **Modalita' dimostrazione**: `python vesta.py dimostra --elenco` /
+   `--sequenza <nome>`, e la voce 2 nel menu di `VESTA.bat`. Il motore rigioca
+   un incendio vero a **0,35 s per minuto simulato**: ottanta fotogrammi in poco
+   piu' di un minuto reale, sta dentro una riunione. Le notifiche **non** sono
+   bloccate: il telefono squilla davvero in sala.
+7. **Interfaccia rifatta** (la richiesta A). Una fascia di stato a piena
+   larghezza che dice una cosa sola -- CALMO / IN OSSERVAZIONE / ALLERTA /
+   GUASTO / FERMO -- l'immagine grande col riquadro sul fumo, tre numeri a lato,
+   una striscia sottile di diagnostica. Storico, Guida e Impostazioni sono
+   diventate viste separate. Tema chiaro istituzionale, scuro se il sistema lo
+   chiede.
+8. **La wiki e' dentro l'applicazione** (la richiesta C): vista "Guida", nove
+   capitoli, funziona **offline**, con dentro la scelta della telecamera e i
+   numeri misurati qui sopra.
+9. **`TELECAMERA.md`** (la richiesta B): cosa comprare e quanto costa.
+
+**Prove: 10 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, anche con
+l'output rediretto su file). La saltata e' la catena end-to-end su un incendio
+vero: costa minuti perche' fa inferenza vera, si lancia con
+`python vesta.py prove --lento` e passa (11/11).
 
 ## Regole da non violare
 
-- **File `.bat`: fine riga CRLF e solo caratteri ASCII.** Ci siamo gia' bruciati:
-  con i fine riga Unix cmd spezza i blocchi fra parentesi, e i caratteri di
-  disegno (`┌ │ ─`) e i trattini lunghi vengono tagliati a meta' ed eseguiti
-  come comandi. Il menu di `VESTA.bat` andava in loop infinito per questo.
+- **File `.bat`: fine riga CRLF e solo caratteri ASCII.** Ci siamo gia'
+  bruciati: con i fine riga Unix cmd spezza i blocchi fra parentesi, e i
+  caratteri di disegno e i trattini lunghi vengono tagliati a meta' ed eseguiti
+  come comandi.
 - **Gli import pesanti stanno DENTRO i sottocomandi di `vesta.py`**, mai in
   cima: altrimenti `vesta.py installa` non parte su una macchina pulita, che e'
   esattamente quando serve. C'e' una prova apposta.
 - **Niente risorse da internet in `vesta/web/`.** Niente Tailwind, niente
-  Google Fonts, niente CDN.
+  Google Fonts, niente CDN: la sede puo' essere senza internet. Verificato dal
+  pannello di rete del browser: ogni richiesta va su `127.0.0.1`.
 - Niente burst di frame ravvicinati: la conferma e' dal buffer al minuto +
-  filtro di persistenza (K=3/N=10).
+  filtro di persistenza (K=3/N=10) con ancoraggio spaziale.
 - Non alzare la soglia del singolo fotogramma (conf 0.20-0.30, imgsz 1024) per
   ridurre i falsi allarmi: decide l'aggregazione temporale.
 - Solo dataset/pesi Pyronear (Apache-2.0). **Non usare FLAME** (dominio
   sbagliato: riprese da drone su incendi gia' sviluppati).
 - Lo storico registra sempre, anche gli scarti.
 - **Mai login automatico o gestione di credenziali di terzi**, nemmeno con il
-  permesso esplicito dell'utente.
+  permesso esplicito dell'utente. Vale anche per FireWeb.
+- Il token del bot Telegram **lo crea l'utente con @BotFather e lo incolla nelle
+  Impostazioni**: non si chiede e non si maneggia.
 
 ## Priorita' dichiarata dall'utente
 
-> "focalizzati su concretezza, usabilita' e funzionamento reale, arrivati a
-> questi 3 pilastri passiamo ai miglioramenti, prima backend, poi frontend"
+> "focalizzati su concretezza, usabilita' e funzionamento reale"
 
-E poi, quando il lavoro si era fatto troppo grosso: *"voglio qualcosa di
-leggero ma al contempo efficiente"*. Il dimagrimento di oggi risponde a questo.
-**Non riproporre piani lunghi.** Piani corti, decisioni gia' prese.
+> "voglio qualcosa di leggero ma al contempo efficiente"
 
-## Chiesto dall'utente il 30/08/2026 — QUESTE TRE PRIMA DI TUTTO
+> "noi bisogna implementare questa cosa sul serio... non possiamo fallire da
+> questo punto di vista"
 
-L'utente ha chiuso la sessione dicendo: *"1. l'ui deve essere cambiata, 2. mi
-devi spiegare come devo collegare una telecamera, 3. mi devi fare una sorta di
-wiki su come funziona, come lo devo utilizzare e come posso risolvere problemi.
-Tutto questo nei prossimi giorni."*
+**Piani corti, decisioni gia' prese.** L'utente vuole decisioni, non ventagli
+di opzioni.
 
-- **A. Rifare l'interfaccia.** Quella attuale (palette VAB arancione/navy, tema
-  chiaro-scuro, glassmorphism) **non gli e' piaciuta**. Non ha ancora detto
-  cosa non va: **chiediglielo prima di toccare il CSS**, e chiedi uno
-  screenshot del sito VAB Toscana, che a me e' stato bloccato. Tutti i colori
-  sono variabili CSS in cima a `vesta/web/stile.css`: si riscrive quel blocco,
-  non la grafica.
-- **B. Collegare una telecamera vera.** E' il salto piu' importante del
-  progetto: oggi VESTA gira su scena sintetica o su cartelle di foto.
-  `vesta/sorgenti.py` ha **una sola** classe per il vivo, `SorgenteTelecamera`
-  (riga 62), che copre RTSP e USB: apre e CHIUDE lo stream a ogni ciclo, scarta
-  i primi 4 fotogrammi, 3 tentativi, e rifiuta il fotogramma se e' nero.
-  `costruisci_sorgente` (riga 300) le manda anche gli URL `http(s)://`.
-  **Prima domanda da fare: marca e modello della telecamera** (o se non c'e'
-  ancora, quale comprare). Da li' dipende tutto: URL RTSP, credenziali, se sta
-  sulla stessa rete della sede o dietro un router. Serve anche sapere dove sara'
-  puntata, per le zone da ignorare.
-- **MATERIA PRIMA PER LA WIKI, GIA' RACCOLTA (31/08/2026).** Otto agenti hanno
-  letto tutto il codice e prodotto la mappa fattuale completa -- ciclo passo per
-  passo, schema del database, ogni criterio del Modello B, ogni stringa d'errore
-  con causa e rimedio, 24+ scenari di guasto, critica dell'interfaccia. Sta in:
-  `D:\Temp\claude\C--Users-Tommaso-Pieri-Desktop-VESTA\89667e8f-b2b8-447e-9ecb-2d818e7cfebb\tasks\w45pdczo7.output`
-  (454 KB JSON, chiavi: motore, temporale, server-ui, rilevatore-telegram,
-  cli-installazione, guasti-avvio, guasti-esercizio, critica-ui).
-  **Leggilo a pezzi, una chiave alla volta**, non tutto insieme. Se il file di
-  scratch e' stato ripulito, si rigenera con lo script in
-  `.claude/projects/.../workflows/scripts/vesta-mappa-per-wiki-wf_7af8e10c-9d8.js`.
-- **C. Una wiki.** Non note sparse: un documento unico che spieghi (1) come
-  funziona VESTA, (2) come si usa giorno per giorno, (3) cosa fare quando
-  qualcosa non va. Il pubblico sono i **volontari VAB, non tecnici**. Va scritta
-  in italiano semplice, con i messaggi d'errore veri che possono vedere.
-  Candidata a diventare un Artifact consultabile dal telefono.
+## Prossimi passi, in ordine
 
-## Prossimi passi, in ordine (dopo A, B, C)
-
-1. **Telegram vero.** Oggi `invio_reale=False`: il codice e' completo (3
-   tentativi, foto annotata, bottone "Prova Telegram" gia' cablato), serve solo
-   creare il bot, mettere token e chat ID, e verificare che arrivi sul telefono.
-   **Difetto da correggere prima**: `componi()` in `vesta/notifiche.py` ignora i
-   campi `prova` e `avviso_tecnico`, quindi il messaggio di collaudo e l'avviso
-   "telecamera muta" arrivano **identici a un'allerta incendio vera**. Su una
-   squadra di volontari e' il modo per insegnare a non fidarsi delle notifiche.
-2. **Dati veri per misurare.** Ricerca gia' fatta e pronta: **FIgLib (HPWREN /
-   UC San Diego)**, 521 sequenze di incendi reali da torri fisse, **un
-   fotogramma al minuto**, 40 minuti prima e 40 dopo l'ignizione, con il minuto
-   d'ignizione **scritto nel nome del file** (`..._+00000.jpg`). Scaricabili da
-   `https://cdn.hpwren.ucsd.edu/HPWREN-FIgLib-Data/<sequenza>/`, serve solo
-   l'attribuzione a `https://www.hpwren.ucsd.edu/`. E' esattamente il formato
-   che `strumenti/collauda.py` aspetta (lo dice il suo stesso docstring). I 40
-   minuti pre-ignizione sono **negativi veri** della stessa telecamera: curano
-   il campione contaminato che aveva prodotto il "96 falsi allarmi/giorno"
-   inaffidabile. Da mettere dentro `strumenti/setup.py`, non in un file nuovo.
-   Riferimento di paragone: SmokeyNet sullo stesso FIgLib, **3,12 minuti medi**.
-3. **Confronto con Pyronear.** Le loro soglie di produzione sono
-   `nb_consecutive_frames=5`, `conf_thresh=0.35` (da `pyro-engine`). VESTA usa
-   K=3/N=10 con ancoraggio spaziale piu' il Modello B fisico. Sono confrontabili
-   sullo stesso banco: `FiltroPersistenza` (`vesta/temporale.py:293`) ha
-   un'interfaccia pulita (`valuta(buffer)`), basta affiancargli una sorella.
-   **NON adottare `pyroengine` come dipendenza**: quello su PyPI e' di agosto
-   2022 e trascina il client della loro API; il codice vivo non e' pubblicato ed
-   e' CPU-only con `opencv-python-headless`, che collide col nostro opencv.
-   I **pesi** invece li usiamo gia': `rapid-raccoon` e' il loro modello di
-   produzione.
-4. **Passata di usabilita'**: doppio clic su `VESTA.bat` come farebbe un
-   volontario non tecnico, e annotare cosa confonde.
-5. Solo dopo: miglioramenti backend (vista storico interrogabile, autenticazione
-   minima sulle API quando `ascolta_lan=True`) e poi frontend.
+1. **Accendere Telegram sul serio.** Il codice e' completo e le tre
+   intestazioni distinte adesso ci sono. Servono tre campi in Impostazioni:
+   `telegram_token`, `telegram_chat_id`, `invio_reale`. **Il token lo crea
+   l'utente.** Da fare prima della riunione: e' il momento che convince.
+2. **La telecamera vera.** `TELECAMERA.md` ha il modello e il prezzo. Il test a
+   costo zero -- un vecchio telefono Android con IP Webcam puntato dalla
+   finestra -- serve a provare la catena RTSP prima di spendere.
+   `vesta/sorgenti.py` ha una sola classe per il vivo, `SorgenteTelecamera`:
+   apre e chiude lo stream a ogni ciclo, scarta i primi 4 fotogrammi, 3
+   tentativi, rifiuta il fotogramma nero.
+   **Non prendere una PTZ**: VESTA ancora le rilevazioni a una griglia 16x9 sul
+   fotogramma, quindi se la telecamera si muove il filtro di persistenza non
+   conferma piu' niente.
+3. **Il fascicolo per il consiglio**: il numero misurato, l'allineamento al
+   Piano AIB (categorie A08 e C03/C07, FireWeb), il costo della telecamera, e
+   la dimostrazione dal vivo.
+4. **Piu' sequenze FIgLib** per stringere la media: 3 incendi sono pochi e il
+   caso a 11 minuti pesa troppo. Il modo di misurare c'e' gia' ed e'
+   automatico.
 
 ## Difetti noti, non ancora corretti
 
+Nessuno di questi serve alla riunione, ma vanno fatti.
+
 - **`/api/comando` e `POST /api/config` non hanno autenticazione**
   (`vesta/server.py`). Con `ascolta_lan=True` chiunque sulla stessa rete puo'
-  cambiare `telegram_token`/`telegram_chat_id` e dirottare le allerte, o mettere
+  cambiare `telegram_chat_id` e dirottare le allerte, o mettere
   `invio_reale=False` e far tacere VESTA lasciandola all'apparenza sana.
 - **`/api/evidenza/{id}` e' rotto oltre i 1000 eventi**: cerca una riga per
   chiave primaria caricando 1000 righe e filtrandole in Python. A 1440 eventi al
@@ -181,27 +161,27 @@ Tutto questo nei prossimi giorni."*
   cache di 60 secondi sul riepilogo.
 - `Config.aggiorna()` non valida nulla: `persistenza_k=1` disattiva il filtro,
   `soglia_modello_a=5.0` acceca il rilevatore, e nessuno se ne accorge.
-- La scena sintetica (`avvia-dimostrazione.bat`) **non produce allerte** con i
-  pesi veri: il modello non riconosce la macchia grigia disegnata. Non e' un
-  guasto, e l'utente ha gia' rifiutato di ripararlo forzando il rilevatore
-  finto. Il file lo spiega in un commento.
+- Avvio automatico al boot di Windows: non c'e'.
+- La scena sintetica non produce allerte con i pesi veri: il modello non
+  riconosce la macchia grigia disegnata. **Non e' un guasto** ed e' la ragione
+  per cui la prova della catena forza il rilevatore finto. Per una
+  dimostrazione si usa `vesta.py dimostra`, che gira su un incendio vero.
 
 ## Dati tecnici
 
 ```
 Python        3.12.10 (C:\Users\Tommaso Pieri\AppData\Local\Programs\Python\Python312)
 pesi          C:\Users\Tommaso Pieri\VESTA-dati\pesi\rapid-raccoon\onnx_cpu.tar.gz
-collaudo      C:\Users\Tommaso Pieri\VESTA-dati\collaudo\ (incendio_reale/, negativo_reale/)
-database      C:\Users\Tommaso Pieri\VESTA-dati\vesta.db  (ha una colonna 'nodo' orfana, innocua)
+FIgLib        C:\Users\Tommaso Pieri\VESTA-dati\figlib\  (3 sequenze + FONTE.txt)
+collaudo      C:\Users\Tommaso Pieri\VESTA-dati\collaudo\
+database      C:\Users\Tommaso Pieri\VESTA-dati\vesta.db
+costo CPU     0,20 s a fotogramma senza tiling, 0,61 s con tiling (budget: 60 s)
 ```
 
 **Nota d'ambiente Windows**: il PATH aggiornato da winget non si propaga al
 processo gia' avviato. Ogni comando PowerShell che usa `python` deve prima
 ricaricarlo:
+
 ```powershell
 $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
 ```
-
-Comincia dalle tre richieste A, B, C qui sopra. Chiedi all'utente da quale
-partire, e se sceglie A o B fagli le domande indicate: cosa non gli piace
-dell'interfaccia, oppure marca e modello della telecamera.
