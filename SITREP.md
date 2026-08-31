@@ -175,7 +175,9 @@ pesi          C:\Users\Tommaso Pieri\VESTA-dati\pesi\rapid-raccoon\onnx_cpu.tar.
 FIgLib        C:\Users\Tommaso Pieri\VESTA-dati\figlib\  (3 sequenze + FONTE.txt)
 collaudo      C:\Users\Tommaso Pieri\VESTA-dati\collaudo\
 database      C:\Users\Tommaso Pieri\VESTA-dati\vesta.db
-costo CPU     0,20 s a fotogramma senza tiling, 0,61 s con tiling (budget: 60 s)
+costo CPU     a 1280x720: 0,20 s senza tiling, 0,61 s con tiling
+              a 3840x2160 (4K): 24 tasselli, 5,0 s -- ~8,6 s su un PC datato
+              budget: 60 s. Vedi il blocco di commento in vesta/config.py
 ```
 
 **Nota d'ambiente Windows**: il PATH aggiornato da winget non si propaga al

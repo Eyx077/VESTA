@@ -27,6 +27,15 @@ profilo leggero.
         2 thread (PC datato), senza tiling    0,35 s
         2 thread, con tiling                  1,05 s
 
+    ATTENZIONE: quei numeri valgono a 1280x720. Il tiling ritaglia dal
+    fotogramma ORIGINALE, quindi il costo cresce con la risoluzione della
+    telecamera. Misurato il 31/08/2026, sempre a CPU piena:
+        1280x720     3 tasselli    0,61 s
+        1920x1080    8 tasselli    1,8 s
+        3840x2160   24 tasselli    5,0 s   (~8,6 s su un PC datato)
+    Sta comunque dentro i 60 s del ciclo, ma non citare lo 0,61 s parlando
+    di una 4K: non e' il suo numero.
+
 UN SOLO MODO DI FUNZIONARE
 --------------------------
 Cattura, inferenza e allerta sulla stessa macchina. C'erano anche un modo

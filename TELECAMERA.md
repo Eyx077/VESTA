@@ -24,13 +24,20 @@ Il tiling analizza solo la fascia dell'orizzonte, dal 25% all'85%
 dell'altezza (`FASCIA_ORIZZONTE`, `temporale.py:96`), in tasselli da 640 px
 sovrapposti al 25%. Contati:
 
-| sensore | tasselli per ciclo | tempo su PC datato (0,35 s/tassello) |
-|---|---:|---:|
-| 1080p (1920x1080) | ~8 | ~2,8 s |
-| **4K (3840x2160)** | **~21** | **~7,4 s** |
+Misurato il 31/08/2026 su questa macchina, con i pesi veri e un fotogramma
+FIgLib riscalato (`RilevatoreATile.tile()` per il conteggio, `analizza()` per il
+tempo). La colonna "PC datato" applica il rapporto 1,7x fra 12 e 2 thread gia'
+misurato in `config.py`.
 
-Su 60 secondi di budget al minuto, la 4K costa il **12%**. Te la puoi
-permettere senza pensarci.
+| sensore | tasselli per ciclo | tempo misurato | su PC datato (x1,7) |
+|---|---:|---:|---:|
+| 720p (1280x720) | 3 | 0,61 s | ~1,0 s |
+| 1080p (1920x1080) | 8 | 1,8 s | ~3,0 s |
+| **4K (3840x2160)** | **24** | **5,0 s** | **~8,6 s** |
+
+Su 60 secondi di budget al minuto, la 4K costa l'**8% qui, il 14% su un PC
+datato**. Te la puoi permettere senza pensarci -- ma il numero e' questo, non
+lo 0,61 s che vale solo a 720p.
 
 ## 2. La cosa che quasi nessuno ti direbbe: NON prendere una PTZ
 
@@ -55,7 +62,11 @@ tetto, e poi resta ferma li'.
 
 ## 3. Cosa comprare
 
-### Consigliata — Reolink RLC-811A, ~150-200 EUR
+### Consigliata — Reolink RLC-811A, ~120-135 EUR
+
+Prezzi rilevati il 31/08/2026 (Trovaprezzi, Kaufland): **117-137 EUR** secondo il
+rivenditore, ~104 EUR con coupon. Il listino oscilla: riverificalo il giorno
+che compri.
 
 - 8 MP / 4K (3840x2160), sensore 1/2.8"
 - obiettivo **varifocale motorizzato 2,7-13,5 mm**: campo visivo regolabile da
