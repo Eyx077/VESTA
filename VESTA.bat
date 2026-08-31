@@ -69,11 +69,12 @@ echo     PREPARAZIONE
 echo       3.  Installa o aggiorna
 echo       4.  Scarica i pesi del modello
 echo       5.  Scarica gli incendi veri per la dimostrazione
+echo       6.  Avvio automatico: che riparta da sola dopo un blackout
 echo.
 echo     VERIFICA
-echo       6.  Collauda: misura ritardo e falsi allarmi
-echo       7.  Diagnostica: cosa c'e' e cosa manca
-echo       8.  Prove automatiche
+echo       7.  Collauda: misura ritardo e falsi allarmi
+echo       8.  Diagnostica: cosa c'e' e cosa manca
+echo       9.  Prove automatiche
 echo.
 echo     0.  Esci
 echo.
@@ -85,9 +86,10 @@ if "%SCELTA%"=="2" goto dimostrazione
 if "%SCELTA%"=="3" ( %PYEXE% vesta.py installa & goto fine )
 if "%SCELTA%"=="4" ( %PYEXE% vesta.py dati --scarica & goto fine )
 if "%SCELTA%"=="5" ( %PYEXE% vesta.py dati --figlib & goto fine )
-if "%SCELTA%"=="6" goto collaudo
-if "%SCELTA%"=="7" ( %PYEXE% vesta.py diagnostica & goto fine )
-if "%SCELTA%"=="8" ( %PYEXE% vesta.py prove & goto fine )
+if "%SCELTA%"=="6" goto avvioauto
+if "%SCELTA%"=="7" goto collaudo
+if "%SCELTA%"=="8" ( %PYEXE% vesta.py diagnostica & goto fine )
+if "%SCELTA%"=="9" ( %PYEXE% vesta.py prove & goto fine )
 if "%SCELTA%"=="0" exit /b 0
 goto menu
 
@@ -107,6 +109,23 @@ if "%SEQ%"=="" (
 ) else (
     %PYEXE% vesta.py dimostra --sequenza "%SEQ%"
 )
+goto fine
+
+
+rem --- avvio automatico ------------------------------------------------------
+rem Prima dice com'e' adesso, poi chiede. Si usa una volta sola, ma chi riapre
+rem la voce per curiosita' non deve rischiare di disinstallarlo premendo Invio.
+:avvioauto
+echo.
+%PYEXE% vesta.py avvio
+echo     1.  Installa: VESTA parte da sola trenta secondi dopo l'accesso
+echo     2.  Togli: torna a partire solo a mano
+echo     Invio per lasciare le cose come stanno.
+echo.
+set "AA="
+set /p "AA=  Scegli:  "
+if "%AA%"=="1" %PYEXE% vesta.py avvio --installa
+if "%AA%"=="2" %PYEXE% vesta.py avvio --rimuovi
 goto fine
 
 

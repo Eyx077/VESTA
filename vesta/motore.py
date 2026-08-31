@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -582,7 +583,13 @@ def configura_log(verboso: bool = False) -> None:
     log.handlers.clear()
     su_file = logging.FileHandler(FILE_LOG, encoding="utf-8")
     su_file.setFormatter(formato)
-    a_schermo = logging.StreamHandler()
-    a_schermo.setFormatter(formato)
     log.addHandler(su_file)
-    log.addHandler(a_schermo)
+    # Sotto pythonw.exe -- cioe' quando VESTA parte da sola all'accesso, senza
+    # finestra nera -- sys.stderr non esiste. Un StreamHandler su None solleva
+    # un'eccezione a ogni riga di log, che logging poi ingoia: rumore inutile
+    # in cambio di niente. Il file di log resta, ed e' quello che si va a
+    # leggere davvero.
+    if sys.stderr is not None:
+        a_schermo = logging.StreamHandler()
+        a_schermo.setFormatter(formato)
+        log.addHandler(a_schermo)

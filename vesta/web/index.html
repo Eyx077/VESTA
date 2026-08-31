@@ -327,7 +327,33 @@
     impostazioni sono bloccati. Lo dice anche la riga <code>comandi</code> nella
     schermata che compare all'avvio.</p>
 
-    <h3 id="g8">8. Quando arriva un'allerta</h3>
+    <h3 id="g8">8. Che riparta da sola dopo un blackout</h3>
+    <p>La corrente in sede va via di notte, torna alle quattro, il PC si riaccende
+    &mdash; e VESTA no, perche' nessuno era li' a farla partire. La mattina il
+    monitor mostra una pagina che non risponde e per qualche ora non ha sorvegliato
+    nessuno. E' cosi' che questi impianti smettono di funzionare: non si rompono,
+    si spengono e basta.</p>
+    <p>Si sistema una volta sola, sul computer della sede: si apre
+    <code>VESTA.bat</code> e si sceglie <strong>6. Avvio automatico</strong>.</p>
+    <p>Da li' in poi VESTA parte trenta secondi dopo l'accesso a Windows, senza
+    finestra nera, e <strong>se il programma muore ci riprova da sola ogni
+    minuto</strong>. Quest'ultima e' la parte che conta: un semplice collegamento
+    nella cartella Esecuzione automatica avvia il programma e poi se ne
+    disinteressa, e un blocco alle tre di notte resterebbe li' fino a quando
+    qualcuno non passa dalla sede.</p>
+    <div class="rilievo">
+      <p><strong>Serve anche l'accesso automatico a Windows.</strong> VESTA parte
+      all'accesso dell'utente, non all'accensione: se dopo un blackout il PC si
+      ferma alla schermata della password, aspetta li' e nessuno sorveglia niente.
+      Sul computer della sede &mdash; che non contiene dati personali e sta in un
+      locale chiuso a chiave &mdash; conviene togliere la richiesta della password
+      all'avvio.</p>
+    </div>
+    <p>Per sapere se e' installato, o per toglierlo, si riapre la stessa voce di
+    menu. La riga <code>ultimo esito</code> che compare li' dice come e' andata
+    l'ultima partenza.</p>
+
+    <h3 id="g9">9. Quando arriva un'allerta</h3>
     <p>Il messaggio contiene ora, <strong>direzione bussola</strong>, quante
     rilevazioni in quanti minuti, i due punteggi, e la <strong>foto con il riquadro
     sul fumo</strong>.</p>
@@ -343,7 +369,7 @@
     continua a guardare e a registrare, ma non ripete la notifica. Serve a non
     trasformare un incendio in cinquanta messaggi.</p>
 
-    <h3 id="g9">9. Se qualcosa non va</h3>
+    <h3 id="g10">10. Se qualcosa non va</h3>
     <table>
       <thead><tr><th>sintomo</th><th>cosa guardare</th></tr></thead>
       <tbody>
@@ -364,7 +390,7 @@
       </tbody>
     </table>
 
-    <h3 id="g10">10. Fonti e licenze</h3>
+    <h3 id="g11">11. Fonti e licenze</h3>
     <ul>
       <li><strong>Modello</strong>: pesi Pyronear (licenza Apache-2.0), addestrati sul
       dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
@@ -386,9 +412,10 @@
       <li><a href="#g5">Prima accensione</a></li>
       <li><a href="#g6">Telegram</a></li>
       <li><a href="#g7">Da un altro computer</a></li>
-      <li><a href="#g8">Quando arriva un'allerta</a></li>
-      <li><a href="#g9">Se qualcosa non va</a></li>
-      <li><a href="#g10">Fonti e licenze</a></li>
+      <li><a href="#g8">Che riparta da sola</a></li>
+      <li><a href="#g9">Quando arriva un'allerta</a></li>
+      <li><a href="#g10">Se qualcosa non va</a></li>
+      <li><a href="#g11">Fonti e licenze</a></li>
     </ol>
   </nav>
  </div>

@@ -189,12 +189,54 @@ In piu', trovati provando (non erano nell'elenco):
 - **`word-break:break-all` nella Guida** spezzava `http://INDIRIZZO:8321` dopo
   la "h".
 
-**Prove: 18 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, 10
+### Riparte da sola dopo un blackout
+
+`strumenti/avvio_automatico.py` registra un compito nell'Utilita' di
+pianificazione (`VESTA.bat` &rarr; 6, oppure `vesta.py avvio --installa`).
+
+Non e' un collegamento in Esecuzione automatica: quello avvia il programma e poi
+se ne disinteressa, e un blocco alle tre di notte resterebbe tale fino a quando
+qualcuno non passa dalla sede. Il compito ha **RestartOnFailure ogni minuto** e
+**nessun limite di durata** -- le due cose che dalla riga di comando di
+`schtasks` non si possono impostare, ed e' per questo che si passa da un XML.
+
+Verificato per davvero, non solo scritto:
+
+- il compito e' stato registrato con un nome temporaneo, interrogato e
+  cancellato: `schtasks /create /xml` accetta il file (serve UTF-16 con BOM, e
+  l'ordine degli elementi dentro `<Settings>` e' quello dello schema, non a
+  piacere);
+- VESTA gira sotto `pythonw.exe` senza finestra nera: `motore pronto`, `/api/stato`
+  HTTP 200, 14 cicli;
+- lanciata **senza alcun handle ereditato** -- il caso dell'Utilita' di
+  pianificazione -- `sys.stderr` e `sys.stdout` sono `None`. Il logger ora se ne
+  accorge e non aggiunge lo `StreamHandler`; prima il primo `log.info` sarebbe
+  esploso.
+
+Requisito operativo, scritto anche nella Guida: **il PC della sede deve fare
+l'accesso a Windows da solo.** Il compito parte all'accesso dell'utente, non
+all'accensione; un compito "all'avvio del sistema" girerebbe come SYSTEM, senza
+sessione grafica, e l'interfaccia non si vedrebbe su nessun monitor.
+
+### La porta occupata si scopre prima, non dopo
+
+Trovato provando l'avvio automatico, non ipotizzato. Se la porta era gia' presa,
+VESTA caricava il modello, apriva il flusso RTSP e stampava la schermata con
+`interfaccia http://127.0.0.1:8321` e `Ctrl+C per chiudere` -- **poi** moriva su
+uvicorn. Chi guardava lo schermo leggeva che era partita.
+
+Con l'avvio automatico, che riprova ogni minuto, quella sequenza si ripeteva
+all'infinito contro una telecamera che di flussi contemporanei ne regge pochi.
+
+Ora la porta si prova per prima, e il messaggio distingue i due casi: se
+all'altro capo risponde VESTA dice che e' gia' aperta e ne stampa l'indirizzo;
+se risponde altro suggerisce una porta **verificata libera**, non `porta + 1`.
+
+**Prove: 20 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, 10
 secondi, anche con l'output rediretto su file).
 
 ## Difetti noti, non ancora corretti
 
-- Avvio automatico al boot di Windows: non c'e'.
 - La scena sintetica non produce allerte con i pesi veri: il modello non
   riconosce la macchia grigia disegnata. **Non e' un guasto** ed e' la ragione
   per cui la prova della catena forza il rilevatore finto. Per una

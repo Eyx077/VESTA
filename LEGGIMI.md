@@ -191,6 +191,7 @@ vesta/
 strumenti/
   setup.py                  verifica ambiente, scarica i pesi
   collauda.py               ritardo di rilevazione e falsi allarmi
+  avvio_automatico.py       fa ripartire VESTA da sola dopo un blackout
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 _archivio/                  roba tolta, tenuta per sicurezza: si puo' cancellare

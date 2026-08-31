@@ -236,6 +236,18 @@ class ApplicazioneVesta:
         host = "0.0.0.0" if self.config.ascolta_lan else "127.0.0.1"
         indirizzo = f"http://127.0.0.1:{self.config.porta}"
 
+        # La porta si prova PRIMA di tutto il resto. Senza questo controllo VESTA
+        # caricava il modello, si collegava alla telecamera e stampava una
+        # schermata che diceva "interfaccia http://... -- Ctrl+C per chiudere",
+        # per poi morire su uvicorn dieci righe piu' sotto: chi guardava leggeva
+        # che era partita. Con l'avvio automatico, che riprova ogni minuto, la
+        # stessa sequenza inutile si ripeteva all'infinito contro la telecamera,
+        # che di flussi contemporanei ne regge pochi.
+        occupante = _chi_occupa(self.config.porta)
+        if occupante is not None:
+            print(_porta_occupata(self.config.porta, indirizzo, occupante))
+            raise SystemExit(3)
+
         print(_intestazione(self.config, indirizzo))
         try:
             self.motore.avvia()
@@ -258,6 +270,53 @@ class ApplicazioneVesta:
 # =============================================================================
 # SUPPORTO
 # =============================================================================
+
+def _chi_occupa(porta: int) -> Optional[str]:
+    """
+    None se la porta e' libera. Altrimenti dice chi c'e': "vesta" se all'altro
+    capo risponde VESTA, "altro" se risponde qualcos'altro. La differenza conta
+    per chi legge -- "e' gia' aperta" e "cambia porta" sono due azioni diverse.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        # Niente SO_REUSEADDR: su Windows non fa "condividi", fa "scavalca", e
+        # la prova direbbe libera una porta occupata.
+        try:
+            s.bind(("127.0.0.1", porta))
+        except OSError:
+            pass
+        else:
+            return None
+
+    import json
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/stato", timeout=2) as r:
+            json.loads(r.read())["stato"]
+        return "vesta"
+    except Exception:
+        return "altro"
+
+
+def _porta_occupata(porta: int, indirizzo: str, occupante: str) -> str:
+    if occupante == "vesta":
+        return f"""
+  VESTA e' gia' in funzione su questo computer.
+  Non ne parte una seconda: si apre quella che c'e' gia'.
+
+      {indirizzo}
+"""
+    # Suggerire porta+1 e' facile ed e' spesso sbagliato: se qualcosa occupa la
+    # 8321 di solito occupa anche la 8322. Un consiglio che non funziona al
+    # primo tentativo vale meno di nessun consiglio.
+    libera = next((p for p in range(porta + 1, porta + 21)
+                   if _chi_occupa(p) is None), porta + 1)
+    return f"""
+  [!] La porta {porta} e' occupata da un altro programma.
+
+      VESTA non e' partita. Si cambia porta dalle Impostazioni,
+      oppure al volo:  vesta.py avvia --porta {libera}
+"""
+
 
 def apri_finestra(indirizzo: str) -> str:
     """

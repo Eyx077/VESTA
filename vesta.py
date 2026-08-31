@@ -10,6 +10,7 @@ L'unico comando. Tutto il resto passa da qui.
     python vesta.py dati --figlib      scarica incendi VERI per prove e dimostrazioni
     python vesta.py dimostra           rigioca un incendio vero nell'interfaccia
     python vesta.py collauda ...       misura ritardo e falsi allarmi
+    python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
     python vesta.py prove              esegue le prove automatiche
     python vesta.py diagnostica        dice cosa c'e' e cosa manca
 
@@ -147,6 +148,11 @@ def _prove(resto: list) -> int:
     return prove_main()
 
 
+def _avvio(resto: list) -> int:
+    from strumenti.avvio_automatico import main as avvio_main
+    return avvio_main(resto)
+
+
 def _installa(resto: list) -> int:
     """
     Installa le dipendenze e, se mancano, scarica i pesi.
@@ -207,6 +213,7 @@ COMANDI = {
     "dati": (_dati, "scarica i pesi Pyronear, mostra i rilasci disponibili"),
     "collauda": (_collauda, "misura ritardo di rilevazione e falsi allarmi"),
     "dimostra": (_dimostra, "rigioca un incendio vero nell'interfaccia"),
+    "avvio": (_avvio, "fa ripartire VESTA da sola dopo un riavvio o un blackout"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "dice cosa c'e' sulla macchina e cosa manca"),
 }

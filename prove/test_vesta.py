@@ -476,6 +476,85 @@ def _notifiche():
         assert atteso in testo, f"manca '{atteso}' nel messaggio"
 
 
+@prova("avvio: la porta occupata si scopre prima di aprire la telecamera")
+def _porta_occupata():
+    """
+    Prima VESTA caricava il modello, apriva il flusso RTSP e stampava
+    "interfaccia http://... -- Ctrl+C per chiudere", per poi morire su uvicorn
+    dieci righe piu' sotto. Chi guardava lo schermo leggeva che era partita.
+
+    Con l'avvio automatico la cosa peggiora: il compito riprova ogni minuto, e
+    ogni tentativo apriva un flusso contro una telecamera che di flussi
+    contemporanei ne regge pochi.
+    """
+    import socket
+    from vesta.server import _chi_occupa, _porta_occupata as messaggio
+
+    with socket.socket() as libero:
+        libero.bind(("127.0.0.1", 0))
+        porta_libera = libero.getsockname()[1]
+    assert _chi_occupa(porta_libera) is None, "una porta libera data per occupata"
+
+    with socket.socket() as occupata:
+        occupata.bind(("127.0.0.1", 0))
+        occupata.listen(1)
+        porta = occupata.getsockname()[1]
+        # Ascolta ma non parla HTTP: e' un altro programma, non VESTA
+        assert _chi_occupa(porta) == "altro", _chi_occupa(porta)
+
+        testo = messaggio(porta, f"http://127.0.0.1:{porta}", "altro")
+        assert str(porta) in testo and "non e' partita" in testo, testo
+        # Il consiglio deve funzionare al primo tentativo, altrimenti vale meno
+        # di nessun consiglio: la porta suggerita si controlla davvero.
+        suggerita = int(testo.rsplit("--porta", 1)[1].strip())
+        assert suggerita != porta and _chi_occupa(suggerita) is None, suggerita
+
+    assert "gia' in funzione" in messaggio(8321, "http://127.0.0.1:8321", "vesta")
+
+
+@prova("avvio automatico: il compito e' valido e riavvia VESTA se muore")
+def _avvio_automatico():
+    """
+    Qui non si registra niente nell'Utilita' di pianificazione: si controlla
+    l'unica cosa che puo' sbagliarsi in silenzio, cioe' il contenuto del file.
+    Un XML malformato lo rifiuta il registratore, e almeno si vede. Un XML
+    valido ma senza RestartOnFailure invece si installa benissimo, e l'unica
+    ragione per cui stiamo usando l'Utilita' di pianificazione invece di un
+    collegamento nella cartella Esecuzione automatica sparisce senza che
+    nessuno se ne accorga.
+    """
+    import xml.etree.ElementTree as ET
+    from strumenti import avvio_automatico as aa
+
+    NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+    radice = ET.fromstring(aa.xml_compito())
+
+    esegui = radice.find(".//t:Exec", NS)
+    comando = Path(esegui.find("t:Command", NS).text)
+    assert comando.exists(), f"il compito punta a un eseguibile che non c'e': {comando}"
+    assert comando.name.lower() in ("pythonw.exe", "python.exe"), comando.name
+
+    argomenti = esegui.find("t:Arguments", NS).text
+    assert argomenti.endswith(" avvia"), argomenti
+    assert Path(argomenti.rsplit(" avvia", 1)[0].strip('"')).exists(), argomenti
+    assert Path(esegui.find("t:WorkingDirectory", NS).text).exists()
+
+    # Le due impostazioni per cui esiste tutto questo file.
+    assert radice.find(".//t:RestartOnFailure/t:Interval", NS) is not None,         "senza RestartOnFailure il compito non riavvia niente: tanto vale un collegamento"
+    assert radice.find(".//t:ExecutionTimeLimit", NS).text == "PT0S",         "con un limite di durata Windows ferma VESTA dopo tre giorni"
+    assert radice.find(".//t:LogonTrigger", NS) is not None, "nessun innesco: non parte mai"
+
+    assert "--niente-browser" in aa.xml_compito(senza_interfaccia=True)
+
+    # Una cartella con la e commerciale rendeva l'XML illeggibile. Non e' un
+    # caso di scuola: "C:\Users\...\Documenti & Foto" e' un percorso normale.
+    vera, aa.RADICE = aa.RADICE, Path("C:/Progetti & Prove/VESTA")
+    try:
+        ET.fromstring(aa.xml_compito())          # basta che non esploda
+    finally:
+        aa.RADICE = vera
+
+
 @prova("vesta.py: l'instradatore non si tira dietro le dipendenze pesanti")
 def _instradatore_leggero():
     """
