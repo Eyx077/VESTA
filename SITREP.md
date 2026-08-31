@@ -137,9 +137,17 @@ di opzioni.
    **Non prendere una PTZ**: VESTA ancora le rilevazioni a una griglia 16x9 sul
    fotogramma, quindi se la telecamera si muove il filtro di persistenza non
    conferma piu' niente.
-3. **Il fascicolo per il consiglio**: il numero misurato, l'allineamento al
-   Piano AIB (categorie A08 e C03/C07, FireWeb), il costo della telecamera, e
-   la dimostrazione dal vivo.
+3. **Il fascicolo per il consiglio: fatto**, pubblicato come pagina web
+   (`dossier.html` nella cartella di lavoro della sessione). Contiene il numero
+   misurato, come decide VESTA, il costo, il Piano AIB, cinque limiti dichiarati
+   e quattro richieste. I riferimenti al Piano sono **verificati sul testo
+   pubblicato da Regione Toscana**, non a memoria: A08 (convenzioni col
+   volontariato per l'avvistamento) e C03/C07 (manutenzione e realizzazione
+   delle **torrette** di avvistamento) alle pagine 98-99; la citazione
+   "dotazione di telecamera da collegare su rete internet" alle pagine 140-141;
+   il 40% alla prevenzione e l'82% degli eventi entro l'ettaro a pagina 3.
+   Validita' del Piano **prorogata al 31/12/2026** (DGR 1702 del 15/12/2025).
+   Resta da fare la dimostrazione dal vivo in sala.
 4. **Piu' sequenze FIgLib** per stringere la media: 3 incendi sono pochi e il
    caso a 11 minuti pesa troppo. Il modo di misurare c'e' gia' ed e'
    automatico.
