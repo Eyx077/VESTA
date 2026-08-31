@@ -63,6 +63,12 @@ class Storico:
         self.percorso = Path(percorso)
         self.percorso.parent.mkdir(parents=True, exist_ok=True)
         self._lucchetto = threading.Lock()
+        # Il riepilogo costa quattro COUNT(*), uno su tutta la tabella, e
+        # l'interfaccia lo chiede ogni tre secondi dentro /api/stato: venti
+        # volte per ogni ciclo del motore, per rispondere sempre la stessa
+        # cosa. Cambia solo quando entra una riga -- oppure quando scorre la
+        # finestra dei sette giorni, da cui la scadenza.
+        self._riepilogo_cache: Optional[Tuple[int, float, Dict[str, Any]]] = None
         self._crea()
 
     def _connetti(self) -> sqlite3.Connection:
@@ -116,7 +122,24 @@ class Storico:
                     evento.get("dettaglio"),
                 ),
             )
+            self._riepilogo_cache = None
             return int(cur.lastrowid)
+
+    def per_id(self, evento_id: int) -> Optional[Dict[str, Any]]:
+        """
+        Un evento per chiave primaria.
+
+        L'interfaccia chiede la foto di un'allerta col suo id, e prima la
+        cercava dentro `ultimi(1000)`: a 1440 cicli al giorno, dopo diciassette
+        ore le foto delle allerte diventavano irraggiungibili pur essendo li'
+        sul disco -- cioe' proprio quando serviva riguardare cos'era successo
+        la notte prima.
+        """
+        with self._lucchetto, self._connetti() as c:
+            riga = c.execute(
+                "SELECT * FROM eventi WHERE id = ?", (int(evento_id),)
+            ).fetchone()
+        return dict(riga) if riga else None
 
     def ultimi(self, limite: int = 100, solo_allerte: bool = False) -> List[Dict[str, Any]]:
         dove = "WHERE allerta = 1" if solo_allerte else ""
@@ -127,6 +150,9 @@ class Storico:
         return [dict(r) for r in righe]
 
     def riepilogo(self, giorni: int = 7) -> Dict[str, Any]:
+        cache = self._riepilogo_cache
+        if cache and cache[0] == giorni and (time.monotonic() - cache[1]) < 60.0:
+            return cache[2]
         da = (datetime.now() - timedelta(days=giorni)).isoformat()
         with self._lucchetto, self._connetti() as c:
             tot = c.execute("SELECT COUNT(*) n FROM eventi WHERE istante >= ?", (da,)).fetchone()["n"]
@@ -135,11 +161,13 @@ class Storico:
             scartati = c.execute(
                 "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND stato = 'scartato_da_B'", (da,)).fetchone()["n"]
             totale_storico = c.execute("SELECT COUNT(*) n FROM eventi").fetchone()["n"]
-        return {
+        riepilogo = {
             "giorni": giorni, "cicli": tot, "allerte": allerte,
             "scartati_da_B": scartati, "totale_storico": totale_storico,
             "allerte_al_giorno": round(allerte / max(1, giorni), 2),
         }
+        self._riepilogo_cache = (giorni, time.monotonic(), riepilogo)
+        return riepilogo
 
 
 # =============================================================================

@@ -262,6 +262,109 @@ def _config():
     assert c.pubblica()["telegram_token"] == "***", "il token esce dall'API!"
 
 
+@prova("configurazione: una richiesta impossibile viene rifiutata in blocco")
+def _config_valida():
+    """
+    Il caso vero: `persistenza_k=1` spegne l'aggregazione temporale -- l'unica
+    cosa che distingue VESTA da un rilevatore che urla a ogni nuvola -- e prima
+    veniva accettato in silenzio. E una configurazione applicata a meta' e'
+    peggio di una rifiutata, perche' nessuno sa piu' in che stato e' il sistema.
+    """
+    from vesta.config import Config
+    c = Config(persistenza_k=3, persistenza_n=10, intervallo_sec=60)
+
+    for impossibile in ({"persistenza_k": 1},
+                        {"soglia_modello_a": 5.0},
+                        {"porta": 80},
+                        {"intervallo_sec": 0}):
+        try:
+            c.aggiorna(impossibile)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accettato {impossibile}, non doveva")
+
+    assert c.persistenza_k == 3 and c.soglia_modello_a == Config().soglia_modello_a, \
+        "un valore rifiutato ha comunque toccato la configurazione"
+
+    # Il conto che nessuno fa a mano: le K rilevazioni arrivano una per ciclo.
+    # Un fotogramma ogni 5 minuti con K=3 vuole 10 minuti solo per raccoglierle.
+    try:
+        c.aggiorna({"intervallo_sec": 600})     # 2 x 10 min = 20 > N=10
+    except ValueError as exc:
+        assert "nessuna allerta" in str(exc), f"messaggio poco chiaro: {exc}"
+    else:
+        raise AssertionError("accettata una cadenza che rende l'allerta impossibile")
+
+    cambiati = c.aggiorna({"persistenza_k": 4, "persistenza_n": 20})
+    assert cambiati == ["persistenza_k", "persistenza_n"], cambiati
+
+
+@prova("configurazione: un file scritto a mano fuori scala viene riparato e detto")
+def _config_ripara():
+    from vesta.config import Config
+    percorso = Path(os.environ["VESTA_DATI"]) / "config-storto.json"
+    percorso.write_text(
+        '{"persistenza_k": 1, "soglia_modello_a": 5.0, "porta": 80}',
+        encoding="utf-8")
+    c = Config.carica(percorso)
+    assert c.persistenza_k >= 2, "K=1 e' passato: il filtro temporale era spento"
+    assert 0.0 < c.soglia_modello_a <= 0.99, c.soglia_modello_a
+    assert c.porta >= 1024, c.porta
+    assert not c.errori(), c.errori()
+
+
+@prova("configurazione: le avvertenze dicono quando VESTA e' viva ma muta")
+def _config_avvertenze():
+    from vesta.config import Config
+    testo = " ".join(Config(invio_reale=True, telegram_token="", telegram_chat_id="").avvertenze())
+    assert "token" in testo, testo
+    testo = " ".join(Config(ascolta_lan=True, chiave_accesso="").avvertenze())
+    assert "chiave" in testo, testo
+    assert "***" == Config(chiave_accesso="abc").pubblica()["chiave_accesso"], \
+        "la chiave di accesso esce dall'API!"
+
+
+@prova("storico: l'evidenza si trova per id anche oltre i mille eventi")
+def _storico_per_id():
+    """
+    A 1440 cicli al giorno, dopo diciassette ore le foto delle allerte
+    diventavano irraggiungibili pur essendo li' sul disco: l'endpoint cercava
+    per chiave primaria dentro le ultime 1000 righe.
+    """
+    from datetime import datetime
+    from vesta.motore import Storico
+    st = Storico(Path(os.environ["VESTA_DATI"]) / "storico-per-id.db")
+    primo = st.registra({"istante": datetime.now(), "stato": "allerta",
+                         "allerta": True, "evidenza": "foto-della-prima-allerta.jpg"})
+    # Il riempitivo va scritto in un colpo solo: 1100 `registra()` costano
+    # settanta secondi perche' ognuna apre e chiude la sua connessione, e la
+    # suite rapida deve restare rapida. Quello che si vuole provare qui e' la
+    # ricerca, non la scrittura.
+    with st._connetti() as c:
+        c.executemany(
+            "INSERT INTO eventi (istante, stato, allerta) VALUES (?, 'in_osservazione', 0)",
+            [(datetime.now().isoformat(),) for _ in range(1100)])
+
+    assert not [e for e in st.ultimi(1000) if e["id"] == primo], \
+        "la prova non prova niente: il primo evento e' ancora dentro ultimi(1000)"
+    trovato = st.per_id(primo)
+    assert trovato and trovato["evidenza"] == "foto-della-prima-allerta.jpg", trovato
+    assert st.per_id(999999) is None
+
+
+@prova("storico: la cache del riepilogo non nasconde un'allerta appena entrata")
+def _storico_cache():
+    from datetime import datetime
+    from vesta.motore import Storico
+    st = Storico(Path(os.environ["VESTA_DATI"]) / "storico-cache.db")
+    prima = st.riepilogo(7)
+    assert st.riepilogo(7) is prima, "la cache non e' entrata in funzione"
+    st.registra({"istante": datetime.now(), "stato": "allerta", "allerta": True})
+    dopo = st.riepilogo(7)
+    assert dopo["allerte"] == prima["allerte"] + 1, (prima, dopo)
+
+
 @prova("sorgenti: la fabbrica riconosce quello che le passi")
 def _sorgenti():
     from vesta.sorgenti import (SorgenteSintetica, SorgenteTelecamera,
@@ -273,6 +376,92 @@ def _sorgenti():
     # impedire l'avvio: deve ripiegare, non uccidere la sorveglianza
     assert isinstance(costruisci_sorgente("remota"), SorgenteSintetica), \
         "una sorgente 'remota' stantia non deve far morire l'avvio"
+
+
+@prova("server: dalla rete si guarda, per comandare serve la chiave")
+def _server_chiave():
+    """
+    Il guasto peggiore che possa avere un sistema di sicurezza e' tacere
+    sembrando sano. Senza questo controllo, con `ascolta_lan` acceso chiunque
+    sulla rete della sede poteva mettere `invio_reale=False`, o spostare
+    `telegram_chat_id` su un altro gruppo, e VESTA continuava a mostrare
+    CALMO come se vigilasse.
+
+    Le GET restano aperte: e' quello che rende utile un monitor in parete.
+    """
+    from fastapi.testclient import TestClient
+    from vesta.config import Config
+    from vesta.server import ApplicazioneVesta
+
+    def client(config, indirizzo="192.168.1.50"):
+        return TestClient(ApplicazioneVesta(config).app, client=(indirizzo, 50000))
+
+    # -- in rete, nessuna chiave impostata: si guarda e basta
+    c = client(Config(ascolta_lan=True, chiave_accesso=""))
+    assert c.get("/api/stato").status_code == 200, "il monitor in parete e' rimasto cieco"
+    r = c.post("/api/comando", json={"azione": "ferma"})
+    assert r.status_code == 403, r.status_code
+    assert "chiave" in r.json().get("detail", ""), r.json()
+
+    # -- in rete con la chiave: senza intestazione e con quella sbagliata, no
+    c = client(Config(ascolta_lan=True, chiave_accesso="parolina"))
+    assert c.post("/api/comando", json={"azione": "ferma"}).status_code == 401
+    assert c.post("/api/comando", json={"azione": "ferma"},
+                  headers={"X-Vesta-Chiave": "parolin"}).status_code == 401
+    # 400 'azione sconosciuta' = la porta si e' aperta, senza toccare il motore
+    r = c.post("/api/comando", json={"azione": "azione-che-non-esiste"},
+               headers={"X-Vesta-Chiave": "parolina"})
+    assert r.status_code == 400 and "sconosciuta" in r.json()["detail"], r.json()
+
+    # -- dalla consolle non si chiede niente: chi e' li' apre comunque il file
+    c = client(Config(ascolta_lan=True, chiave_accesso="parolina"), "127.0.0.1")
+    assert c.post("/api/comando", json={"azione": "azione-che-non-esiste"}).status_code == 400
+
+    # -- non in rete: nessuna chiave, e' tutto su questa macchina
+    c = client(Config(ascolta_lan=False))
+    assert c.post("/api/comando", json={"azione": "azione-che-non-esiste"}).status_code == 400
+
+
+@prova("server: una configurazione impossibile torna indietro spiegata, non applicata")
+def _server_config_rifiutata():
+    from fastapi.testclient import TestClient
+    from vesta.config import Config
+    from vesta.server import ApplicazioneVesta
+
+    config = Config(persistenza_k=3, persistenza_n=10)
+    app = ApplicazioneVesta(config)
+    c = TestClient(app.app, client=("127.0.0.1", 50000))
+
+    r = c.post("/api/config", json={"persistenza_k": 1})
+    assert r.status_code == 400, f"accettato K=1: il filtro temporale era spento ({r.status_code})"
+    assert "K" in r.json()["detail"], r.json()
+    assert app.config.persistenza_k == 3, "rifiutata ma applicata lo stesso"
+
+    assert c.get("/api/config").json()["chiave_accesso"] == ""
+
+
+@prova("interfaccia: i limiti dei campi li detta il motore, non l'HTML")
+def _limiti_una_tabella_sola():
+    """
+    I min/max erano scritti due volte -- in `config.LIMITI` e a mano
+    nell'index -- e si erano gia' allontanati: il modulo lasciava mettere K=1,
+    che disattiva il filtro temporale, e vietava cooldown=0, che invece e'
+    legale. Un campo bloccato dal browser non arriva mai al motore, quindi il
+    messaggio scritto per essere capito non si legge mai.
+    """
+    import re
+    from vesta.config import LIMITI
+    html = (RADICE / "vesta" / "web" / "index.html").read_text(encoding="utf-8")
+    for campo in LIMITI:
+        for tag in re.findall(rf'<input name="{campo}"[^>]*>', html):
+            assert 'min="' not in tag and 'max="' not in tag, (
+                f"{campo}: i limiti sono scritti anche nell'HTML ({tag}). "
+                f"Si divergera' di nuovo: li applica applicaLimiti() da /api/config.")
+    js = (RADICE / "vesta" / "web" / "app.js").read_text(encoding="utf-8")
+    assert "applicaLimiti" in js, "l'interfaccia non applica piu' i limiti del motore"
+
+    from vesta.config import Config
+    assert "limiti" in Config().pubblica(), "/api/config non pubblica piu' i limiti"
 
 
 @prova("notifiche: il messaggio contiene azimut, persistenza e confidenze")

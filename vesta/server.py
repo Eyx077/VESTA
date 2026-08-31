@@ -27,6 +27,7 @@ indirizzi e con un'icona sua sulla barra delle applicazioni.
 
 from __future__ import annotations
 
+import hmac
 import os
 import socket
 import subprocess
@@ -37,7 +38,7 @@ from typing import Any, Dict, Optional
 
 import cv2
 import numpy as np
-from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from . import config as cfgmod
@@ -115,10 +116,10 @@ class ApplicazioneVesta:
             tabella, e ridisegnarla ogni tre secondi. La riduzione la fa il
             server, che il file ce l'ha gia' in mano.
             """
-            righe = [e for e in self.motore.storico.ultimi(1000) if e["id"] == evento_id]
-            if not righe or not righe[0].get("evidenza"):
+            evento = self.motore.storico.per_id(evento_id)
+            if not evento or not evento.get("evidenza"):
                 raise HTTPException(404, "nessuna evidenza per questo evento")
-            percorso = Path(righe[0]["evidenza"])
+            percorso = Path(evento["evidenza"])
             if not percorso.exists():
                 raise HTTPException(404, "file di evidenza mancante")
             if not mini:
@@ -131,7 +132,8 @@ class ApplicazioneVesta:
 
         # --- comandi --------------------------------------------------------
         @app.post("/api/comando")
-        def comando(corpo: Dict[str, Any] = Body(...)):
+        def comando(richiesta: Request, corpo: Dict[str, Any] = Body(...)):
+            self._autorizza(richiesta)
             azione = str(corpo.get("azione", "")).lower()
             try:
                 if azione == "avvia":
@@ -165,14 +167,21 @@ class ApplicazioneVesta:
             return JSONResponse(self.config.pubblica())
 
         @app.post("/api/config")
-        def scrivi_config(corpo: Dict[str, Any] = Body(...)):
+        def scrivi_config(richiesta: Request, corpo: Dict[str, Any] = Body(...)):
+            self._autorizza(richiesta)
             # I valori mascherati (token, sorgente con password) tornano
             # indietro dal modulo cosi' come sono stati mostrati: scartarli
             # significa "lascia quello che c'e' gia'".
             corpo = {k: v for k, v in corpo.items()
                      if not (isinstance(v, str) and "***" in v)}
             nuova = Config(**{**vars(self.config), **{}})
-            nuova.aggiorna(corpo)
+            try:
+                nuova.aggiorna(corpo)
+            except ValueError as exc:
+                # 400 e non 500: non e' un guasto nostro, e' una richiesta che
+                # non si puo' applicare. Il messaggio e' gia' scritto per un
+                # volontario e va mostrato tale e quale.
+                raise HTTPException(400, str(exc))
             pesanti = self.motore.applica_config(nuova)
             self.config = nuova
             self.config.salva()
@@ -185,6 +194,39 @@ class ApplicazioneVesta:
         @app.get("/api/salute")
         def salute():
             return {"ok": True, "attivo": self.motore.attivo, "cicli": self.motore.cicli}
+
+    # -- chi puo' comandare ---------------------------------------------------
+
+    def _autorizza(self, richiesta: Request) -> None:
+        """
+        Leggere lo stato lo puo' fare chiunque veda l'interfaccia: e' quello
+        che rende utile un monitor appeso in sede. **Cambiare** qualcosa no.
+
+        Senza questo controllo, con `ascolta_lan` acceso chiunque sulla stessa
+        rete poteva mettere `invio_reale=False` e far tacere VESTA lasciandola
+        all'apparenza perfettamente sana -- il guasto peggiore che possa avere
+        un sistema di sicurezza -- oppure dirottare le allerte su un altro
+        gruppo Telegram.
+
+        Da 127.0.0.1 non si chiede niente: chi sta alla consolle il file di
+        configurazione lo puo' aprire comunque con un editor.
+        """
+        if not self.config.ascolta_lan:
+            return
+        cliente = richiesta.client.host if richiesta.client else ""
+        if cliente in {"127.0.0.1", "::1", "localhost"}:
+            return
+        attesa = (self.config.chiave_accesso or "").strip()
+        if not attesa:
+            raise HTTPException(403,
+                "VESTA e' raggiungibile in rete ma non ha una chiave di accesso: "
+                "dagli altri computer si puo' guardare, non comandare. La chiave "
+                "si imposta dalle Impostazioni, dal computer in sede.")
+        data = (richiesta.headers.get("X-Vesta-Chiave") or "").strip()
+        if not hmac.compare_digest(data, attesa):
+            raise HTTPException(401,
+                "Chiave di accesso mancante o sbagliata. Si inserisce una volta "
+                "sola, in fondo alle Impostazioni.")
 
     # -- avvio ---------------------------------------------------------------
 
@@ -283,6 +325,14 @@ def _intestazione(config: Config, indirizzo: str) -> str:
     if config.ascolta_lan:
         righe.append(f"   in rete      http://{_ip_locale()}:{config.porta}   "
                      f"(altri PC e telefono)")
+        righe.append("   comandi      " + ("protetti da chiave" if config.chiave_accesso
+                     else "solo da questo PC: in rete non c'e' chiave impostata"))
+    # La riga 'comandi' qui sopra dice gia' la stessa cosa, e nel posto giusto:
+    # attaccata all'indirizzo di rete a cui si riferisce.
+    for avvertenza in config.avvertenze():
+        if config.ascolta_lan and avvertenza.startswith("VESTA e' in rete senza chiave"):
+            continue
+        righe.append(f"   attenzione   {avvertenza}")
     righe += ["", "   Ctrl+C per chiudere.", ""]
     return "\n".join(righe)
 

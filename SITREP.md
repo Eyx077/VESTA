@@ -81,10 +81,10 @@ python vesta.py collauda --incendio <sequenza> --ignizione auto
    numeri misurati qui sopra.
 9. **`TELECAMERA.md`** (la richiesta B): cosa comprare e quanto costa.
 
-**Prove: 10 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, anche con
+**Prove: 18 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, anche con
 l'output rediretto su file). La saltata e' la catena end-to-end su un incendio
 vero: costa minuti perche' fa inferenza vera, si lancia con
-`python vesta.py prove --lento` e passa (11/11).
+`python vesta.py prove --lento`.
 
 ## Regole da non violare
 
@@ -152,28 +152,56 @@ di opzioni.
    caso a 11 minuti pesa troppo. Il modo di misurare c'e' gia' ed e'
    automatico.
 
+## Robustezza per la lunga durata (commit `IN CORSO`)
+
+I quattro difetti che erano elencati qui sotto come "non ancora corretti" sono
+stati fatti. Nessuno serviva alla riunione; servono tutti al giorno in cui VESTA
+resta accesa da sola per mesi.
+
+1. **`/api/evidenza/{id}` funziona a qualsiasi eta' dello storico.** Cercava una
+   riga per chiave primaria caricando 1000 righe e filtrandole in Python: a 1440
+   eventi al giorno, dopo ~17 ore le foto delle allerte diventavano
+   irraggiungibili pur essendo li' sul disco. Adesso c'e' `Storico.per_id()`,
+   una `SELECT ... WHERE id = ?`. Prova: 1100 eventi, poi si chiede il primo.
+2. **`/api/comando` e `POST /api/config` chiedono una chiave.** Con
+   `ascolta_lan=True` chiunque sulla rete poteva mettere `invio_reale=False` e
+   far tacere VESTA lasciandola all'apparenza sana. Ora le `GET` restano aperte
+   (il monitor in parete deve funzionare) e le due POST passano da
+   `_autorizza()`: da `127.0.0.1` niente, da fuori serve `X-Vesta-Chiave`. Senza
+   chiave impostata, dalla rete si guarda e basta. Capitolo 7 della Guida.
+3. **`Config` valida, ripara e avverte.** `LIMITI` e' la sola tabella dei valori
+   ammessi; `aggiorna()` rifiuta in blocco (`ValueError` -> 400 con la frase
+   leggibile) invece di applicare a meta'; `carica()` ripara un `config.json`
+   scritto a mano e lo dice. **`persistenza_k=1` non puo' piu' disarmare il
+   filtro temporale in silenzio.** `avvertenze()` elenca quello che e' legale ma
+   probabilmente non voluto, e si legge nelle Impostazioni e all'avvio.
+4. **Il riepilogo ha una cache di 60 s.** Quattro `SELECT COUNT(*)`, uno su
+   tutta la tabella, venti volte per ogni ciclo del motore. Si invalida da sola
+   quando entra una riga: una allerta appena registrata si vede subito.
+
+In piu', trovati provando (non erano nell'elenco):
+
+- **I `min`/`max` dei campi erano scritti due volte** e avevano gia' preso
+  strade diverse: il modulo lasciava mettere K=1 e vietava cooldown=0, che e'
+  legale. Un campo bloccato dal browser non arriva mai al motore, quindi il
+  messaggio scritto per essere capito non si legge mai. Adesso i limiti arrivano
+  da `/api/config` e c'e' una prova che impedisce di riscriverli nell'HTML.
+- **`word-break:break-all` nella Guida** spezzava `http://INDIRIZZO:8321` dopo
+  la "h".
+
+**Prove: 18 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, 10
+secondi, anche con l'output rediretto su file).
+
 ## Difetti noti, non ancora corretti
 
-Nessuno di questi serve alla riunione, ma vanno fatti.
-
-- **`/api/comando` e `POST /api/config` non hanno autenticazione**
-  (`vesta/server.py`). Con `ascolta_lan=True` chiunque sulla stessa rete puo'
-  cambiare `telegram_chat_id` e dirottare le allerte, o mettere
-  `invio_reale=False` e far tacere VESTA lasciandola all'apparenza sana.
-- **`/api/evidenza/{id}` e' rotto oltre i 1000 eventi**: cerca una riga per
-  chiave primaria caricando 1000 righe e filtrandole in Python. A 1440 eventi al
-  giorno, **dopo ~17 ore le foto delle allerte diventano irraggiungibili** pur
-  esistendo su disco. Va diventata una `SELECT ... WHERE id = ?`.
-- **`/api/stato` e' caro**: l'interfaccia lo interroga ogni 3 secondi e ogni
-  chiamata esegue quattro `SELECT COUNT(*)`, uno su tutta la tabella. Serve una
-  cache di 60 secondi sul riepilogo.
-- `Config.aggiorna()` non valida nulla: `persistenza_k=1` disattiva il filtro,
-  `soglia_modello_a=5.0` acceca il rilevatore, e nessuno se ne accorge.
 - Avvio automatico al boot di Windows: non c'e'.
 - La scena sintetica non produce allerte con i pesi veri: il modello non
   riconosce la macchia grigia disegnata. **Non e' un guasto** ed e' la ragione
   per cui la prova della catena forza il rilevatore finto. Per una
   dimostrazione si usa `vesta.py dimostra`, che gira su un incendio vero.
+- `Storico.registra()` apre una connessione SQLite per evento: ~70 ms l'una.
+  Irrilevante a un fotogramma al minuto, misurato solo perche' rendeva lenta una
+  prova.
 
 ## Dati tecnici
 

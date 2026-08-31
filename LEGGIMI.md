@@ -201,6 +201,49 @@ variabile d'ambiente `VESTA_DATI`).
 
 ---
 
+## Chi puo' comandare
+
+`ascolta_lan` fa uscire l'interfaccia da `127.0.0.1`: serve al monitor appeso
+in sede e al telefono del caposquadra. Da quel momento pero' **leggere e
+comandare non sono piu' la stessa cosa**:
+
+- le `GET` restano aperte -- un monitor che chiede una password non lo guarda
+  nessuno;
+- `POST /api/comando` e `POST /api/config` passano da `_autorizza()`
+  (`vesta/server.py`), che da un indirizzo diverso da `127.0.0.1` pretende
+  l'intestazione `X-Vesta-Chiave` uguale a `config.chiave_accesso`, confrontata
+  con `hmac.compare_digest`;
+- senza chiave impostata quei due endpoint rispondono **403 a tutti** tranne che
+  alla consolle. Meglio inutilizzabili dalla rete che aperti.
+
+Dalla consolle non si chiede niente, ed e' voluto: chi e' seduto davanti alla
+macchina apre comunque `config.json` con un editor.
+
+Il guasto da cui difende non e' il furto di dati, e' **il silenzio**: senza
+questo controllo chiunque sulla rete poteva togliere `invio_reale` e lasciare
+VESTA verde, apparentemente sana, con le allerte che non partono piu'.
+
+## Una sola tabella di limiti
+
+`config.LIMITI` (`vesta/config.py`) e' l'unico posto dove sta scritto entro
+quali valori una configurazione ha senso. Da li' discendono tre cose:
+
+- `Config.errori()`, che `aggiorna()` consulta **prima** di toccare qualsiasi
+  campo: o si applica tutto, o non si applica niente e si solleva `ValueError`
+  con una frase leggibile, che il server rigira come 400;
+- `Config.ripara()`, chiamata da `carica()`: un `config.json` scritto a mano con
+  `persistenza_k=1` spegneva il filtro temporale in silenzio, adesso viene
+  riportato dentro i limiti e la correzione viene stampata;
+- i `min`/`max` dei campi numerici dell'interfaccia, che arrivano dal motore via
+  `/api/config` (`applicaLimiti()` in `web/app.js`). Erano scritti a mano
+  nell'HTML e avevano gia' preso strade diverse.
+
+`Config.avvertenze()` e' l'altra meta': quello che e' legale ma probabilmente
+non e' voluto (invio spento, soglia fuori banda, K basso, LAN senza chiave). Non
+blocca niente, si legge nelle Impostazioni e nella schermata d'avvio.
+
+---
+
 ## Limiti dichiarati
 
 - **Di notte il sistema e' cieco.** Niente luce, niente fumo visibile. Diversi

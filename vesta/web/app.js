@@ -318,6 +318,32 @@ function aggiornaFrame(){
   nuova.src = "/api/anteprima.jpg?t=" + Date.now();
 }
 
+/* ---------------- la chiave di accesso ----------------
+   Leggere lo stato lo puo' fare chiunque veda l'interfaccia -- e' quello che
+   rende utile un monitor appeso in sede. Comandare no: senza questa chiave,
+   con `ascolta_lan` acceso chiunque sulla rete poteva spegnere l'invio reale e
+   lasciare VESTA all'apparenza perfettamente sana.
+
+   La chiave sta in localStorage, non nella configurazione: e' una cosa di chi
+   guarda, come il tema. Dal computer in sede non serve e non viene chiesta. */
+
+const chiaveSalvata = () => {
+  try { return localStorage.getItem("vesta-chiave") || ""; }
+  catch (e) { return ""; }              // finestra privata, o storage negato
+};
+
+function intestazioni(){
+  const h = {"Content-Type": "application/json"};
+  const k = chiaveSalvata();
+  if (k) h["X-Vesta-Chiave"] = k;
+  return h;
+}
+
+/* Il motore risponde 401/403 con una frase gia' scritta per un volontario:
+   si mostra quella, non "errore 401". */
+const messaggioErrore = (r, d) =>
+  (d && d.detail) ? d.detail : `errore ${r.status}`;
+
 /* ---------------- comandi ---------------- */
 
 async function comando(azione, bottone){
@@ -326,11 +352,11 @@ async function comando(azione, bottone){
   esito.textContent = "…";
   try {
     const r = await fetch("/api/comando", {
-      method:"POST", headers:{"Content-Type":"application/json"},
+      method:"POST", headers: intestazioni(),
       body: JSON.stringify({azione}),
     });
-    const d = await r.json();
-    esito.textContent = r.ok ? (d.esito || "fatto") : (d.detail || "errore");
+    const d = await r.json().catch(() => null);
+    esito.textContent = r.ok ? (d?.esito || "fatto") : messaggioErrore(r, d);
   } catch (e) {
     esito.textContent = "il motore non risponde";
   } finally {
@@ -351,7 +377,37 @@ async function caricaConfig(){
     else if (campo.type === "password") campo.value = "";
     else campo.value = v;
   }
+  applicaLimiti(c.limiti);
+  mostraAvvertenze(c.avvertenze);
   configCaricata = true;
+}
+
+/* I min/max dei campi li detta il motore, non l'HTML. Erano scritti in due
+   posti e si erano gia' allontanati: il modulo lasciava mettere K=1, che
+   disattiva il filtro temporale, e vietava cooldown=0, che invece e' legale.
+   Peggio: un campo fuori dai limiti dell'HTML non viene proprio inviato -- il
+   browser lo blocca -- e il messaggio del motore, quello scritto per essere
+   capito, non si vede mai. */
+function applicaLimiti(limiti){
+  for (const [campo, [minimo, massimo]] of Object.entries(limiti || {})){
+    const el = document.querySelector(`#modulo [name="${campo}"][type="number"]`);
+    if (!el) continue;
+    // Il browser puo' essere piu' permissivo del motore, mai piu' severo: un
+    // valore bloccato qui non arriva mai al motore, e il messaggio scritto per
+    // essere capito non si legge mai. Il caso vero: min=0,01 con passo 0,05
+    // rende validi solo 0,01 0,06 0,11..., quindi lo 0,30 gia' impostato
+    // diventava "non valido" e il browser rifiutava di inviare TUTTO il
+    // modulo, per un campo che nessuno aveva toccato. I limiti si allargano
+    // fino al gradino piu' vicino; a dire di no ci pensa il motore.
+    const passo = parseFloat(el.step) || 1;
+    el.min = Math.floor(minimo / passo) * passo;
+    el.max = Math.ceil(massimo / passo) * passo;
+  }
+}
+
+function mostraAvvertenze(elenco){
+  $("#avvertenze").innerHTML = (elenco || [])
+    .map(a => `<div class="avviso">${esc(a)}</div>`).join("");
 }
 
 async function salvaConfig(ev){
@@ -367,12 +423,21 @@ async function salvaConfig(ev){
   esito.textContent = "salvo…";
   try {
     const r = await fetch("/api/config", {
-      method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(dati),
+      method:"POST", headers: intestazioni(), body: JSON.stringify(dati),
     });
-    const d = await r.json();
+    const d = await r.json().catch(() => null);
+    if (!r.ok){
+      // Il motore rifiuta in blocco una configurazione impossibile e non tocca
+      // niente: qui non si finge che sia andata, altrimenti si resterebbe a
+      // guardare valori che sul motore non esistono.
+      esito.textContent = messaggioErrore(r, d);
+      configCaricata = false;
+      return;
+    }
     esito.textContent = d.riavvio_necessario?.length
       ? `salvato — riavvia la vigilanza per applicare: ${d.riavvio_necessario.join(", ")}`
       : "salvato e applicato subito";
+    mostraAvvertenze(d.config?.avvertenze);
     configCaricata = false;                      // la prossima apertura rilegge dal motore
   } catch (e) {
     esito.textContent = "salvataggio fallito";
@@ -439,6 +504,25 @@ $("#btn-telegram").onclick = (e) => comando("prova_telegram", e.target);
 $("#btn-pausa").onclick    = (e) => comando(inPausa ? "riprendi" : "pausa", e.target);
 $("#solo-allerte").onchange = aggiornaStato;
 $("#modulo").onsubmit = salvaConfig;
+
+$("#chiave-browser").value = chiaveSalvata();
+$("#btn-chiave").onclick = () => {
+  const k = $("#chiave-browser").value.trim();
+  try {
+    if (k) localStorage.setItem("vesta-chiave", k);
+    else localStorage.removeItem("vesta-chiave");
+    $("#esito-chiave").textContent = k
+      ? "chiave ricordata su questo browser"
+      : "nessuna chiave: da qui si guarda e basta";
+  } catch (e) {
+    $("#esito-chiave").textContent = "questo browser non consente di ricordarla";
+  }
+};
+$("#btn-chiave-dimentica").onclick = () => {
+  $("#chiave-browser").value = "";
+  try { localStorage.removeItem("vesta-chiave"); } catch (e) { /* pazienza */ }
+  $("#esito-chiave").textContent = "dimenticata";
+};
 
 aggiornaStato();
 aggiornaFrame();

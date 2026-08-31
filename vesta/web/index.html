@@ -298,7 +298,36 @@
     Arriva con un'intestazione diversa da quella di un incendio, apposta: nessuno
     deve poter scambiare una prova per un allarme.</p>
 
-    <h3 id="g7">7. Quando arriva un'allerta</h3>
+    <h3 id="g7">7. Guardarla da un altro computer</h3>
+    <p>Di serie VESTA risponde solo al computer su cui gira. Con
+    <strong>Impostazioni &rarr; Rete &rarr; raggiungibile dagli altri PC</strong>
+    diventa visibile a chiunque sia sulla rete della sede: si apre
+    <code>http://INDIRIZZO:8321</code> dal telefono del caposquadra o da un monitor
+    appeso in parete, senza installare niente.</p>
+    <p>Guardare e comandare pero' non sono la stessa cosa.</p>
+    <div class="rilievo">
+      <p><strong>Dagli altri computer si guarda; per comandare serve la chiave.</strong>
+      Senza, chiunque sulla rete potrebbe togliere la spunta a <em>invio reale</em>
+      e far tacere VESTA lasciandola all'apparenza perfettamente sana: la fascia
+      resterebbe verde e nessuno saprebbe che le allerte non partono piu'.</p>
+    </div>
+    <ol>
+      <li>Dal computer in sede, in <strong>Impostazioni &rarr; Rete</strong>, scrivi
+      una <strong>chiave di accesso</strong> e salva. Non e' una password di un
+      servizio: e' una parola che si scrive una volta e si dice ai volontari che
+      devono poter comandare.</li>
+      <li>Sull'altro computer o sul telefono, apri VESTA, vai in Impostazioni e
+      incollala in <strong>Chiave di questo browser</strong>. Resta li' e viaggia
+      solo verso VESTA.</li>
+    </ol>
+    <p>Dal computer in sede la chiave non viene mai chiesta: chi e' seduto davanti
+    alla macchina puo' comunque modificare il file di configurazione a mano.</p>
+    <p>Se non imposti nessuna chiave, dagli altri computer si continua a vedere lo
+    stato &mdash; il monitor in parete funziona lo stesso &mdash; ma i comandi e le
+    impostazioni sono bloccati. Lo dice anche la riga <code>comandi</code> nella
+    schermata che compare all'avvio.</p>
+
+    <h3 id="g8">8. Quando arriva un'allerta</h3>
     <p>Il messaggio contiene ora, <strong>direzione bussola</strong>, quante
     rilevazioni in quanti minuti, i due punteggi, e la <strong>foto con il riquadro
     sul fumo</strong>.</p>
@@ -314,7 +343,7 @@
     continua a guardare e a registrare, ma non ripete la notifica. Serve a non
     trasformare un incendio in cinquanta messaggi.</p>
 
-    <h3 id="g8">8. Se qualcosa non va</h3>
+    <h3 id="g9">9. Se qualcosa non va</h3>
     <table>
       <thead><tr><th>sintomo</th><th>cosa guardare</th></tr></thead>
       <tbody>
@@ -335,7 +364,7 @@
       </tbody>
     </table>
 
-    <h3 id="g9">9. Fonti e licenze</h3>
+    <h3 id="g10">10. Fonti e licenze</h3>
     <ul>
       <li><strong>Modello</strong>: pesi Pyronear (licenza Apache-2.0), addestrati sul
       dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
@@ -356,9 +385,10 @@
       <li><a href="#g4">Che telecamera</a></li>
       <li><a href="#g5">Prima accensione</a></li>
       <li><a href="#g6">Telegram</a></li>
-      <li><a href="#g7">Quando arriva un'allerta</a></li>
-      <li><a href="#g8">Se qualcosa non va</a></li>
-      <li><a href="#g9">Fonti e licenze</a></li>
+      <li><a href="#g7">Da un altro computer</a></li>
+      <li><a href="#g8">Quando arriva un'allerta</a></li>
+      <li><a href="#g9">Se qualcosa non va</a></li>
+      <li><a href="#g10">Fonti e licenze</a></li>
     </ol>
   </nav>
  </div>
@@ -375,6 +405,11 @@
       <span class="nota-testa">alcune richiedono il riavvio della vigilanza</span>
     </div>
 
+    <!-- Le cose legali ma probabilmente non volute: invio spento, soglie fuori
+         banda, K troppo basso. Le calcola il motore (Config.avvertenze) cosi'
+         la regola sta in un posto solo, e si leggono qui, dove si correggono. -->
+    <div class="avvisi" id="avvertenze"></div>
+
     <form id="modulo">
 
       <fieldset>
@@ -385,16 +420,16 @@
         <p class="nota">Il tiling ritaglia la fascia dell'orizzonte a piena
         risoluzione: vede molto meglio il fumo lontano e costa circa un secondo in
         piu' per fotogramma, su sessanta disponibili.</p>
-        <label>Intervallo fra i fotogrammi (secondi) <input name="intervallo_sec" type="number" min="5" max="3600"></label>
+        <label>Intervallo fra i fotogrammi (secondi) <input name="intervallo_sec" type="number"></label>
       </fieldset>
 
       <fieldset>
         <legend>Soglie e filtro temporale</legend>
-        <label>Soglia rete A <input name="soglia_modello_a" type="number" step="0.05" min="0" max="1"></label>
-        <label>Soglia verifica B <input name="soglia_verifica_b" type="number" step="0.05" min="0" max="1"></label>
-        <label>Persistenza K (rilevazioni) <input name="persistenza_k" type="number" min="1" max="10"></label>
-        <label>Finestra N (minuti) <input name="persistenza_n" type="number" min="2" max="60"></label>
-        <label>Cooldown (minuti) <input name="cooldown_minuti" type="number" min="1" max="240"></label>
+        <label>Soglia rete A <input name="soglia_modello_a" type="number" step="0.05"></label>
+        <label>Soglia verifica B <input name="soglia_verifica_b" type="number" step="0.05"></label>
+        <label>Persistenza K (rilevazioni) <input name="persistenza_k" type="number"></label>
+        <label>Finestra N (minuti) <input name="persistenza_n" type="number"></label>
+        <label>Cooldown (minuti) <input name="cooldown_minuti" type="number"></label>
         <p class="nota">Alzare K riduce i falsi allarmi e ritarda l'allerta di (K&minus;1)
         minuti. Abbassare la soglia A senza alzare K e' il modo piu' rapido per essere
         sommersi di notifiche.</p>
@@ -402,8 +437,8 @@
 
       <fieldset>
         <legend>Geometria &mdash; per dire alla squadra dove guardare</legend>
-        <label>Campo visivo orizzontale (gradi) <input name="fov_gradi" type="number" step="1" min="5" max="180"></label>
-        <label>Azimut del centro inquadratura (gradi bussola) <input name="azimut_centro" type="number" step="1" min="0" max="359"></label>
+        <label>Campo visivo orizzontale (gradi) <input name="fov_gradi" type="number" step="1"></label>
+        <label>Azimut del centro inquadratura (gradi bussola) <input name="azimut_centro" type="number" step="1"></label>
         <p class="nota">Si calibra una volta sola: punta due riferimenti noti
         sull'orizzonte, misura la loro direzione con una bussola e ricava questi due
         numeri. Senza calibrazione l'allerta indica una direzione sbagliata.</p>
@@ -418,10 +453,15 @@
 
       <fieldset>
         <legend>Rete</legend>
-        <label>Porta <input name="porta" type="number" min="1024" max="65535"></label>
+        <label>Porta <input name="porta" type="number"></label>
         <label class="riga"><input name="ascolta_lan" type="checkbox"> raggiungibile dagli altri PC della rete</label>
-        <p class="nota">Con questa spunta l'interfaccia e' aperta a chiunque sia sulla
-        rete della sede, senza password.</p>
+        <label>Chiave di accesso <input name="chiave_accesso" type="password" placeholder="lascia vuoto per non cambiarla"></label>
+        <p class="nota">Con la spunta, chiunque sia sulla rete della sede
+        <strong>vede</strong> lo stato: e' quello che serve per il monitor in
+        parete e per il telefono del caposquadra. <strong>Comandare</strong> e
+        cambiare le impostazioni e' un'altra cosa: da un altro computer serve
+        questa chiave. Senza chiave impostata, dalla rete si guarda e basta.
+        Da questo computer non viene mai chiesta.</p>
       </fieldset>
 
       <div class="comandi">
@@ -429,6 +469,25 @@
       </div>
       <div class="esito" id="esito-config"></div>
     </form>
+  </section>
+
+  <!-- Fuori dal modulo apposta: questa non e' una impostazione di VESTA, e' una
+       cosa di QUESTO browser. Se finisse fra i campi con name= verrebbe spedita
+       al motore come se fosse configurazione. -->
+  <section class="pannello">
+    <div class="pannello-testa">
+      <h2>Chiave di questo browser</h2>
+      <span class="nota-testa">serve solo se non sei sul computer in sede</span>
+    </div>
+    <p class="nota">Qui si incolla la chiave impostata qui sopra. Resta in questo
+    browser e viaggia solo verso VESTA, insieme ai comandi. Dal computer in sede
+    lascia pure vuoto.</p>
+    <label>Chiave <input id="chiave-browser" type="password" autocomplete="off"></label>
+    <div class="comandi">
+      <button class="btn" id="btn-chiave" type="button">Ricorda su questo browser</button>
+      <button class="btn" id="btn-chiave-dimentica" type="button">Dimentica</button>
+    </div>
+    <div class="esito" id="esito-chiave"></div>
   </section>
 </main>
 

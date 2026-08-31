@@ -410,7 +410,15 @@ form label.riga input{margin:0}
 .guida code{
   font-family:var(--mono);font-size:12.5px;background:var(--carta-2);
   border:1px solid var(--bordo);border-radius:4px;padding:1px 5px;
-  word-break:break-all;
+  /* Un indirizzo dentro <code> e' due problemi in uno. 'break-all' riempie la
+     riga in corso lettera per lettera e spezzava 'http://INDIRIZZO:8321' dopo
+     la h; il solo 'break-word' non spezza piu' male, ma allarga la pagina e sul
+     telefono compariva lo scorrimento laterale. La coppia che risolve entrambi:
+     inline-block lo rende un blocchetto che va a capo intero, max-width lo
+     tiene dentro la colonna, e break-word interviene solo per gli rtsp lunghi
+     che da soli non ci stanno. */
+  display:inline-block;max-width:100%;vertical-align:baseline;
+  overflow-wrap:break-word;
 }
 .guida strong{color:var(--testo)}
 .guida .rilievo{
