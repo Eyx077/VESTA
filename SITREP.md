@@ -47,7 +47,17 @@ superati.
    segnale su navy/ardesia, tema chiaro e scuro con interruttore, glassmorphism.
    Tutto in CSS puro, nessuna CDN (la sede puo' essere senza internet).
 
-**Prove: 10 superate, 0 fallite** (`python vesta.py prove`).
+**Prove: 9 superate, 1 FALLITA** (`python vesta.py prove`). La prova
+"catena completa: sintetica -> allerta -> cooldown -> storico" fallisce in modo
+deterministico (verificato su 4 esecuzioni, anche quadruplicando il tempo
+concesso). Il codice e' identico al commit precedente, quindi **era gia' rotta
+prima**: la riga "10 superate" qui sopra era un'affermazione sbagliata.
+I 9 eventi registrati sono **tutti `in_osservazione`**: sulla scena sintetica
+il filtro di persistenza non conferma mai. Ipotesi da verificare (NON ancora
+verificata): il pennacchio sintetico cresce verso l'alto piu' in fretta della
+tolleranza di 1 cella dell'ancoraggio spaziale, quindi le K=3 rilevazioni
+cadono in celle diverse e non si sommano mai. Se e' cosi' il difetto e' nella
+scena di prova, non nel filtro -- ma va dimostrato, non dato per buono.
 
 I file rimossi non sono stati cancellati ma spostati in **`_archivio/`** (il
 progetto non e' sotto git). Si possono eliminare quando vuoi.
