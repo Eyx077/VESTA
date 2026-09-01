@@ -76,14 +76,13 @@ python vesta.py collauda --incendio <sequenza> --ignizione auto
    una striscia sottile di diagnostica. Storico, Guida e Impostazioni sono
    diventate viste separate. Tema chiaro istituzionale, scuro se il sistema lo
    chiede.
-8. **La wiki e' dentro l'applicazione** (la richiesta C): vista "Guida", nove
-   capitoli, funziona **offline**, con dentro la scelta della telecamera e i
-   numeri misurati qui sopra.
+8. **La wiki e' dentro l'applicazione** (la richiesta C): vista "Guida",
+   funziona **offline**, con dentro la scelta della telecamera e i numeri
+   misurati qui sopra. I capitoli oggi sono tredici.
 9. **`TELECAMERA.md`** (la richiesta B): cosa comprare e quanto costa.
 
-**Prove: 18 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, anche con
-l'output rediretto su file). La saltata e' la catena end-to-end su un incendio
-vero: costa minuti perche' fa inferenza vera, si lancia con
+**Prove a quel commit: 18 superate, 0 fallite, 1 saltata** (il numero di oggi e'
+piu' in basso). La saltata e' la catena end-to-end su un incendio vero: costa minuti perche' fa inferenza vera, si lancia con
 `python vesta.py prove --lento`.
 
 ## Regole da non violare
@@ -232,7 +231,59 @@ Ora la porta si prova per prima, e il messaggio distingue i due casi: se
 all'altro capo risponde VESTA dice che e' gia' aperta e ne stampa l'indirizzo;
 se risponde altro suggerisce una porta **verificata libera**, non `porta + 1`.
 
-**Prove: 20 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, 10
+### Il disco non cresce piu' per sempre
+
+Tre cose crescevano senza limite, e nessuna si sarebbe vista finche' il disco
+del PC in sede non fosse pieno -- cioe' dopo mesi, in silenzio, e per come vanno
+queste cose nella stagione sbagliata:
+
+- il file di log, che non ruotava mai. Ora `RotatingFileHandler`, 2 MB per file
+  e 3 di scorta: **8 MB e non uno di piu'**;
+- le foto delle evidenze, mai cancellate;
+- le righe dello storico, 1440 al giorno anche quando non succede niente.
+
+`Storico.pota(giorni)` toglie **solo la diagnostica**. Le allerte non si
+cancellano mai: sono il verbale di cosa ha visto VESTA e quando, ed e' l'unica
+cosa che si va a rileggere se qualcuno chiede conto di un intervento. Sono anche
+poche. La finestra e' un campo nelle Impostazioni (`giorni_diagnostica`, 60 di
+fabbrica). La potatura raccoglie anche le foto **orfane** -- scritte sul disco e
+mai arrivate a una riga, perche' il processo e' morto in mezzo -- ma guarda solo
+quelle piu' vecchie della finestra, cosi' non puo' prendere una foto appena
+scritta mentre la sua riga e' ancora in volo.
+
+Gira **sullo stesso filo del ciclo**, una volta al giorno e una all'avvio; non
+in un thread suo, dove potrebbe cancellare una foto mentre il ciclo la scrive.
+All'avvio conta piu' di quanto sembri: se VESTA e' rimasta ferma tutto l'inverno,
+e' la potatura della primavera successiva che le ridà il disco.
+
+Un difetto trovato solo alla prova end-to-end, e che la prova unitaria non
+poteva vedere: l'avevo esclusa quando l'orologio e' simulato. Ma la sorgente
+sintetica **e' simulata**, ed e' esattamente quella su cui VESTA gira per giorni
+finche' non arriva la telecamera: la potatura non sarebbe mai scattata proprio
+nel periodo in cui serve. Verificato dopo la correzione, a motore acceso:
+**504 righe -> 8, 509 foto -> 4, le 3 allerte vecchie intatte.**
+
+### Scatola nera
+
+`vesta.py scatola` (`VESTA.bat` &rarr; 10) genera `scatola-nera/scatola-nera.html`:
+tutto quello che e' stato **detto** e tutto quello che e' stato **fatto** per
+costruire VESTA, in ordine di tempo, in una pagina sola che si apre senza
+internet. Messaggi, ragionamenti e comandi con il loro esito, con ricerca e due
+interruttori per nascondere azioni e ragionamenti.
+
+Serve a una cosa precisa: se fra due anni qualcuno -- me compreso -- chiede
+perche' una soglia e' quella e non un'altra, la risposta non e' un ricordo, e'
+una riga con la data. Le password non ci finiscono dentro: gli URL RTSP con
+credenziali, i token Telegram e i campi che si chiamano `token`/`password`/
+`chiave_accesso` vengono mascherati prima di scrivere (verificato: 43 credenziali
+RTSP, 1 token, 71 campi mascherati, zero rimasti in chiaro). La cartella e' in
+`.gitignore` per la stessa ragione per cui c'e' `config.json`.
+
+Il materiale grezzo vive in `~/.claude/projects/`, **fuori dal progetto**: non
+viene copiato, e sparisce se si azzera lo stato di Claude Code. La scatola nera
+e' la copia che resta.
+
+**Prove: 22 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, 10
 secondi, anche con l'output rediretto su file).
 
 ## Difetti noti, non ancora corretti

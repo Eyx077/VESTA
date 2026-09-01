@@ -192,6 +192,7 @@ strumenti/
   setup.py                  verifica ambiente, scarica i pesi
   collauda.py               ritardo di rilevazione e falsi allarmi
   avvio_automatico.py       fa ripartire VESTA da sola dopo un blackout
+  scatola_nera.py           registratore di bordo: cosa e' stato detto e fatto
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 _archivio/                  roba tolta, tenuta per sicurezza: si puo' cancellare
@@ -199,6 +200,43 @@ _archivio/                  roba tolta, tenuta per sicurezza: si puo' cancellare
 
 Dati, pesi, storico ed evidenze finiscono in `~/VESTA-dati` (cambiabile con la
 variabile d'ambiente `VESTA_DATI`).
+
+## Quanto resta sul disco
+
+A un fotogramma al minuto sono 1440 righe di storico al giorno, e per ognuna che
+supera il filtro di persistenza anche una foto. Senza potatura il disco del PC
+in sede si riempie dopo mesi, in silenzio, e VESTA si ferma da sola senza che
+nessuno colleghi le due cose.
+
+Una volta al giorno -- e una all'avvio -- il motore chiama `Storico.pota()`, che
+toglie righe e foto piu' vecchie di `giorni_diagnostica` (60 di fabbrica, campo
+nelle Impostazioni). Toglie anche le foto orfane, quelle scritte sul disco e mai
+arrivate a una riga perche' il processo e' morto in mezzo.
+
+**Le allerte non si cancellano mai**, a nessuna eta'. Sono il verbale di cosa ha
+visto VESTA e quando: e' l'unica cosa che si va a rileggere se qualcuno chiede
+conto di un intervento, e sono poche. E' il resto -- i minuti in cui non c'era
+niente -- che cresce.
+
+Il log ruota da solo: 2 MB per file, 3 di scorta, **8 MB al massimo**.
+
+## La scatola nera
+
+`VESTA.bat` &rarr; 10, oppure `python vesta.py scatola --apri`. Genera
+`scatola-nera/scatola-nera.html`: tutto quello che e' stato detto e tutto quello
+che e' stato fatto per costruire VESTA, in ordine di tempo, in una pagina sola
+che si apre **senza internet**. C'e' la ricerca, e due interruttori per
+nascondere le azioni e i ragionamenti quando si vogliono leggere solo le
+decisioni.
+
+Serve a rispondere alla domanda che arriva sempre dopo, mai durante: *perche'
+quella soglia e non un'altra?* La risposta e' una riga con la data, non un
+ricordo.
+
+Le credenziali non ci finiscono dentro: URL RTSP con password, token Telegram e
+campi che si chiamano `token`, `password` o `chiave_accesso` vengono mascherati
+prima della scrittura. La cartella `scatola-nera/` e' in `.gitignore` per la
+stessa ragione per cui c'e' `config.json`.
 
 ---
 

@@ -353,7 +353,33 @@
     menu. La riga <code>ultimo esito</code> che compare li' dice come e' andata
     l'ultima partenza.</p>
 
-    <h3 id="g9">9. Quando arriva un'allerta</h3>
+    <h3 id="g9">9. Quanto occupa sul disco</h3>
+    <p>VESTA guarda un fotogramma al minuto e <strong>registra sempre</strong>, anche
+    i minuti in cui non c'era niente: sono millequattrocentoquaranta righe al giorno,
+    piu' le foto. Lasciata correre, dopo qualche mese il disco del computer in sede
+    e' pieno e VESTA si ferma da sola. E' un guasto che non fa rumore e arriva sempre
+    nella stagione sbagliata.</p>
+    <p>Non serve fare niente: una volta al giorno VESTA fa pulizia da sola. In
+    <strong>Impostazioni &rarr; Archivio</strong> c'e' l'unico numero che decide
+    quanto tenere, <em>Giorni di diagnostica da conservare</em>, di fabbrica
+    <strong>60</strong>.</p>
+    <div class="rilievo">
+      <p><strong>Le allerte non si cancellano mai</strong>, per quanto vecchie siano.
+      Quel numero riguarda solo i minuti in cui non e' successo niente. Lo storico
+      delle allerte e' il verbale di cosa ha visto VESTA e quando: e' l'unica cosa
+      che si va a rileggere se qualcuno chiede conto di un intervento.</p>
+    </div>
+    <p>Per dare un ordine di grandezza, misurato qui: una riga di storico pesa
+    circa <strong>160 byte</strong>, quindi sessanta giorni sono una quindicina di
+    megabyte. Le foto pesano di piu' (in media 57 KB l'una) ma vengono salvate solo
+    quando c'e' qualcosa da vedere &mdash; un'allerta, un cooldown, un fotogramma
+    respinto dalla verifica fisica &mdash; non a ogni minuto. Il registro di
+    funzionamento non supera mai gli <strong>8 MB</strong>: ruota da solo.</p>
+    <p>Se il computer ha poco spazio si puo' scendere a 30 giorni; se serve tenere
+    piu' materiale per tarare le soglie si puo' salire, e non c'e' un limite pratico
+    oltre al disco.</p>
+
+    <h3 id="g10">10. Quando arriva un'allerta</h3>
     <p>Il messaggio contiene ora, <strong>direzione bussola</strong>, quante
     rilevazioni in quanti minuti, i due punteggi, e la <strong>foto con il riquadro
     sul fumo</strong>.</p>
@@ -369,7 +395,7 @@
     continua a guardare e a registrare, ma non ripete la notifica. Serve a non
     trasformare un incendio in cinquanta messaggi.</p>
 
-    <h3 id="g10">10. Se qualcosa non va</h3>
+    <h3 id="g11">11. Se qualcosa non va</h3>
     <table>
       <thead><tr><th>sintomo</th><th>cosa guardare</th></tr></thead>
       <tbody>
@@ -390,7 +416,22 @@
       </tbody>
     </table>
 
-    <h3 id="g11">11. Fonti e licenze</h3>
+    <h3 id="g12">12. La scatola nera</h3>
+    <p>Come quella degli aerei: tutto quello che e' stato <strong>detto</strong> e
+    tutto quello che e' stato <strong>fatto</strong> per costruire VESTA, in ordine
+    di tempo, in una pagina sola che si apre anche senza internet.</p>
+    <p>Si genera da <code>VESTA.bat</code> &rarr; <strong>10. Scatola nera</strong>.
+    Dentro c'e' una casella di ricerca e due interruttori, per nascondere le azioni
+    e i ragionamenti quando si vogliono leggere solo le decisioni.</p>
+    <p>Serve alla domanda che arriva sempre dopo e mai durante: <em>perche' quella
+    soglia e non un'altra?</em> Fra due anni la risposta non sara' il ricordo di
+    qualcuno, sara' una riga con la sua data.</p>
+    <p>Le password non ci finiscono dentro: indirizzi di telecamere con credenziali,
+    chiavi Telegram e chiavi d'accesso vengono coperte prima che il file venga
+    scritto. La cartella <code>scatola-nera/</code> resta comunque fuori dal
+    versionamento, come <code>config.json</code>.</p>
+
+    <h3 id="g13">13. Fonti e licenze</h3>
     <ul>
       <li><strong>Modello</strong>: pesi Pyronear (licenza Apache-2.0), addestrati sul
       dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
@@ -413,9 +454,11 @@
       <li><a href="#g6">Telegram</a></li>
       <li><a href="#g7">Da un altro computer</a></li>
       <li><a href="#g8">Che riparta da sola</a></li>
-      <li><a href="#g9">Quando arriva un'allerta</a></li>
-      <li><a href="#g10">Se qualcosa non va</a></li>
-      <li><a href="#g11">Fonti e licenze</a></li>
+      <li><a href="#g9">Quanto occupa sul disco</a></li>
+      <li><a href="#g10">Quando arriva un'allerta</a></li>
+      <li><a href="#g11">Se qualcosa non va</a></li>
+      <li><a href="#g12">La scatola nera</a></li>
+      <li><a href="#g13">Fonti e licenze</a></li>
     </ol>
   </nav>
  </div>
@@ -476,6 +519,16 @@
         <label>Token del bot <input name="telegram_token" type="password" placeholder="lascia vuoto per non cambiarlo"></label>
         <label>Chat ID <input name="telegram_chat_id" type="text"></label>
         <label class="riga"><input name="invio_reale" type="checkbox"> invio reale (senza spunta scrive solo nel registro)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Archivio &mdash; quanto tenere sul disco</legend>
+        <label>Giorni di diagnostica da conservare <input name="giorni_diagnostica" type="number"></label>
+        <p class="nota"><strong>Le allerte non si cancellano mai</strong>, con le loro
+        foto: sono il verbale di cosa ha visto VESTA e quando. Questo numero riguarda
+        solo i minuti in cui non c'era niente, che a un fotogramma al minuto sono
+        1440 righe al giorno e crescono per sempre. La potatura gira una volta al
+        giorno e lascia scritto nel registro quanto ha tolto.</p>
       </fieldset>
 
       <fieldset>

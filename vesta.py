@@ -11,6 +11,7 @@ L'unico comando. Tutto il resto passa da qui.
     python vesta.py dimostra           rigioca un incendio vero nell'interfaccia
     python vesta.py collauda ...       misura ritardo e falsi allarmi
     python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
+    python vesta.py scatola            registratore di bordo: cosa e' stato detto e fatto
     python vesta.py prove              esegue le prove automatiche
     python vesta.py diagnostica        dice cosa c'e' e cosa manca
 
@@ -153,6 +154,11 @@ def _avvio(resto: list) -> int:
     return avvio_main(resto)
 
 
+def _scatola(resto: list) -> int:
+    from strumenti.scatola_nera import main as scatola_main
+    return scatola_main(resto)
+
+
 def _installa(resto: list) -> int:
     """
     Installa le dipendenze e, se mancano, scarica i pesi.
@@ -214,6 +220,7 @@ COMANDI = {
     "collauda": (_collauda, "misura ritardo di rilevazione e falsi allarmi"),
     "dimostra": (_dimostra, "rigioca un incendio vero nell'interfaccia"),
     "avvio": (_avvio, "fa ripartire VESTA da sola dopo un riavvio o un blackout"),
+    "scatola": (_scatola, "registratore di bordo: tutto quello che e' stato detto e fatto"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "dice cosa c'e' sulla macchina e cosa manca"),
 }

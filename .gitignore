@@ -28,3 +28,9 @@ evidenze/
 *.tar.gz
 *.db
 config.json
+
+# Scatola nera: le trascrizioni delle sessioni di lavoro. Fuori da git per la
+# stessa ragione di config.json -- e' materiale personale, e sono megabyte che
+# nel repository non servono a nessuno. Si rigenera con 'vesta.py scatola', e
+# viaggia insieme al progetto perche' sta dentro la sua cartella.
+scatola-nera/

@@ -75,6 +75,7 @@ echo     VERIFICA
 echo       7.  Collauda: misura ritardo e falsi allarmi
 echo       8.  Diagnostica: cosa c'e' e cosa manca
 echo       9.  Prove automatiche
+echo      10.  Scatola nera: cosa e' stato detto e fatto
 echo.
 echo     0.  Esci
 echo.
@@ -90,6 +91,7 @@ if "%SCELTA%"=="6" goto avvioauto
 if "%SCELTA%"=="7" goto collaudo
 if "%SCELTA%"=="8" ( %PYEXE% vesta.py diagnostica & goto fine )
 if "%SCELTA%"=="9" ( %PYEXE% vesta.py prove & goto fine )
+if "%SCELTA%"=="10" ( %PYEXE% vesta.py scatola --apri & goto fine )
 if "%SCELTA%"=="0" exit /b 0
 goto menu
 

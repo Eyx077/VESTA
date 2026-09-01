@@ -220,6 +220,7 @@ LIMITI: Dict[str, Tuple[float, float]] = {
     "fov_gradi":         (1.0, 180.0),
     "azimut_centro":     (0.0, 360.0),
     "porta":             (1024, 65535),
+    "giorni_diagnostica": (7, 3650),
 }
 
 # I messaggi d'errore li legge un volontario, non un programmatore.
@@ -240,6 +241,7 @@ ETICHETTE: Dict[str, str] = {
     "porta":             "Porta dell'interfaccia",
     "lato_analisi":      "Lato del buffer di analisi",
     "chiave_accesso":    "Chiave di accesso",
+    "giorni_diagnostica": "Giorni di diagnostica da conservare",
 }
 
 
@@ -284,6 +286,13 @@ class Config:
     telegram_chat_id: str = ""
     pausa_admin: bool = False
     invio_reale: bool = False           # False = prova a vuoto, non spedisce
+
+    # --- quanto tenere ------------------------------------------------------
+    # Le allerte non si cancellano mai: sono il verbale di cosa ha visto VESTA e
+    # quando, ed e' l'unica cosa che si va a rileggere se qualcuno chiede conto
+    # di un intervento. Questo numero riguarda solo il resto -- i minuti in cui
+    # non c'era niente -- che a 1440 fotogrammi al giorno cresce per sempre.
+    giorni_diagnostica: int = 60
 
     # --- interfaccia --------------------------------------------------------
     porta: int = 8321

@@ -353,6 +353,60 @@ def _storico_per_id():
     assert st.per_id(999999) is None
 
 
+@prova("archivio: la potatura toglie la diagnostica vecchia e non tocca le allerte")
+def _storico_pota():
+    """
+    A 1440 fotogrammi al giorno, per sempre, VESTA riempiva il disco del PC in
+    sede e poi si fermava da sola dopo mesi -- un guasto che arriva in silenzio
+    e sempre nella stagione sbagliata. Ma la potatura sbagliata e' peggio del
+    problema: se cancella un'allerta, sparisce il verbale di cosa ha visto
+    VESTA e quando, che e' l'unica cosa che si va a rileggere se qualcuno
+    chiede conto di un intervento.
+    """
+    from datetime import datetime, timedelta
+    from vesta.config import CARTELLA_EVIDENZE
+    from vesta.motore import Storico
+
+    CARTELLA_EVIDENZE.mkdir(parents=True, exist_ok=True)
+    vecchio = datetime.now() - timedelta(days=100)
+    antico = (datetime.now() - timedelta(days=100)).timestamp()
+
+    def foto(nome, invecchiata):
+        f = CARTELLA_EVIDENZE / nome
+        f.write_bytes(b"finta")
+        if invecchiata:
+            os.utime(f, (antico, antico))
+        return f
+
+    allerta_vecchia = foto("pota-allerta.jpg", True)
+    diagnostica_vecchia = foto("pota-diagnostica.jpg", True)
+    diagnostica_nuova = foto("pota-recente.jpg", False)
+    orfana_vecchia = foto("pota-orfana.jpg", True)       # nessuna riga la nomina
+    orfana_nuova = foto("pota-orfana-nuova.jpg", False)  # scritta un attimo fa
+
+    st = Storico(Path(os.environ["VESTA_DATI"]) / "storico-pota.db")
+    id_allerta = st.registra({"istante": vecchio, "stato": "allerta", "allerta": True,
+                              "evidenza": str(allerta_vecchia)})
+    id_vecchia = st.registra({"istante": vecchio, "stato": "in_osservazione",
+                              "evidenza": str(diagnostica_vecchia)})
+    id_nuova = st.registra({"istante": datetime.now(), "stato": "in_osservazione",
+                            "evidenza": str(diagnostica_nuova)})
+
+    tolto = st.pota(60)
+
+    assert st.per_id(id_allerta), "POTATA UN'ALLERTA: sparito il verbale"
+    assert allerta_vecchia.exists(), "cancellata la foto di un'allerta"
+    assert st.per_id(id_vecchia) is None, "la diagnostica vecchia e' rimasta"
+    assert not diagnostica_vecchia.exists(), "la foto della diagnostica vecchia e' rimasta"
+    assert st.per_id(id_nuova) and diagnostica_nuova.exists(), "potato dentro la finestra"
+    assert not orfana_vecchia.exists(),         "foto orfana mai cancellata: il processo morto fra la foto e la riga la lascia li' per sempre"
+    assert orfana_nuova.exists(),         "cancellata una foto appena scritta: la riga poteva essere ancora in volo"
+
+    assert tolto["righe"] == 1 and tolto["file"] == 2, tolto
+    assert tolto["byte"] > 0, tolto
+    assert st.pota(60)["righe"] == 0, "la seconda potatura ha ricancellato qualcosa"
+
+
 @prova("storico: la cache del riepilogo non nasconde un'allerta appena entrata")
 def _storico_cache():
     from datetime import datetime
@@ -510,6 +564,76 @@ def _porta_occupata():
         assert suggerita != porta and _chi_occupa(suggerita) is None, suggerita
 
     assert "gia' in funzione" in messaggio(8321, "http://127.0.0.1:8321", "vesta")
+
+
+@prova("scatola nera: registra tutto e non ci lascia dentro una password")
+def _scatola_nera():
+    """
+    La scatola nera legge le trascrizioni delle sessioni di lavoro e le scrive
+    dentro la cartella di VESTA. Se il mascheramento non funziona, una password
+    RTSP o un token Telegram finiscono in un file che poi qualcuno copia su una
+    chiavetta per portarlo in sezione.
+
+    L'altra cosa che si prova qui e' che una riga rotta non fermi tutto: una
+    scatola nera che si rifiuta di aprirsi per un byte storto non serve.
+    """
+    import json
+    from strumenti import scatola_nera as sn
+
+    atteso = "C--Users-Mario-Rossi-Desktop-VESTA"
+    trovato = sn.cartella_sessioni(Path(r"C:/Users/Mario Rossi/Desktop/VESTA")).name
+    assert trovato == atteso, trovato
+
+    segreti = ('rtsp://vab:CorriereDelFuoco9@192.168.1.9:554/main '
+               'e 8123456789:AAF-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx '
+               'con "telegram_token": "abcdefgh12345678"')
+    pulito = sn.maschera(segreti)
+    for perso in ("CorriereDelFuoco9", "AAF-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                  "abcdefgh12345678"):
+        assert perso not in pulito, f"'{perso}' e' uscito in chiaro: {pulito}"
+    assert "192.168.1.9" in pulito and "rtsp://vab:" in pulito, \
+        f"mascherato troppo, non si capisce piu' di che telecamera si parla: {pulito}"
+
+    finta = Path(os.environ["VESTA_DATI"]) / "sessione-finta.jsonl"
+    def riga(**d):
+        return json.dumps(d, ensure_ascii=False)
+    finta.write_text("\n".join([
+        riga(type="user", timestamp="2026-08-30T10:00:00Z",
+             message={"role": "user", "content": "usa rtsp://a:b@1.2.3.4/x"}),
+        "{ questa riga e' rotta",
+        riga(type="assistant", timestamp="2026-08-30T10:01:00Z", message={
+            "role": "assistant", "content": [
+                {"type": "thinking", "thinking": "ci penso"},
+                {"type": "text", "text": "fatto"},
+                {"type": "tool_use", "id": "t1", "name": "Bash",
+                 "input": {"command": "riga uno\nriga due"}}]}),
+        riga(type="user", timestamp="2026-08-30T10:02:00Z", message={
+            "role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "esito qui"}]}),
+        riga(type="mode", timestamp="2026-08-30T10:03:00Z"),   # rumore, da ignorare
+    ]), encoding="utf-8")
+
+    letta = sn.leggi(finta)
+    assert letta["righe_illeggibili"] == 1, "la riga rotta non e' stata contata"
+    generi = [e["genere"] for e in letta["eventi"]]
+    assert generi == ["messaggio", "ragionamento", "messaggio", "azione"], generi
+    assert "a:***@" in letta["eventi"][0]["testo"], letta["eventi"][0]["testo"]
+
+    azione = letta["eventi"][-1]
+    assert azione["esito"] == "esito qui", azione
+    # I parametri su piu' righe restano su piu' righe: con json.dumps il
+    # contenuto di un file scritto diventava una riga sola di barra-n letterali,
+    # illeggibile proprio dove serve vedere cosa e' stato scritto.
+    assert azione["parametri"].splitlines() == ["command:", "    riga uno", "    riga due"], \
+        repr(azione["parametri"])
+
+    pagina = sn.scrivi_html([letta], Path(os.environ["VESTA_DATI"]) / "scatola.html")
+    testo = pagina.read_text(encoding="utf-8")
+    assert "CorriereDelFuoco9" not in testo
+    # In sede la rete puo' non esserci: la pagina deve bastare a se stessa.
+    import re as _re
+    esterne = _re.findall(r'(?:src|href)="https?://', testo)
+    assert not esterne, f"la pagina chiama {len(esterne)} risorse da internet"
 
 
 @prova("avvio automatico: il compito e' valido e riavvia VESTA se muore")

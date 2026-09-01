@@ -30,6 +30,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -142,6 +143,65 @@ class Storico:
             ).fetchone()
         return dict(riga) if riga else None
 
+    def pota(self, giorni: int) -> Dict[str, int]:
+        """
+        Toglie la diagnostica vecchia. **Le allerte non si cancellano mai.**
+
+        A un fotogramma al minuto sono 1440 righe al giorno, e per ognuna che
+        supera il filtro di persistenza anche una foto sul disco: senza una
+        potatura VESTA riempie il disco del PC in sede e poi si ferma da sola,
+        dopo mesi, senza che nessuno colleghi la cosa. E' un guasto che arriva
+        in silenzio e sempre nella stagione sbagliata.
+
+        Le allerte restano: sono il verbale di cosa ha visto VESTA e quando, ed
+        e' l'unica cosa che si va a rileggere se qualcuno chiede conto di un
+        intervento. Sono anche poche -- e' il resto che cresce.
+
+        Ritorna quanto ha tolto: righe, file, byte.
+        """
+        limite = (datetime.now() - timedelta(days=int(giorni))).isoformat()
+        with self._lucchetto, self._connetti() as c:
+            # I nomi dei file si leggono PRIMA di cancellare le righe: dopo non
+            # si saprebbe piu' quali erano.
+            da_togliere = {r["evidenza"] for r in c.execute(
+                "SELECT evidenza FROM eventi "
+                "WHERE istante < ? AND allerta = 0 AND evidenza IS NOT NULL",
+                (limite,)) if r["evidenza"]}
+            righe = c.execute("DELETE FROM eventi WHERE istante < ? AND allerta = 0",
+                              (limite,)).rowcount
+            # Le foto ancora citate da una riga sopravvissuta non si toccano,
+            # nemmeno se un'altra riga le nominava.
+            tenute = {r["evidenza"] for r in c.execute(
+                "SELECT evidenza FROM eventi WHERE evidenza IS NOT NULL") if r["evidenza"]}
+            self._riepilogo_cache = None
+        da_togliere -= tenute
+
+        # Le foto orfane: scritte da _salva_evidenza e mai arrivate a una riga,
+        # perche' il processo e' morto in mezzo. Nessuna le nominerebbe piu'.
+        # Si guardano solo quelle piu' vecchie della finestra: cosi' una foto
+        # appena scritta non puo' finire qui dentro mentre la riga e' in volo.
+        scadenza = time.time() - int(giorni) * 86400
+        if CARTELLA_EVIDENZE.is_dir():
+            for f in CARTELLA_EVIDENZE.glob("*.jpg"):
+                if str(f) not in tenute and f.stat().st_mtime < scadenza:
+                    da_togliere.add(str(f))
+
+        file_tolti = byte = 0
+        for nome in da_togliere:
+            try:
+                f = Path(nome)
+                peso = f.stat().st_size
+                f.unlink()
+            except OSError:
+                continue        # gia' sparita, o il disco e' in sola lettura
+            file_tolti += 1
+            byte += peso
+
+        # Niente VACUUM: bloccherebbe il database per tutta la durata, e lo
+        # spazio liberato SQLite lo riusa comunque per le righe nuove. Il file
+        # resta grande quanto il suo massimo storico, e va bene cosi'.
+        return {"righe": max(0, righe), "file": file_tolti, "byte": byte}
+
     def ultimi(self, limite: int = 100, solo_allerte: bool = False) -> List[Dict[str, Any]]:
         dove = "WHERE allerta = 1" if solo_allerte else ""
         with self._lucchetto, self._connetti() as c:
@@ -207,6 +267,7 @@ class MotoreVesta:
         self.ultimo_evento: Optional[Dict[str, Any]] = None
         self.eventi_recenti: List[Dict[str, Any]] = []
         self.cooldown_fino: Optional[datetime] = None
+        self._ultima_potatura: Optional[float] = None
         # L'ora secondo il MOTORE. In dimostrazione la sorgente rigioca il tempo
         # simulato (un minuto d'incendio ogni 0,35 s reali) e tutte le scadenze --
         # cooldown compreso -- sono in quel tempo li'. Confrontarle con l'orologio
@@ -293,6 +354,16 @@ class MotoreVesta:
                 self.stato = "errore"
 
             self.cicli += 1
+            # La potatura sta qui, sullo stesso filo del ciclo, e non in un
+            # thread suo: cosi' non puo' cancellare una foto mentre il ciclo la
+            # sta scrivendo. Non e' esclusa quando l'orologio e' simulato --
+            # lo era, ed era un errore: la sorgente sintetica e' simulata, ed e'
+            # quella su cui VESTA gira per giorni prima che arrivi la
+            # telecamera. Il tempo finto riguarda solo 'adesso'; pota() guarda
+            # l'orologio vero, e comunque il guardiano delle 24 ore le impedisce
+            # di ripetersi durante un rigioco veloce.
+            self._pota_se_e_ora()
+
             if simulato:
                 tempo_virtuale += timedelta(seconds=self.config.intervallo_sec)
                 self.prossimo_ciclo = tempo_virtuale
@@ -303,6 +374,27 @@ class MotoreVesta:
             self.stato = "in attesa" if not self._ferma.is_set() else "fermo"
             self._forza.wait(timeout=attesa)
             self._forza.clear()
+
+    def _pota_se_e_ora(self) -> None:
+        """
+        Una volta al giorno, e una all'avvio. All'avvio conta piu' di quanto
+        sembri: se VESTA e' stata ferma sei mesi -- l'inverno -- la potatura
+        della primavera successiva e' quella che le ridà il disco.
+        """
+        adesso = time.monotonic()
+        if self._ultima_potatura is not None and adesso - self._ultima_potatura < 86400:
+            return
+        self._ultima_potatura = adesso
+        try:
+            tolto = self.storico.pota(self.config.giorni_diagnostica)
+        except Exception as exc:
+            log.error("potatura non riuscita: %s", exc)     # non ferma la vigilanza
+            return
+        if tolto["righe"] or tolto["file"]:
+            log.info("potatura: %d righe e %d foto di diagnostica oltre i %d giorni "
+                     "(%.1f MB liberati); le allerte restano",
+                     tolto["righe"], tolto["file"], self.config.giorni_diagnostica,
+                     tolto["byte"] / 1_048_576)
 
     def _secondi_al_prossimo_minuto(self) -> float:
         """Sveglia allo scoccare del minuto, come nel diagramma."""
@@ -581,7 +673,11 @@ def configura_log(verboso: bool = False) -> None:
     formato = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S")
     log.setLevel(logging.DEBUG if verboso else logging.INFO)
     log.handlers.clear()
-    su_file = logging.FileHandler(FILE_LOG, encoding="utf-8")
+    # Rotazione, non FileHandler semplice: vesta.log cresceva senza fine.
+    # Va bene finche' tutto funziona; il giorno che qualcosa entra in un
+    # ciclo di errori e' un file da gigabyte su un PC lasciato solo.
+    su_file = RotatingFileHandler(FILE_LOG, maxBytes=2_000_000, backupCount=3,
+                                  encoding="utf-8")
     su_file.setFormatter(formato)
     log.addHandler(su_file)
     # Sotto pythonw.exe -- cioe' quando VESTA parte da sola all'accesso, senza
