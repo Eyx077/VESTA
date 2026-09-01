@@ -151,7 +151,7 @@ di opzioni.
    caso a 11 minuti pesa troppo. Il modo di misurare c'e' gia' ed e'
    automatico.
 
-## Robustezza per la lunga durata (commit `IN CORSO`)
+## Robustezza per la lunga durata (commit `2da7011`, `0f3c7b6`, `5dd30dd`)
 
 I quattro difetti che erano elencati qui sotto come "non ancora corretti" sono
 stati fatti. Nessuno serviva alla riunione; servono tutti al giorno in cui VESTA
