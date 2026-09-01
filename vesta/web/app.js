@@ -20,6 +20,7 @@ const PERIODO_STATO = 3000;
 const PERIODO_FRAME = 5000;
 
 let inPausa = false;
+let inDimostrazione = false;
 let ultimoContatto = 0;
 let configCaricata = false;
 
@@ -52,6 +53,7 @@ const ETICHETTE = {
   sospeso_admin:   ["sospeso",         "et-sospeso"],
   camera_offline:  ["camera muta",     "et-guasto"],
   watchdog_allerta:["AVVISO TECNICO",  "et-guasto"],
+  battito:         ["battito quotidiano", "et-sospeso"],
 };
 
 /* 'in_osservazione' e' lo stato di OGNI ciclo ordinario, anche quando non e'
@@ -163,6 +165,13 @@ async function aggiornaStato(){
                                   "finiscono solo nel registro.");
   if (s.errori_consecutivi >= 3) avvisi.push(
       `<b>Telecamera muta da ${s.errori_consecutivi} cicli:</b> ${esc(s.ultimo_errore || "?")}`);
+  // In cima a tutto: chi guarda lo schermo deve sapere che quello che vede e'
+  // un incendio del 2016 in California e che la telecamera, intanto, non la
+  // sta guardando nessuno.
+  if (s.dimostrazione) avvisi.unshift(
+      `<b>DIMOSTRAZIONE in corso &mdash; ${esc(s.dimostrazione)}.</b> ` +
+      "Si sta rigiocando un incendio vero registrato: la sorveglianza della " +
+      "telecamera e' ferma finche' non la chiudi.");
   $("#avvisi").innerHTML = avvisi.map(a => `<div class="avviso">${a}</div>`).join("");
 
   // --- i tre numeri ---
@@ -211,6 +220,7 @@ async function aggiornaStato(){
     ["cadenza", `<b>1</b> fotogramma ogni <b>${s.intervallo_sec ?? 60}</b> s`],
     ["fase", `${esc(fase)} · ciclo <b>${s.cicli}</b>`],
     ["analisi", `<b>${s.ms_inferenza ?? "—"}</b> ms`],
+    ["memoria", s.memoria_mb ? `<b>${s.memoria_mb}</b> MB` : "—"],
     ["prossimo", `<b>${ora(s.prossimo_ciclo)}</b>`],
     ["telegram", tg.configurato
         ? (tg.invio_reale ? '<span class="si">attivo</span>'
@@ -230,6 +240,9 @@ async function aggiornaStato(){
   $("#btn-ciclo").disabled = !s.attivo;
   inPausa = !!s.pausa_admin;
   $("#btn-pausa").textContent = inPausa ? "Riattiva notifiche" : "Sospendi notifiche";
+  inDimostrazione = !!s.dimostrazione;
+  $("#btn-dimostrazione").textContent = inDimostrazione ? "Chiudi dimostrazione" : "Dimostrazione";
+  $("#scelta-dimostrazione").disabled = inDimostrazione;
 
   disegnaEventi(s.eventi || []);
 }
@@ -314,6 +327,17 @@ function aggiornaFrame(){
     // dell'immagine, che qui e' la cosa piu' importante della pagina.
     if (nuova.naturalWidth && nuova.naturalHeight)
       img.parentElement.style.aspectRatio = nuova.naturalWidth + "/" + nuova.naturalHeight;
+    // Lo stesso fotogramma fa da sfondo all'editor delle zone: si disegna su
+    // quello che la telecamera vede davvero, non su un rettangolo vuoto.
+    const sfondo = $("#zone-sfondo");
+    if (sfondo){
+      sfondo.src = nuova.src;
+      sfondo.hidden = false;
+      $("#zone-vuoto").hidden = true;
+      if (nuova.naturalWidth && nuova.naturalHeight)
+        sfondo.parentElement.style.aspectRatio = nuova.naturalWidth + "/" + nuova.naturalHeight;
+      disegnaZone();
+    }
   };
   nuova.src = "/api/anteprima.jpg?t=" + Date.now();
 }
@@ -379,7 +403,83 @@ async function caricaConfig(){
   }
   applicaLimiti(c.limiti);
   mostraAvvertenze(c.avvertenze);
+  zone = Array.isArray(c.zone_ignorate) ? c.zone_ignorate.map(p => p.map(q => [q[0], q[1]])) : [];
+  disegnaZone();
   configCaricata = true;
+}
+
+/* ---------------- zone da ignorare ----------------
+   Un camino che fuma tutte le sere d'inverno e una strada bianca che alza
+   polvere sono i due falsi allarmi che, ripetuti, fanno spegnere il sistema.
+   La Guida diceva "disegna le zone da ignorare" da prima che si potessero
+   disegnare: questo e' il pezzo che mancava.
+
+   Coordinate 0-1 e non pixel: la maschera resta buona anche se un giorno la
+   telecamera cambia risoluzione (vedi MascheraStatica, lato motore). */
+let zone = [];
+
+function disegnaZone(){
+  const tela = $("#zone-tela");
+  const sfondo = $("#zone-sfondo");
+  if (!tela) return;
+  $("#conta-zone").textContent = zone.length
+    ? `${zone.length} ${zone.length === 1 ? "zona" : "zone"} — si salvano col modulo`
+    : "nessuna zona: tutta l'inquadratura viene analizzata";
+  const larghezza = sfondo.clientWidth || tela.clientWidth || 0;
+  const altezza = sfondo.clientHeight || tela.clientHeight || 0;
+  if (!larghezza || !altezza) return;
+  tela.width = larghezza;
+  tela.height = altezza;
+  const c = tela.getContext("2d");
+  c.clearRect(0, 0, larghezza, altezza);
+  c.lineWidth = 2;
+  for (const poligono of zone){
+    c.beginPath();
+    poligono.forEach(([x, y], i) => {
+      const px = x * larghezza, py = y * altezza;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    });
+    c.closePath();
+    // Tratteggio e riempimento leggero: si deve capire cosa c'e' sotto, che e'
+    // l'unico modo di accorgersi di aver coperto mezzo bosco.
+    c.fillStyle = "rgba(190, 60, 40, 0.28)";
+    c.strokeStyle = "rgba(190, 60, 40, 0.95)";
+    c.fill();
+    c.stroke();
+  }
+}
+
+function preparaTelaZone(){
+  const tela = $("#zone-tela");
+  const sfondo = $("#zone-sfondo");
+  if (!tela) return;
+  let inizio = null;
+
+  const relativo = (ev) => {
+    const r = tela.getBoundingClientRect();
+    return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+            Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))];
+  };
+
+  tela.onpointerdown = (ev) => {
+    if (sfondo.hidden) return;
+    inizio = relativo(ev);
+    tela.setPointerCapture(ev.pointerId);
+  };
+  tela.onpointerup = (ev) => {
+    if (!inizio) return;
+    const fine = relativo(ev);
+    inizio = ((a, b) => {
+      const [x1, y1] = a, [x2, y2] = b;
+      // Meno dell'uno per cento del lato: e' un clic, non un rettangolo. Senza
+      // questo, ogni clic a vuoto lasciava una zona invisibile nella
+      // configurazione.
+      if (Math.abs(x2 - x1) > 0.01 && Math.abs(y2 - y1) > 0.01)
+        zone.push([[x1, y1], [x2, y1], [x2, y2], [x1, y2]]);
+      return null;
+    })(inizio, fine);
+    disegnaZone();
+  };
 }
 
 /* I min/max dei campi li detta il motore, non l'HTML. Erano scritti in due
@@ -419,6 +519,7 @@ async function salvaConfig(ev){
     else if (campo.type === "number") dati[campo.name] = Number(campo.value);
     else dati[campo.name] = campo.value;
   });
+  dati.zone_ignorate = zone;
   const esito = $("#esito-config");
   esito.textContent = "salvo…";
   try {
@@ -454,6 +555,7 @@ async function caricaDiagnostica(){
     const m = d.moduli || {};
     const modulo = (nome) => m[nome] ? `<span class="si">${esc(m[nome])}</span>` : '<span class="no">assente</span>';
     $("#diagnostica").innerHTML = [
+      ["VESTA", `${esc(d.vesta || "?")}${d.revisione ? " · " + esc(d.revisione) : ""}`],
       ["macchina", esc(d.macchina)],
       ["sistema", esc(d.sistema)],
       ["python", esc(d.python)],
@@ -503,7 +605,76 @@ $("#btn-ciclo").onclick    = (e) => comando("ciclo", e.target);
 $("#btn-telegram").onclick = (e) => comando("prova_telegram", e.target);
 $("#btn-pausa").onclick    = (e) => comando(inPausa ? "riprendi" : "pausa", e.target);
 $("#solo-allerte").onchange = aggiornaStato;
+
+$("#btn-zona-annulla").onclick = () => { zone.pop(); disegnaZone(); };
+$("#btn-zone-pulisci").onclick = () => { zone = []; disegnaZone(); };
+preparaTelaZone();
+addEventListener("resize", disegnaZone);
+
+/* ---------------- dimostrazione ----------------
+   L'elenco si legge una volta all'apertura: le sequenze si scaricano da
+   terminale e non cambiano mentre l'interfaccia e' aperta. Se non ce n'e'
+   nessuna la riga resta nascosta, invece di offrire un menu vuoto. */
+async function caricaDimostrazioni(){
+  try {
+    const d = await (await fetch("/api/dimostrazioni")).json();
+    const seq = d.sequenze || [];
+    if (!seq.length) return;
+    $("#scelta-dimostrazione").innerHTML = seq.map(
+      s => `<option value="${esc(s.nome)}">${esc(s.nome)} · ${s.fotogrammi} fotogrammi</option>`
+    ).join("");
+    $("#riga-dimostrazione").hidden = false;
+  } catch (e) { /* senza sequenze la dimostrazione semplicemente non c'e' */ }
+}
+
+$("#btn-dimostrazione").onclick = async (e) => {
+  const sequenza = inDimostrazione ? "" : $("#scelta-dimostrazione").value;
+  // Si chiede conferma solo per accendere: avviare una dimostrazione ferma la
+  // sorveglianza vera, e il bottone sta accanto a "Analizza adesso".
+  if (sequenza && !confirm(
+        `Rigiocare l'incendio ${sequenza}? ` +
+        "La sorveglianza della telecamera si ferma finche' non chiudi la " +
+        "dimostrazione, e le allerte partono davvero su Telegram."))
+    return;
+  const esito = $("#esito-comando");
+  e.target.disabled = true;
+  esito.textContent = "…";
+  try {
+    const r = await fetch("/api/dimostrazione", {
+      method:"POST", headers: intestazioni(), body: JSON.stringify({sequenza}),
+    });
+    const d = await r.json().catch(() => null);
+    esito.textContent = r.ok ? (d?.esito || "fatto") : messaggioErrore(r, d);
+  } catch (err) {
+    esito.textContent = "il motore non risponde";
+  } finally {
+    e.target.disabled = false;
+    aggiornaStato();
+    setTimeout(aggiornaFrame, 400);
+  }
+};
 $("#modulo").onsubmit = salvaConfig;
+
+/* Il registro si carica a richiesta e non a ogni giro: sono duecento righe di
+   testo che non cambiano quasi mai, e il polling ogni tre secondi ha gia'
+   abbastanza da fare. */
+$("#btn-log").onclick = async (e) => {
+  const pre = $("#registro");
+  e.target.disabled = true;
+  pre.hidden = false;
+  pre.textContent = "…";
+  try {
+    const r = await fetch("/api/log?righe=200", {headers: intestazioni()});
+    const d = await r.json().catch(() => null);
+    pre.textContent = r.ok ? (d.righe.join("\n") || "il registro e' vuoto")
+                           : messaggioErrore(r, d);
+    if (r.ok) pre.scrollTop = pre.scrollHeight;
+  } catch (err) {
+    pre.textContent = "registro non raggiungibile";
+  } finally {
+    e.target.disabled = false;
+  }
+};
 
 $("#chiave-browser").value = chiaveSalvata();
 $("#btn-chiave").onclick = () => {
@@ -527,6 +698,7 @@ $("#btn-chiave-dimentica").onclick = () => {
 aggiornaStato();
 aggiornaFrame();
 caricaDiagnostica();
+caricaDimostrazioni();
 setInterval(aggiornaStato, PERIODO_STATO);
 setInterval(aggiornaFrame, PERIODO_FRAME);
 setInterval(caricaDiagnostica, 60000);

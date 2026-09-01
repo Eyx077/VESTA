@@ -217,6 +217,59 @@ def _scarica_file(url: str, destinazione: Path, etichetta: str) -> Path:
     return destinazione
 
 
+def figlib_campione(quante: int) -> list:
+    """
+    Sceglie N sequenze distribuite su tutto l'elenco invece delle prime N.
+
+    Le prime N sarebbero quasi tutte del 2016 e di poche telecamere: un
+    benchmark fatto su quelle misura una manciata di postazioni, non il
+    problema. Prendendole a passo costante lungo l'elenco -- che e' ordinato
+    per data -- si attraversano nove anni, stagioni e telecamere diverse.
+
+    Le tre consigliate ci sono sempre: sono quelle su cui e' stata presa la
+    prima misura, e toglierle renderebbe incomparabili i numeri di prima.
+    """
+    nomi = figlib_elenco()
+    scelte = [n for n in FIGLIB_CONSIGLIATE if n in nomi]
+    restanti = [n for n in nomi if n not in scelte]
+    mancanti = max(0, quante - len(scelte))
+    if mancanti and restanti:
+        passo = max(1, len(restanti) // mancanti)
+        scelte += restanti[::passo][:mancanti]
+    return scelte[:quante] if quante else scelte
+
+
+def _appiattisci(radice: Path, nome: str) -> None:
+    """
+    Porta la cartella della sequenza al primo livello, da dovunque sia finita.
+
+    Gli archivi FIgLib non hanno tutti la stessa forma. Quelli fino al 2023
+    contengono direttamente <sequenza>/*.jpg; quelli piu' recenti la
+    seppelliscono sotto Data/HPWREN-FIgLib/HPWREN-FIgLib-Data/<sequenza>/.
+    Prima questo caso veniva riportato come "l'archivio non conteneva la
+    cartella attesa": i fotogrammi erano stati scaricati e scompattati, e li
+    dichiaravamo mancanti. Sei sequenze su trenta, tutte dal 2024 in poi --
+    cioe' proprio le piu' utili, riprese con le telecamere di adesso.
+    """
+    destinazione = radice / nome
+    if destinazione.exists() and any(destinazione.glob("*.jpg")):
+        return
+    trovata = next((p for p in radice.rglob(nome)
+                    if p.is_dir() and p != destinazione and any(p.glob("*.jpg"))), None)
+    if trovata is None:
+        return
+    trovata.rename(destinazione)
+    # Le cartelle intermedie restano vuote: vanno via, o la prossima
+    # rglob() le ritrova e la cartella dati si riempie di gusci.
+    genitore = trovata.parent
+    while genitore != radice and genitore.is_relative_to(radice):
+        try:
+            genitore.rmdir()
+        except OSError:
+            break
+        genitore = genitore.parent
+
+
 def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
     """
     Scarica e scompatta in VESTA-dati/figlib/<sequenza>/: cartelle piatte di
@@ -253,6 +306,7 @@ def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
             continue
         if not tieni_archivio:
             archivio.unlink(missing_ok=True)
+        _appiattisci(radice, nome)
         n = len(list(cartella.glob("*.jpg"))) if cartella.exists() else 0
         if n:
             print(f"    {nome}: {n} fotogrammi pronti")
@@ -289,6 +343,9 @@ def main(argv=None) -> int:
                         "Senza argomenti scarica quelle consigliate.")
     p.add_argument("--figlib-elenco", action="store_true",
                    help="elenca le 521 sequenze FIgLib disponibili")
+    p.add_argument("--figlib-quante", type=int, metavar="N",
+                   help="scarica N sequenze distribuite su tutto l'archivio "
+                        "(per il benchmark: circa 65 MB l'una)")
     p.add_argument("--tieni-archivio", action="store_true",
                    help="non cancellare i .tgz dopo averli scompattati")
     args = p.parse_args(argv)
@@ -303,6 +360,13 @@ def main(argv=None) -> int:
         for nome in nomi:
             print(f"    {nome}")
         print()
+        return 0
+
+    if args.figlib_quante:
+        nomi = figlib_campione(args.figlib_quante)
+        print(f"\n  {len(nomi)} sequenze scelte a passo costante sull'archivio "
+              f"(circa {len(nomi) * 65} MB in tutto).")
+        figlib_scarica(nomi, tieni_archivio=args.tieni_archivio)
         return 0
 
     if args.figlib is not None:

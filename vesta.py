@@ -10,6 +10,7 @@ L'unico comando. Tutto il resto passa da qui.
     python vesta.py dati --figlib      scarica incendi VERI per prove e dimostrazioni
     python vesta.py dimostra           rigioca un incendio vero nell'interfaccia
     python vesta.py collauda ...       misura ritardo e falsi allarmi
+    python vesta.py benchmark          rigioca TUTTE le sequenze e fa la tabella
     python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
     python vesta.py scatola            registratore di bordo: cosa e' stato detto e fatto
     python vesta.py prove              esegue le prove automatiche
@@ -62,6 +63,11 @@ def _dati(resto: list) -> int:
 def _collauda(resto: list) -> int:
     from strumenti.collauda import main as collauda_main
     return collauda_main(resto)
+
+
+def _benchmark(resto: list) -> int:
+    from strumenti.benchmark_completo import main as benchmark_main
+    return benchmark_main(resto)
 
 
 def _dimostra(resto: list) -> int:
@@ -218,6 +224,7 @@ COMANDI = {
     "installa": (_installa, "installa o aggiorna le dipendenze e i pesi"),
     "dati": (_dati, "scarica i pesi Pyronear, mostra i rilasci disponibili"),
     "collauda": (_collauda, "misura ritardo di rilevazione e falsi allarmi"),
+    "benchmark": (_benchmark, "rigioca tutte le sequenze e confronta con la baseline"),
     "dimostra": (_dimostra, "rigioca un incendio vero nell'interfaccia"),
     "avvio": (_avvio, "fa ripartire VESTA da sola dopo un riavvio o un blackout"),
     "scatola": (_scatola, "registratore di bordo: tutto quello che e' stato detto e fatto"),

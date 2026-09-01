@@ -91,6 +91,14 @@
         <button class="btn" id="btn-pausa">Sospendi notifiche</button>
         <button class="btn piccolo" id="btn-telegram">Prova Telegram</button>
       </div>
+
+      <!-- La dimostrazione sta qui e non fra le Impostazioni perche' si usa
+           davanti a qualcuno, con le mani sul portatile e poco tempo. Il
+           menu resta vuoto finche' non ci sono sequenze scaricate. -->
+      <div class="comandi" id="riga-dimostrazione" hidden>
+        <select id="scelta-dimostrazione" aria-label="incendio da rigiocare"></select>
+        <button class="btn piccolo" id="btn-dimostrazione">Dimostrazione</button>
+      </div>
       <div class="esito" id="esito-comando"></div>
 
     </div>
@@ -146,6 +154,19 @@
       <span class="nota-testa" id="cartella-dati"></span>
     </div>
     <dl class="dettagli" id="diagnostica"></dl>
+  </section>
+
+  <section class="pannello">
+    <div class="pannello-testa">
+      <h2>Registro</h2>
+      <button class="btn piccolo" id="btn-log">Mostra le ultime righe</button>
+    </div>
+    <p class="nota">Quello che VESTA scrive quando qualcosa non va. Serve per
+    non dover andare a cercare il file sul computer della sede. Dagli altri
+    computer della rete richiede la chiave di accesso, a differenza del resto:
+    contiene percorsi ed errori interni, che sono materiale utile a chi volesse
+    fare danni. Le password della telecamera non ci finiscono.</p>
+    <pre class="registro" id="registro" hidden></pre>
   </section>
 
 </main>
@@ -212,6 +233,7 @@
     California, un fotogramma al minuto, quaranta minuti prima dell'ignizione e
     quaranta dopo). Nessuno di questi fotogrammi e' stato usato per addestrare
     niente.</p>
+    <div class="tabella-avvolgi">
     <table>
       <thead><tr><th>sequenza</th><th class="n">ritardo</th><th class="n">allerte premature</th></tr></thead>
       <tbody>
@@ -221,6 +243,7 @@
         <tr><td><strong>media</strong></td><td class="n"><strong>5,7 min</strong></td><td class="n"><strong>0 su 120 min</strong></td></tr>
       </tbody>
     </table>
+    </div>
     <p>Il riferimento accademico sullo stesso banco di prova (SmokeyNet) e' di
     <strong>3,12 minuti</strong>: siamo piu' lenti. In compenso, in due ore di
     osservazione prima che l'incendio esistesse, <strong>zero falsi allarmi</strong>
@@ -337,10 +360,16 @@
     <code>VESTA.bat</code> e si sceglie <strong>6. Avvio automatico</strong>.</p>
     <p>Da li' in poi VESTA parte trenta secondi dopo l'accesso a Windows, senza
     finestra nera, e <strong>se il programma muore ci riprova da sola ogni
-    minuto</strong>. Quest'ultima e' la parte che conta: un semplice collegamento
-    nella cartella Esecuzione automatica avvia il programma e poi se ne
-    disinteressa, e un blocco alle tre di notte resterebbe li' fino a quando
-    qualcuno non passa dalla sede.</p>
+    minuto</strong>. Un semplice collegamento nella cartella Esecuzione automatica
+    avvierebbe il programma e poi se ne disinteresserebbe.</p>
+    <p><strong>Attenzione a cosa copre davvero.</strong> Il riavvio automatico
+    riguarda il caso in cui il programma <em>muore</em>: se invece resta vivo ma
+    piantato &mdash; per esempio dentro una lettura della telecamera che non
+    ritorna mai &mdash; Windows vede un processo sano e non riavvia niente.
+    Contro quel caso servono le altre due difese, che sono gia' attive: il
+    <strong>battito quotidiano</strong> qui sotto, e l'indirizzo
+    <code>/api/salute</code>, che risponde <code>ok: false</code> quando l'ultimo
+    ciclo e' troppo vecchio.</p>
     <div class="rilievo">
       <p><strong>Serve anche l'accesso automatico a Windows.</strong> VESTA parte
       all'accesso dell'utente, non all'accensione: se dopo un blackout il PC si
@@ -396,6 +425,7 @@
     trasformare un incendio in cinquanta messaggi.</p>
 
     <h3 id="g11">11. Se qualcosa non va</h3>
+    <div class="tabella-avvolgi">
     <table>
       <thead><tr><th>sintomo</th><th>cosa guardare</th></tr></thead>
       <tbody>
@@ -415,6 +445,7 @@
             <td>La porta e' occupata: cambiala in Impostazioni.</td></tr>
       </tbody>
     </table>
+    </div>
 
     <h3 id="g12">12. La scatola nera</h3>
     <p>Come quella degli aerei: tutto quello che e' stato <strong>detto</strong> e
@@ -520,11 +551,43 @@
         numeri. Senza calibrazione l'allerta indica una direzione sbagliata.</p>
       </fieldset>
 
+      <!-- Le zone non stanno fra i campi con name= perche' non sono un numero
+           da scrivere: si disegnano sull'ultimo fotogramma. Il modulo le
+           spedisce insieme al resto, ma le legge da qui. -->
+      <fieldset>
+        <legend>Zone da ignorare &mdash; camini, strade bianche, la sede</legend>
+        <div class="tela-zone">
+          <img id="zone-sfondo" alt="ultimo fotogramma su cui disegnare" hidden>
+          <canvas id="zone-tela"></canvas>
+          <div class="vuoto-immagine" id="zone-vuoto">nessun fotogramma ancora: avvia la vigilanza</div>
+        </div>
+        <div class="comandi">
+          <button class="btn piccolo" type="button" id="btn-zona-annulla">Togli l'ultima</button>
+          <button class="btn piccolo" type="button" id="btn-zone-pulisci">Togli tutte</button>
+          <span class="esito" id="conta-zone"></span>
+        </div>
+        <p class="nota">Trascina un rettangolo su quello che non deve mai far
+        scattare un'allerta. Un camino che fuma ogni sera d'inverno, una strada
+        bianca che alza polvere, il tetto della sede: sono i falsi allarmi che
+        fanno spegnere un sistema come questo dopo una settimana. Le zone si
+        salvano con il resto delle impostazioni, in coordinate relative: restano
+        buone anche se un giorno cambia la risoluzione della telecamera.
+        <strong>Vale il centro del riquadro rilevato</strong>: un pennacchio che
+        parte dentro la zona e sale fuori viene visto.</p>
+      </fieldset>
+
       <fieldset>
         <legend>Allerta Telegram</legend>
         <label>Token del bot <input name="telegram_token" type="password" placeholder="lascia vuoto per non cambiarlo"></label>
         <label>Chat ID <input name="telegram_chat_id" type="text"></label>
         <label class="riga"><input name="invio_reale" type="checkbox"> invio reale (senza spunta scrive solo nel registro)</label>
+        <label class="riga"><input name="battito" type="checkbox"> battito quotidiano &mdash; un messaggio al giorno anche quando non succede niente</label>
+        <label>Ora del battito <input name="battito_ora" type="number"></label>
+        <p class="nota">Il battito non serve a chi lo riceve: serve perche' se
+        <strong>non</strong> arriva si sappia che VESTA e' ferma. Senza, il silenzio
+        di un computer spento e' identico al silenzio di tre mesi di vigilanza
+        tranquilla. Dice quanti fotogrammi ha analizzato nelle ultime 24 ore e
+        quante allerte sono partite.</p>
       </fieldset>
 
       <fieldset>

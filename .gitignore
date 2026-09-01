@@ -34,3 +34,6 @@ config.json
 # nel repository non servono a nessuno. Si rigenera con 'vesta.py scatola', e
 # viaggia insieme al progetto perche' sta dentro la sua cartella.
 scatola-nera/
+
+# Uscita delle prove rediretta su file (CI e prove locali col redirect).
+prove.txt

@@ -29,7 +29,7 @@ import sqlite3
 import sys
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -38,8 +38,9 @@ import cv2
 import numpy as np
 
 from . import config as cfgmod
-from .config import Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG, maschera_credenziali
-from .notifiche import NotificatoreTelegram
+from .config import (Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
+                     maschera_credenziali, memoria_processo_mb)
+from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
 from .temporale import MascheraStatica, PipelineTemporale, RilevatoreATile
@@ -47,7 +48,23 @@ from .temporale import MascheraStatica, PipelineTemporale, RilevatoreATile
 log = logging.getLogger("vesta")
 
 WATCHDOG_SOGLIA = 3          # cicli falliti consecutivi prima di avvisare
+# ...e ogni quanti cicli ripeterlo. La condizione era `== WATCHDOG_SOGLIA`:
+# esatta al terzo ciclo e falsa per sempre dopo, cioe' una telecamera morta da
+# tre giorni aveva prodotto un solo messaggio, tre giorni prima. A un
+# fotogramma al minuto 360 cicli sono sei ore: quattro promemoria al giorno,
+# abbastanza per non essere ignorati e non tanti da diventare rumore.
+WATCHDOG_RICORDA = 360
 MAX_EVENTI_MEMORIA = 300     # quanti eventi tiene in RAM per l'interfaccia
+
+# Ogni quanti minuti si tiene UNA foto di quelle fermate dalla verifica fisica.
+# La riga nello storico si scrive sempre -- e' la regola del progetto -- ma la
+# foto no: in una giornata di nuvole basse o di riverbero, 'scartato_da_B' puo'
+# uscire a ogni ciclo, cioe' 1440 immagini al giorno da ~730 KB. Sono 1,05 GB
+# al giorno e ~63 GB una volta a regime coi 60 giorni di conservazione, su un
+# PC di sede che nessuno guarda. A una ogni dieci minuti restano ~100 MB al
+# giorno, e per riguardare che cosa ha fermato la verifica ne bastano molte
+# meno di 1440.
+SCARTO_FOTO_MINUTI = 10
 
 
 # =============================================================================
@@ -126,6 +143,37 @@ class Storico:
             )
             self._riepilogo_cache = None
             return int(cur.lastrowid)
+
+    def aggiorna_consegna(self, evento_id: int, consegnato: bool, dettaglio: str) -> None:
+        """
+        L'esito dell'invio arriva dopo la riga, non insieme: la consegna puo'
+        prendere minuti e non deve tenere fermo il motore. La riga si scrive
+        subito con "in consegna", questo la chiude.
+        """
+        with self._lucchetto, self._connetti() as c:
+            c.execute("UPDATE eventi SET consegnato = ?, dettaglio = ? WHERE id = ?",
+                      (1 if consegnato else 0, dettaglio, int(evento_id)))
+
+    def ultimo_istante(self, stato: str) -> Optional[datetime]:
+        """
+        Quando e' stato registrato l'ultimo evento di questo tipo.
+
+        Serve al battito quotidiano, e la memoria deve stare qui e non in un
+        campo del motore: un PC che si riavvia in continuazione azzererebbe un
+        campo in RAM e manderebbe un battito a ogni riavvio -- cioe' proprio
+        nella situazione in cui il telefono deve restare zitto per non
+        abituare nessuno a ignorarlo.
+        """
+        with self._lucchetto, self._connetti() as c:
+            riga = c.execute(
+                "SELECT istante FROM eventi WHERE stato = ? "
+                "ORDER BY id DESC LIMIT 1", (stato,)).fetchone()
+        if not riga:
+            return None
+        try:
+            return datetime.fromisoformat(str(riga["istante"]))
+        except ValueError:
+            return None
 
     def per_id(self, evento_id: int) -> Optional[Dict[str, Any]]:
         """
@@ -249,6 +297,9 @@ class MotoreVesta:
             token=config.telegram_token, chat_id=config.telegram_chat_id,
             invio_reale=config.invio_reale, postazione=config.postazione,
         )
+        # L'invio esce dal filo del motore: vedi CodaInvio in notifiche.py.
+        self.coda = CodaInvio(self.notificatore)
+        self.coda.alla_consegna = self._consegna_conclusa
 
         self.sorgente: Optional[SorgenteFrame] = None
         self.rilevatore: Optional[Rilevatore] = None
@@ -262,6 +313,25 @@ class MotoreVesta:
         self.stato = "fermo"
         self.avviato_il: Optional[datetime] = None
         self.cicli = 0
+        # Quando e' finito l'ultimo ciclo, in tempo monotono. Serve a
+        # distinguere "vivo" da "vivo ma piantato": un filo bloccato dentro
+        # una lettura RTSP resta is_alive() per sempre, e senza questo numero
+        # non c'e' nessun modo, ne' da dentro ne' da fuori, di accorgersene.
+        self._ultimo_ciclo: Optional[float] = None
+        self._ultima_foto_scarto: Optional[datetime] = None
+        # Memoria del processo: quella di adesso, quella del primo giro (presa
+        # li' e non in avvia(), perche' prima che il modello sia caricato il
+        # numero e' un altro impianto) e il giorno dell'ultima riga di registro.
+        self.memoria_mb = 0.0
+        self._memoria_avvio = 0.0
+        # Sorgente di dimostrazione: SOLO in RAM, mai in config.json. E' la
+        # differenza fra "la dimostrazione e' finita" e "la sorveglianza e'
+        # rimasta puntata su una cartella di foto della California, e
+        # l'interfaccia sembra sanissima". Se qualcuno spegne il PC a meta'
+        # riunione, al riavvio VESTA guarda di nuovo la telecamera vera senza
+        # che nessuno debba ricordarsene.
+        self._sorgente_dimostrazione: Optional[str] = None
+        self._giorno_memoria: Optional[date] = None
         self.errori_consecutivi = 0
         self.ultimo_errore: Optional[str] = None
         self.ultimo_evento: Optional[Dict[str, Any]] = None
@@ -284,7 +354,8 @@ class MotoreVesta:
     def prepara(self) -> None:
         cfgmod.prepara_cartelle()
 
-        self.sorgente = costruisci_sorgente(self.config.sorgente, self.config.intervallo_sec)
+        quale = self._sorgente_dimostrazione or self.config.sorgente
+        self.sorgente = costruisci_sorgente(quale, self.config.intervallo_sec)
         try:
             self.sorgente.apri()
         except Exception as exc:
@@ -315,16 +386,38 @@ class MotoreVesta:
             return
         self.prepara()
         self._ferma.clear()
+        self.coda.avvia()
         self.avviato_il = datetime.now()
         self._thread = threading.Thread(target=self._giro, name="vesta-motore", daemon=True)
         self._thread.start()
         self.stato = "in vigilanza"
+
+    def dimostrazione(self, cartella: Optional[str]) -> None:
+        """
+        Punta il motore su una cartella di incendio vero, o lo riporta sulla
+        telecamera. Ferma e riavvia: la sorgente si apre una volta sola, in
+        prepara().
+
+        La cartella non tocca la configurazione salvata -- vedi il commento su
+        `_sorgente_dimostrazione`.
+        """
+        era_attivo = self.attivo
+        if era_attivo:
+            self.ferma()
+        self._sorgente_dimostrazione = str(cartella) if cartella else None
+        log.info("dimostrazione: %s", cartella or "finita, si torna alla telecamera")
+        self.avvia()
+        if not era_attivo:
+            log.info("il motore era fermo: la dimostrazione lo ha avviato")
 
     def ferma(self, attesa: float = 5.0) -> None:
         self._ferma.set()
         self._forza.set()
         if self._thread:
             self._thread.join(timeout=attesa)
+        # Il postino si ferma dopo il motore: se c'e' un'allerta appena
+        # depositata, ha ancora qualche secondo per consegnarla.
+        self.coda.ferma(attesa=min(3.0, attesa))
         if self.sorgente:
             self.sorgente.chiudi()
         self.stato = "fermo"
@@ -332,6 +425,20 @@ class MotoreVesta:
     @property
     def attivo(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
+
+    def secondi_dall_ultimo_ciclo(self) -> Optional[float]:
+        """
+        Da quanto tempo il motore non finisce un giro. `None` se non ne ha
+        ancora finito nessuno.
+
+        `attivo` non basta a dire che VESTA sta guardando: e' `is_alive()`, e
+        un filo bloccato dentro una lettura RTSP resta vivo per sempre. Questo
+        numero e' l'unico che distingue "vigila in silenzio" da "e' piantato".
+        Tempo monotono: non lo sposta il cambio dell'ora legale.
+        """
+        if self._ultimo_ciclo is None:
+            return None
+        return time.monotonic() - self._ultimo_ciclo
 
     def forza_ciclo(self) -> None:
         """Il pulsante 'analizza adesso' dell'interfaccia."""
@@ -354,6 +461,8 @@ class MotoreVesta:
                 self.stato = "errore"
 
             self.cicli += 1
+            self._ultimo_ciclo = time.monotonic()
+            self.memoria_mb = memoria_processo_mb()
             # La potatura sta qui, sullo stesso filo del ciclo, e non in un
             # thread suo: cosi' non puo' cancellare una foto mentre il ciclo la
             # sta scrivendo. Non e' esclusa quando l'orologio e' simulato --
@@ -363,6 +472,8 @@ class MotoreVesta:
             # l'orologio vero, e comunque il guardiano delle 24 ore le impedisce
             # di ripetersi durante un rigioco veloce.
             self._pota_se_e_ora()
+            self._memoria_se_e_ora()
+            self._battito_se_e_ora(adesso, simulato)
 
             if simulato:
                 tempo_virtuale += timedelta(seconds=self.config.intervallo_sec)
@@ -395,6 +506,101 @@ class MotoreVesta:
                      "(%.1f MB liberati); le allerte restano",
                      tolto["righe"], tolto["file"], self.config.giorni_diagnostica,
                      tolto["byte"] / 1_048_576)
+
+    def _memoria_se_e_ora(self) -> None:
+        """
+        Una riga di registro al giorno con la memoria occupata.
+
+        E' l'unico modo per vedere una perdita. Python + OpenCV + ONNX che
+        aprono e chiudono un RTSP 1440 volte al giorno perdono handle in
+        silenzio, e cinque MB al giorno non si notano mai: si notano dopo
+        quattro mesi, quando il PC di sede swappa e il ciclo passa da mezzo
+        secondo a quaranta. A quel punto la causa e' invisibile -- ma se nel
+        registro c'e' una riga al giorno, la salita si legge in dieci secondi.
+
+        Il giorno e' quello dell'orologio vero anche durante una dimostrazione:
+        una sequenza rigiocata attraversa ore simulate in un minuto, e sarebbe
+        una riga ogni pochi cicli.
+        """
+        oggi = date.today()
+        if self._giorno_memoria == oggi:
+            return
+        self._giorno_memoria = oggi
+        if not self.memoria_mb:
+            return
+        if not self._memoria_avvio:
+            self._memoria_avvio = self.memoria_mb
+        giorni = 0.0
+        if self.avviato_il:
+            giorni = (datetime.now() - self.avviato_il).total_seconds() / 86400
+        log.info("memoria: %.0f MB (al primo giro %.0f MB, accesa da %.1f giorni, "
+                 "%d cicli)", self.memoria_mb, self._memoria_avvio, giorni, self.cicli)
+
+    def _battito_se_e_ora(self, adesso: datetime, simulato: bool) -> None:
+        """
+        Un messaggio al giorno a ora fissa, anche quando non e' successo niente.
+
+        Non serve a chi lo riceve: serve perche' se NON arriva si sappia che
+        VESTA e' ferma. Fino a ieri il silenzio di un sistema spento era
+        indistinguibile dal silenzio di tre mesi di vigilanza tranquilla --
+        blackout notturno, il PC riparte e si pianta alla schermata di accesso,
+        e sul telefono non arriva niente esattamente come nelle dodici
+        settimane precedenti.
+
+        A ora fissa e non "ogni 24 ore" apposta: e' l'attesa che rende il
+        messaggio utile. Se alle 8 e mezza non e' arrivato, c'e' qualcosa da
+        guardare.
+        """
+        if not self.config.battito or simulato:
+            return
+        if adesso.hour < int(self.config.battito_ora):
+            return
+        ultimo = self.storico.ultimo_istante("battito")
+        if ultimo and ultimo.date() >= adesso.date():
+            return
+
+        giorno = self.storico.riepilogo(giorni=1)
+        righe = [f"Fotogrammi nelle ultime 24 ore: {giorno['cicli']}",
+                 f"Allerte: {giorno['allerte']}"]
+        sano = True
+        if self.memoria_mb and self._memoria_avvio:
+            righe.append(f"Memoria: {self.memoria_mb:.0f} MB "
+                         f"(al primo giro {self._memoria_avvio:.0f} MB)")
+            # Raddoppiata E cresciuta di oltre 300 MB. Due condizioni insieme
+            # perche' una sola sbaglia: un processo da 40 MB che arriva a 90 ha
+            # raddoppiato senza che sia successo niente, e un modello che si
+            # scalda da 500 a 800 MB nelle prime ore e' normale. Insieme
+            # descrivono solo una perdita vera, quella che finira' per fermare
+            # VESTA -- e vale la pena dirlo prima che succeda.
+            if (self.memoria_mb > self._memoria_avvio * 2
+                    and self.memoria_mb - self._memoria_avvio > 300):
+                righe.append("⚠️ La memoria continua a salire: "
+                             "conviene riavviare VESTA e segnalarlo.")
+                sano = False
+        if self.errori_consecutivi:
+            righe.append(f"⚠️ Telecamera muta da {self.errori_consecutivi} cicli "
+                         f"({self.ultimo_errore or 'motivo ignoto'}).")
+            sano = False
+        elif giorno["cicli"] == 0:
+            # Nessun fotogramma in un giorno intero, ma il battito parte lo
+            # stesso: dirlo e' il punto.
+            righe.append("⚠️ Nessun fotogramma analizzato: controlla la sorgente.")
+            sano = False
+
+        evento = {"istante": adesso, "stato": "battito", "allerta": False,
+                  "confidenza_a": 0.0, "punteggio_b": 0.0, "conteggio": 0,
+                  "dettaglio": " ".join(righe)}
+        # Registrato PRIMA dell'invio: e' anche la memoria che impedisce al
+        # battito di ripetersi, e va scritta anche se Telegram non risponde --
+        # altrimenti una rete giu' alle 8 diventa un battito a ogni ciclo.
+        self._registra(evento)
+        if self.config.pausa_admin:
+            return
+        self.coda.accoda({
+            "istante": adesso, "azimut": None, "conteggio": 0,
+            "minuti_persistenza": 0, "confidenza_a": 0.0, "punteggio_b": 0.0,
+            "battito": "\n".join(righe), "battito_ok": sano,
+        })
 
     def _secondi_al_prossimo_minuto(self) -> float:
         """Sveglia allo scoccare del minuto, come nel diagramma."""
@@ -441,8 +647,11 @@ class MotoreVesta:
             self.allerta_in_corso = False
 
         # --- 5. storico: SEMPRE, anche gli scarti ---------------------------
+        # La RIGA si scrive sempre. La FOTO no: quelle fermate dalla verifica
+        # fisica si campionano (vedi SCARTO_FOTO_MINUTI), perche' a ogni ciclo
+        # riempirebbero il disco della sede in silenzio.
         evidenza = None
-        if esito["stato"] in {"allerta", "in_cooldown", "scartato_da_B"}:
+        if esito["stato"] in {"allerta", "in_cooldown"} or self._vale_una_foto(esito, adesso):
             evidenza = self._salva_evidenza(frame, esito, adesso)
             esito["evidenza"] = evidenza
 
@@ -455,20 +664,24 @@ class MotoreVesta:
             else:
                 self.stato = "allerta"
                 esito["ri_allerta"] = self.allerta_in_corso
-                # La notifica non deve MAI poter far perdere il record storico.
-                # Prima un'eccezione qui dentro (rete, codifica della console,
-                # permessi sul file) saltava il _registra() in fondo e l'allerta
-                # spariva dallo storico come se non fosse mai avvenuta.
-                try:
-                    invio = self.notificatore.invia(esito, Path(evidenza) if evidenza else None)
-                    esito["consegnato"] = invio.consegnato
-                    esito["dettaglio"] = invio.dettaglio
-                except Exception as exc:
-                    log.exception("invio dell'allerta fallito")
-                    esito["consegnato"] = False
-                    esito["dettaglio"] = f"invio fallito: {type(exc).__name__}: {exc}"
+                # Le soglie viaggiano con l'evento: un numero come "0.34" letto
+                # alle tre di notte non dice niente se non si sa che il minimo
+                # era 0,25. E le soglie si cambiano dalle Impostazioni, quindi
+                # non possono stare scritte nel messaggio.
+                esito["soglia_a"] = self.config.soglia_modello_a
+                esito["soglia_b"] = self.config.soglia_verifica_b
+                esito["consegnato"] = False
+                esito["dettaglio"] = "in consegna"
                 self.cooldown_fino = adesso + timedelta(minutes=self.config.cooldown_minuti)
                 self.allerta_in_corso = True
+                # Lo storico PRIMA della consegna, e non dopo. Due motivi:
+                # l'evento esiste anche se Telegram non risponde mai (era gia'
+                # la regola, ma passava da un try/except attorno a una chiamata
+                # bloccante), e la riga ha gia' il suo id quando il postino
+                # tornera' a scriverci l'esito.
+                self._registra(esito)
+                self.coda.accoda(esito, Path(evidenza) if evidenza else None)
+                return
 
         self._registra(esito)
 
@@ -483,21 +696,49 @@ class MotoreVesta:
             "confidenza_a": 0.0, "punteggio_b": 0.0, "conteggio": 0,
             "dettaglio": motivo,
         }
-        if self.errori_consecutivi == WATCHDOG_SOGLIA:
+        n = self.errori_consecutivi
+        oltre = n - WATCHDOG_SOGLIA
+        if oltre >= 0 and oltre % WATCHDOG_RICORDA == 0:
             log.error("watchdog: %d cicli senza fotogramma (%s)", self.errori_consecutivi, motivo)
             if not self.config.pausa_admin:
-                try:
-                    self.notificatore.invia({
-                        "istante": adesso, "azimut": None, "conteggio": 0, "minuti_persistenza": 0,
-                        "confidenza_a": 0.0, "punteggio_b": 0.0,
-                        "avviso_tecnico": f"Telecamera non raggiungibile da {self.errori_consecutivi} cicli: {motivo}",
-                    })
-                except Exception:
-                    log.exception("invio dell'avviso tecnico fallito")
+                # Anche questo passa dal postino. E' il caso in cui serve di
+                # piu': la telecamera e' muta spesso perche' la rete e' giu',
+                # e allora anche Telegram ci mette i suoi 66 secondi -- proprio
+                # mentre il motore dovrebbe riprovare a leggere.
+                self.coda.accoda({
+                    "istante": adesso, "azimut": None, "conteggio": 0, "minuti_persistenza": 0,
+                    "confidenza_a": 0.0, "punteggio_b": 0.0,
+                    "avviso_tecnico": f"Telecamera non raggiungibile da {self.errori_consecutivi} cicli: {motivo}",
+                })
             evento["stato"] = "watchdog_allerta"
         self._registra(evento)
 
     # -- supporto ------------------------------------------------------------
+
+    def _consegna_conclusa(self, evento: Dict[str, Any], invio) -> None:
+        """
+        Il postino ha finito: si torna a scrivere l'esito sulla riga gia' nello
+        storico. Gira sul filo del postino, non su quello del motore.
+        """
+        evento["consegnato"] = invio.consegnato
+        evento["dettaglio"] = invio.dettaglio
+        identificativo = evento.get("id")
+        if identificativo:
+            try:
+                self.storico.aggiorna_consegna(int(identificativo), invio.consegnato,
+                                               invio.dettaglio)
+            except Exception as exc:
+                log.error("esito della consegna non scritto nello storico: %s", exc)
+        # E anche sulla copia in RAM, altrimenti l'interfaccia continuerebbe a
+        # mostrare "in consegna" fino al prossimo riavvio.
+        with self._lucchetto:
+            for riga in self.eventi_recenti:
+                if riga.get("id") == identificativo:
+                    riga["consegnato"] = invio.consegnato
+                    riga["dettaglio"] = invio.dettaglio
+                    break
+        if not invio.consegnato and not invio.simulato:
+            log.error("messaggio Telegram non consegnato: %s", invio.dettaglio)
 
     def _registra(self, evento: Dict[str, Any]) -> None:
         try:
@@ -508,6 +749,23 @@ class MotoreVesta:
             self.ultimo_evento = evento
             self.eventi_recenti.insert(0, _serializza(evento))
             del self.eventi_recenti[MAX_EVENTI_MEMORIA:]
+
+    def _vale_una_foto(self, esito: Dict[str, Any], adesso: datetime) -> bool:
+        """
+        Le foto degli scarti servono per capire *cosa* ferma la verifica
+        fisica, e per quello un campione ogni dieci minuti dice esattamente
+        quanto ne direbbero millequattrocento. Le allerte non passano di qui:
+        quelle si salvano tutte, sempre.
+        """
+        if esito["stato"] != "scartato_da_B":
+            return False
+        ultima = self._ultima_foto_scarto
+        if ultima and (adesso - ultima) < timedelta(minutes=SCARTO_FOTO_MINUTI):
+            esito["dettaglio"] = (esito.get("dettaglio") or "") + \
+                f" (foto non salvata: una ogni {SCARTO_FOTO_MINUTI} min)"
+            return False
+        self._ultima_foto_scarto = adesso
+        return True
 
     def _salva_evidenza(self, frame, esito: Dict[str, Any], adesso: datetime) -> Optional[str]:
         try:
@@ -555,13 +813,19 @@ class MotoreVesta:
             "finto": "FINTO" in str(getattr(self.rilevatore, "nome", "")),
             "avviato_il": self.avviato_il.isoformat() if self.avviato_il else None,
             "cicli": self.cicli,
+            "fermo_da": (lambda s: None if s is None else round(s, 1))(
+                self.secondi_dall_ultimo_ciclo()),
             "ms_inferenza": round(self.millisecondi_inferenza),
+            "memoria_mb": round(self.memoria_mb) or None,
+            "dimostrazione": (Path(self._sorgente_dimostrazione).name
+                              if self._sorgente_dimostrazione else None),
             "sorgente": sorgente,
             "errori_consecutivi": self.errori_consecutivi,
             "ultimo_errore": self.ultimo_errore,
             "pausa_admin": self.config.pausa_admin,
             "invio_reale": self.config.invio_reale,
-            "telegram": self.notificatore.diagnostica(),
+            "telegram": {**self.notificatore.diagnostica(),
+                         "in_consegna": self.coda.in_attesa},
             "adesso": (self.orologio or datetime.now()).isoformat(),
             "tempo_simulato": bool(getattr(self.sorgente, "tempo_simulato", False)),
             "cooldown_fino": self.cooldown_fino.isoformat() if self.cooldown_fino else None,
@@ -585,8 +849,13 @@ class MotoreVesta:
         per cambiare una soglia sarebbe assurdo; cambiare telecamera senza
         riavviarlo sarebbe sbagliato.
         """
+        # ascolta_lan e porta stanno qui perche' il socket si lega una volta
+        # sola all'avvio: cambiarli a caldo non sposta niente, ma prima
+        # l'interfaccia rispondeva "salvato" senza chiedere il riavvio, e chi
+        # spegneva la spunta credeva di aver chiuso la porta.
         pesanti = {"sorgente", "pesi", "pesi_personali", "intervallo_sec",
-                   "tiling", "tile_lato", "imgsz", "conf_rilevatore", "iou", "lato_analisi"}
+                   "tiling", "tile_lato", "imgsz", "conf_rilevatore", "iou", "lato_analisi",
+                   "ascolta_lan", "porta"}
         cambiati = [c for c in config.__dataclass_fields__ if getattr(config, c) != getattr(self.config, c)]
         self.config = config
         self.notificatore.token = config.telegram_token

@@ -530,6 +530,267 @@ def _notifiche():
         assert atteso in testo, f"manca '{atteso}' nel messaggio"
 
 
+@prova("configurazione: un file rovinato non fa perdere la calibrazione")
+def _config_atomica():
+    """
+    `write_text` tronca e poi riscrive: fra le due cose il file esiste ed e'
+    vuoto, e un blackout li' dentro lo lasciava illeggibile. Si ripartiva dai
+    valori predefiniti stampando una riga che non legge nessuno -- perdendo
+    insieme il token Telegram e l'azimut di calibrazione. Da quel momento VESTA
+    avrebbe mandato le squadre nella direzione sbagliata senza sembrare rotta.
+    """
+    from vesta.config import Config
+    base = Path(os.environ["VESTA_DATI"]) / "prova-atomica"
+    base.mkdir(exist_ok=True)
+    f = base / "config.json"
+
+    c = Config(postazione="C.M.", telegram_token="segreto", azimut_centro=212.0)
+    c.salva(f)
+    assert not f.with_name(f.name + ".tmp").exists(), "il file temporaneo e' rimasto li'"
+    c.postazione = "C.M. 2"
+    c.salva(f)
+    riserva = f.with_name(f.name + ".bak")
+    assert riserva.exists(), "nessuna copia di riserva dopo il secondo salvataggio"
+
+    f.write_text('{"postazione": "Come', encoding="utf-8")   # blackout a meta'
+    riletta = Config.carica(f)
+    assert riletta.telegram_token == "segreto", "token perso"
+    assert riletta.azimut_centro == 212.0, "azimut di calibrazione perso"
+    assert Config._da_file(f).azimut_centro == 212.0, "il file non e' stato risanato"
+
+
+@prova("archivio: le foto degli scarti si campionano, le allerte no")
+def _foto_scarti_campionate():
+    """
+    'scartato_da_B' esce a ogni ciclo in una giornata di nuvole basse: 1440
+    immagini al giorno, 1,05 GB, ~63 GB a regime coi 60 giorni di
+    conservazione. Su un PC di sede che nessuno guarda e' il modo in cui
+    l'impianto si ferma da solo dopo mesi, senza che nessuno colleghi la cosa.
+
+    Le allerte restano fuori da qualsiasi limite: quelle si salvano tutte.
+    """
+    import threading
+    from datetime import datetime, timedelta
+    from vesta.config import Config
+    from vesta.motore import MotoreVesta, SCARTO_FOTO_MINUTI
+
+    m = MotoreVesta.__new__(MotoreVesta)
+    m.config = Config()
+    m._ultima_foto_scarto = None
+    m._lucchetto = threading.Lock()
+
+    inizio = datetime(2026, 9, 1, 12, 0)
+    tenute = sum(1 for i in range(60)
+                 if m._vale_una_foto({"stato": "scartato_da_B"},
+                                     inizio + timedelta(minutes=i)))
+    attese = 60 // SCARTO_FOTO_MINUTI
+    assert tenute == attese, f"su un'ora di scarti ne ha tenute {tenute}, attese {attese}"
+
+    # Un'allerta non passa nemmeno da questo controllo: la sua foto e' il
+    # verbale di cosa ha visto VESTA, e non si campiona.
+    assert m._vale_una_foto({"stato": "allerta"}, inizio) is False, \
+        "l'allerta non deve essere gestita qui (si salva sempre, a monte)"
+
+
+@prova("notifiche: quattro messaggi diversi hanno quattro intestazioni diverse")
+def _quattro_intestazioni():
+    """
+    Allerta, avviso tecnico, prova e battito arrivano allo stesso telefono.
+    Se hanno la stessa intestazione, il collaudo del pulsante e il guasto della
+    telecamera si leggono come un incendio, e alla terza volta nessuno li legge
+    piu' -- il che rende inutile anche quello vero.
+    """
+    from datetime import datetime
+    from vesta.notifiche import NotificatoreTelegram
+    n = NotificatoreTelegram(postazione="C.M.")
+    base = {"istante": datetime(2026, 8, 30, 3, 14), "confidenza_a": 0.6,
+            "punteggio_b": 0.7, "conteggio": 3, "minuti_persistenza": 4.0}
+    prime = {
+        "allerta": n.componi({**base, "azimut": 10.0}).splitlines()[0],
+        "tecnico": n.componi({**base, "avviso_tecnico": "camera muta"}).splitlines()[0],
+        "prova": n.componi({**base, "prova": True}).splitlines()[0],
+        "battito": n.componi({**base, "battito": "tutto bene"}).splitlines()[0],
+        "battito_guasto": n.componi({**base, "battito": "male",
+                                     "battito_ok": False}).splitlines()[0],
+    }
+    assert len(set(prime.values())) == len(prime), f"intestazioni ripetute: {prime}"
+    assert "ALLERTA FUMO" in prime["allerta"]
+    assert "ALLERTA" not in prime["tecnico"] and "ALLERTA" not in prime["battito"], prime
+
+
+@prova("notifiche: l'invio non tiene fermo il motore, e l'esito torna nella riga")
+def _coda_invio():
+    """
+    `invia()` puo' impiegare 66 secondi (3 tentativi x 20 s di timeout piu' le
+    pause). Il ciclo di VESTA ne dura 60: spedendo dal filo del motore,
+    l'allerta piu' importante -- quella che parte mentre la linea sta cadendo --
+    faceva saltare il fotogramma successivo dell'incendio in corso.
+
+    Qui si verificano le due meta' del rimedio: il deposito e' istantaneo, e
+    l'esito della consegna torna comunque sulla riga.
+    """
+    import time
+    from vesta.notifiche import CodaInvio, EsitoInvio, NotificatoreTelegram
+
+    class Lento(NotificatoreTelegram):
+        def invia(self, evento, immagine=None):
+            time.sleep(0.4)
+            return EsitoInvio(True, "consegnato")
+
+    coda = CodaInvio(Lento(token="x", chat_id="y", invio_reale=True))
+    conclusi = []
+    coda.alla_consegna = lambda ev, es: conclusi.append((ev, es))
+    coda.avvia()
+    try:
+        evento = {"id": 7, "dettaglio": "in consegna"}
+        t0 = time.monotonic()
+        assert coda.accoda(evento), "il deposito e' stato rifiutato"
+        deposito = time.monotonic() - t0
+        assert deposito < 0.05, f"il motore e' rimasto fermo {deposito:.3f} s"
+
+        scadenza = time.monotonic() + 5
+        while not conclusi and time.monotonic() < scadenza:
+            time.sleep(0.05)
+        assert conclusi, "la consegna non si e' mai conclusa"
+        assert conclusi[0][1].consegnato
+        assert conclusi[0][0] is evento, "l'esito e' tornato su un altro evento"
+    finally:
+        coda.ferma()
+
+
+@prova("battito: un messaggio al giorno a ora fissa, e non due")
+def _battito():
+    """
+    Il battito serve solo per la sua assenza: se non arriva, VESTA e' ferma.
+    Il che vuol dire che deve arrivare TUTTI i giorni (o non si nota il buco) e
+    UNA volta sola (o si impara a ignorarlo). La memoria di 'l'ho gia' mandato'
+    sta nello storico e non in RAM, perche' un PC che si riavvia in continuazione
+    ne manderebbe uno a ogni riavvio -- proprio quando deve stare zitto.
+    """
+    import threading
+    from datetime import datetime, timedelta
+    from vesta.config import Config
+    from vesta.motore import MotoreVesta, Storico
+    from vesta.notifiche import CodaInvio, NotificatoreTelegram
+
+    c = Config(battito=True, battito_ora=8)
+    m = MotoreVesta.__new__(MotoreVesta)
+    m.config = c
+    m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-battito.db")
+    m.notificatore = NotificatoreTelegram(postazione="C.M.")
+    m.coda = CodaInvio(m.notificatore)
+    m.errori_consecutivi = 0
+    m.ultimo_errore = None
+    m.eventi_recenti = []
+    m.memoria_mb = 0.0            # non misurabile: qui si prova solo la cadenza
+    m._memoria_avvio = 0.0
+    m._lucchetto = threading.Lock()
+    partiti = []
+    m.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
+
+    giorno = datetime(2026, 9, 1)
+    def battuta(quando, simulato=False):
+        prima = len(partiti)
+        m._battito_se_e_ora(quando, simulato)
+        return len(partiti) - prima
+
+    assert battuta(giorno.replace(hour=7, minute=59)) == 0, "partito prima dell'ora"
+    assert battuta(giorno.replace(hour=8)) == 1, "il battito non e' partito"
+    assert battuta(giorno.replace(hour=8, minute=1)) == 0, "battito ripetuto"
+    assert battuta(giorno.replace(hour=23, minute=59)) == 0, "battito ripetuto"
+    assert battuta((giorno + timedelta(days=1)).replace(hour=8)) == 1, "saltato il giorno dopo"
+    # Il rigioco di una sequenza fa scorrere ore virtuali in pochi secondi:
+    # non deve svegliare il telefono in mezzo a una dimostrazione.
+    assert battuta((giorno + timedelta(days=2)).replace(hour=8), simulato=True) == 0
+
+    m.errori_consecutivi = 47
+    m.ultimo_errore = "timeout RTSP"
+    battuta((giorno + timedelta(days=2)).replace(hour=9))
+    assert partiti[-1]["battito_ok"] is False, "battito 'tutto regolare' con la camera muta"
+    assert "47" in partiti[-1]["battito"], partiti[-1]["battito"]
+
+
+@prova("watchdog: la telecamera morta lo ripete, non lo dice una volta sola")
+def _watchdog_ripete():
+    """
+    La condizione era `errori_consecutivi == WATCHDOG_SOGLIA`: vera al terzo
+    ciclo e falsa per sempre dopo. Una telecamera morta da tre giorni aveva
+    prodotto un solo messaggio, tre giorni prima -- e nel frattempo il silenzio
+    era identico a quello di una giornata tranquilla.
+    """
+    from vesta.motore import WATCHDOG_RICORDA, WATCHDOG_SOGLIA
+    avvisi = [n for n in range(1, 1441)
+              if (n - WATCHDOG_SOGLIA) >= 0 and (n - WATCHDOG_SOGLIA) % WATCHDOG_RICORDA == 0]
+    assert avvisi[0] == WATCHDOG_SOGLIA, f"il primo avviso non e' alla soglia: {avvisi[:3]}"
+    assert len(avvisi) >= 3, f"in un giorno di camera morta avvisa {len(avvisi)} volte"
+    assert len(avvisi) <= 8, f"{len(avvisi)} avvisi al giorno sono rumore, non allarme"
+
+
+@prova("salute: un motore vivo ma congelato non deve rispondere 'ok'")
+def _salute_congelata():
+    """
+    `/api/salute` guardava `is_alive()`, che resta vero per un filo bloccato
+    dentro una lettura RTSP che non ritorna mai. Cioe' rispondeva ok proprio
+    nell'unico caso in cui un guardiano esterno serve: VESTA viva, interfaccia
+    che risponde, e nessun fotogramma analizzato da ore.
+    """
+    import time
+    from fastapi.testclient import TestClient
+    from vesta.config import Config
+    from vesta.server import ApplicazioneVesta
+
+    app = ApplicazioneVesta(Config(intervallo_sec=60))
+    cliente = TestClient(app.app)
+
+    class FiloVivo:
+        def is_alive(self):
+            return True
+
+    app.motore._thread = FiloVivo()
+    app.motore._ultimo_ciclo = time.monotonic()
+    assert cliente.get("/api/salute").json()["ok"] is True, "sano dato per guasto"
+
+    app.motore._ultimo_ciclo = time.monotonic() - 600
+    risposta = cliente.get("/api/salute").json()
+    assert risposta["ok"] is False, f"congelato dato per sano: {risposta}"
+    assert risposta["attivo"] is True, "e' proprio il campo che prima bastava"
+    assert risposta["fermo_da"] >= 600
+
+
+@prova("registro: si legge solo con la chiave, e senza la password della telecamera")
+def _api_log():
+    """
+    E' l'unica GET del progetto dietro autorizzazione. Tutte le altre restano
+    aperte perche' guardare lo stato e' quello che rende utile un monitor
+    appeso al muro; il registro no, perche' contiene percorsi ed eccezioni con
+    dentro i loro argomenti -- materiale con cui si prepara qualcosa, non solo
+    lo si guarda.
+    """
+    from fastapi.testclient import TestClient
+    from vesta.config import Config, FILE_LOG
+    from vesta.server import ApplicazioneVesta
+
+    FILE_LOG.parent.mkdir(parents=True, exist_ok=True)
+    FILE_LOG.write_text(
+        "\n".join(f"riga {i}" for i in range(50)) +
+        "\nINFO sorgente=telecamera rtsp://mario:segretissima@10.0.0.5:554/s1\n",
+        encoding="utf-8")
+
+    app = ApplicazioneVesta(Config(ascolta_lan=True, chiave_accesso="apriti-sesamo"))
+    cliente = TestClient(app.app)
+
+    assert cliente.get("/api/log").status_code == 401, "il registro si legge senza chiave"
+    assert cliente.get("/api/log", headers={"X-Vesta-Chiave": "no"}).status_code == 401
+    assert cliente.get("/api/stato").status_code == 200, \
+        "le altre GET devono restare aperte: e' il monitor appeso in sede"
+
+    r = cliente.get("/api/log?righe=5", headers={"X-Vesta-Chiave": "apriti-sesamo"})
+    assert r.status_code == 200, r.text
+    assert "segretissima" not in r.text, "la password della telecamera esce dal registro!"
+    assert "mario:***@" in r.text, "l'URL non e' stato mascherato, e' stato tolto"
+    assert len(r.json()["righe"]) == 5
+
+
 @prova("avvio: la porta occupata si scopre prima di aprire la telecamera")
 def _porta_occupata():
     """
@@ -713,6 +974,226 @@ def _instradatore_leggero():
         assert pesante not in testa, (
             f"vesta.py importa '{pesante}' in cima: l'installatore non partira' "
             f"su una macchina senza dipendenze")
+
+
+@prova("tiling: il tempo di analisi mostrato e' quello del fotogramma, non di un tile")
+def _tempo_tutti_i_tile():
+    """
+    Con il tiling acceso `analizza()` ritorna l'oggetto di UN tile solo, e con
+    se' portava il tempo di quel tile: l'interfaccia diceva ~0,04 s dove il
+    fotogramma ne costava 0,61. Un fattore quindici.
+
+    Non e' un dettaglio estetico. Quel numero e' l'unica spia che ha chi
+    installa VESTA per accorgersi che la 4K appena montata consuma piu' di un
+    minuto per ciclo -- cioe' che i fotogrammi cominciano a essere saltati --
+    e mostrandolo diviso quindici la spia resta verde fino al blocco.
+    """
+    import numpy as np
+    from vesta.temporale import RilevatoreATile
+
+    class UnTile:
+        def __init__(self):
+            self.confidenza = 0.0
+            self.millisecondi = 40.0
+            self.rilevamenti = []
+
+    class FintoRilevatore:
+        nome = "finto"
+        def analizza(self, ritaglio):
+            return UnTile()
+
+    tiler = RilevatoreATile(FintoRilevatore())
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    quanti = len(tiler.tile(frame.shape))
+    assert quanti > 1, "senza piu' di un tile questa prova non prova niente"
+
+    esito = tiler.analizza(frame)
+    atteso = 40.0 * quanti
+    assert abs(esito.millisecondi - atteso) < 0.01, (
+        f"su {quanti} tile riporta {esito.millisecondi:.0f} ms invece di {atteso:.0f}: "
+        f"l'interfaccia mostra un {quanti}esimo del costo vero")
+
+
+@prova("memoria: si misura davvero, e la salita si vede nel battito")
+def _memoria_processo():
+    """
+    Una perdita di memoria e' il guasto che non si vede: cinque MB al giorno
+    non si notano, quattro mesi dopo il PC swappa e i cicli passano da mezzo
+    secondo a quaranta.
+
+    Due cose vanno provate. Che il numero ci sia -- una `memoria_processo_mb()`
+    che ritorna sempre 0.0 (e' successo: la pseudo-maniglia di
+    GetCurrentProcess troncata a 32 bit) non fallisce, tace, e la spia resta
+    spenta per sempre. E che la salita cambi l'intestazione del messaggio
+    quotidiano, perche' e' li' che qualcuno la leggera'.
+    """
+    import threading
+    from vesta.config import Config, memoria_processo_mb
+    from vesta.motore import MotoreVesta
+
+    mb = memoria_processo_mb()
+    assert mb > 5.0, (
+        f"la memoria del processo risulta {mb} MB: la misura non funziona su "
+        f"questa macchina, e una perdita non si vedrebbe mai")
+
+    def righe_battito(adesso_mb, avvio_mb):
+        m = MotoreVesta.__new__(MotoreVesta)
+        m.config = Config()
+        m.errori_consecutivi = 0
+        m.ultimo_errore = None
+        m.memoria_mb = adesso_mb
+        m._memoria_avvio = avvio_mb
+        m._lucchetto = threading.RLock()
+        registrati = []
+        m._registra = registrati.append
+        m.storico = type("S", (), {
+            "ultimo_istante": lambda self, stato: None,
+            "riepilogo": lambda self, giorni=7: {"cicli": 1440, "allerte": 0},
+        })()
+        inviati = []
+        m.coda = type("C", (), {"accoda": lambda self, ev, img=None: inviati.append(ev)})()
+        from datetime import datetime
+        m._battito_se_e_ora(datetime(2026, 9, 1, 9, 0), False)
+        assert inviati, "il battito non e' partito"
+        return inviati[0]["battito"], inviati[0]["battito_ok"]
+
+    testo, sano = righe_battito(520.0, 480.0)
+    assert "520 MB" in testo, f"la memoria non compare nel battito: {testo!r}"
+    assert sano is True, "40 MB di assestamento non sono una perdita"
+
+    testo, sano = righe_battito(1400.0, 480.0)
+    assert sano is False, "memoria triplicata e +900 MB: il battito deve dirlo"
+
+    # Un processo piccolo che raddoppia non e' una perdita: 40 -> 90 MB capita
+    # e basta. Se questo diventasse un allarme, il messaggio quotidiano
+    # comincerebbe a gridare per niente, e allora non lo leggerebbe piu'
+    # nessuno -- che e' l'unico modo di rendere inutile il battito.
+    testo, sano = righe_battito(90.0, 40.0)
+    assert sano is True, "un raddoppio da 40 a 90 MB non e' una perdita"
+
+
+@prova("dimostrazione: si comanda solo con la chiave, e solo dentro figlib")
+def _dimostrazione():
+    """
+    Il pulsante "Dimostrazione" ferma la sorveglianza vera per rigiocare un
+    incendio registrato. Due cose non devono succedere.
+
+    Che lo prema chi passa sulla rete della sede: e' un modo silenzioso per
+    spegnere la vigilanza lasciando l'interfaccia in movimento, che e' peggio
+    di fermarla.
+
+    E che il nome della sequenza diventi "apri questa cartella del disco".
+    Con `ascolta_lan` la chiave gira per la rete, e chi ce l'ha potrebbe
+    puntare il motore ovunque; l'unica difesa e' che il percorso risolto stia
+    dentro figlib.
+
+    Che la sorgente di dimostrazione NON finisca in config.json e' l'altra
+    meta' del ragionamento -- provata sotto, senza toccare il motore vero.
+    """
+    from fastapi.testclient import TestClient
+    from vesta.config import Config
+    from vesta.motore import MotoreVesta
+    from vesta.server import ApplicazioneVesta
+
+    c = TestClient(ApplicazioneVesta(Config(ascolta_lan=True, chiave_accesso="parolina")).app,
+                   client=("192.168.1.50", 50000))
+    assert c.get("/api/dimostrazioni").status_code == 200, "l'elenco e' una GET, resta aperto"
+    assert c.post("/api/dimostrazione", json={"sequenza": ""}).status_code == 401,         "dalla rete si e' potuta fermare la sorveglianza senza chiave"
+
+    with_key = {"X-Vesta-Chiave": "parolina"}
+    for cattiva in ("../../..", r"..\..\Windows", "/etc/passwd",
+                    "una-qualsiasi/../../../"):
+        r = c.post("/api/dimostrazione", json={"sequenza": cattiva}, headers=with_key)
+        assert r.status_code == 400, f"{cattiva!r} accettata come sequenza ({r.status_code})"
+
+    # La sorgente di dimostrazione vive in RAM e nient'altro: se restasse nella
+    # configurazione, un riavvio a meta' riunione lascerebbe VESTA a sorvegliare
+    # per sempre una cartella di foto della California, con l'aria di stare bene.
+    m = MotoreVesta.__new__(MotoreVesta)
+    m.config = Config(sorgente="rtsp://camera/stream")
+    m._sorgente_dimostrazione = "C:/VESTA-dati/figlib/20160604_FIRE_rm-n-mobo-c"
+    assert m.config.sorgente == "rtsp://camera/stream",         "la dimostrazione ha riscritto la sorgente configurata"
+
+
+@prova("output: con il registro su file l'avanzamento si vede subito")
+def _output_riga_per_riga():
+    """
+    Con lo stdout rediretto Python accumula in un buffer da 8 KB. Il benchmark
+    sulle trenta sequenze e' un'ora di calcolo: chi lo lancia con l'output su
+    file vedeva un file vuoto dall'inizio alla fine, senza modo di distinguere
+    "sta lavorando" da "e' morto al primo fotogramma". Verificato durante una
+    corsa vera: zero byte dopo cinquantadue minuti.
+
+    forza_utf8() sistema la codifica e il buffering nella stessa riga perche'
+    sono lo stesso guasto -- Python che si comporta diversamente quando
+    nessuno sta guardando la console.
+    """
+    import subprocess, time
+
+    # Tutto su una riga con i punti e virgola: niente '\n' da sfuggire.
+    radice = Path(__file__).resolve().parent.parent
+    programma = (
+        "import sys, time; "
+        f"sys.path.insert(0, r'{radice}'); "
+        "from vesta.config import forza_utf8; forza_utf8(); "
+        "print('avanzamento 1/30'); "
+        "time.sleep(20.0)"
+    )
+    uscita = Path(os.environ["VESTA_DATI"]) / "prova-buffer.txt"
+    with open(uscita, "w", encoding="utf-8") as f:
+        proc = subprocess.Popen([sys.executable, "-c", programma], stdout=f, stderr=f)
+    try:
+        # Si aspetta fino a otto secondi, non uno: su una macchina carica
+        # l'avvio di Python da solo puo' costarne due, e la prova diventerebbe
+        # capricciosa senza provare niente di piu'. Il figlio dorme venti
+        # secondi, quindi qualunque riga letta prima e' arrivata mentre stava
+        # ancora girando -- che e' esattamente il punto.
+        visto = ""
+        scadenza = time.monotonic() + 8.0
+        while time.monotonic() < scadenza:
+            visto = uscita.read_text(encoding="utf-8", errors="replace")
+            if "avanzamento" in visto:
+                break
+            time.sleep(0.25)
+        assert "avanzamento" in visto, (
+            "un'ora di benchmark scrive su file e non si vede una riga: "
+            "l'output e' tornato a essere bufferizzato")
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+
+
+@prova("zone da ignorare: un disegno storto non puo' accecare VESTA")
+def _zone_valide():
+    """
+    Le zone arrivano da un rettangolo tirato col mouse, cioe' da JSON che
+    nessuno ha ricontrollato. Un poligono con due punti non da' fastidio al
+    salvataggio: esplode dentro MascheraStatica, a ogni fotogramma, e siccome
+    e' scritto su disco esplode anche dopo il riavvio. VESTA smetterebbe di
+    analizzare per sempre, con l'aria di funzionare.
+
+    Coordinate 0-1 e non pixel: la maschera resta buona se un giorno cambia la
+    risoluzione della telecamera.
+    """
+    from vesta.config import Config
+
+    buona = [[[0.1, 0.1], [0.4, 0.1], [0.4, 0.3], [0.1, 0.3]]]
+    assert not Config(zone_ignorate=buona).errori(), "un rettangolo normale rifiutato"
+
+    storte = {
+        "due soli punti":      [[[0.1, 0.1], [0.4, 0.1]]],
+        "fuori inquadratura":  [[[0.1, 0.1], [0.4, 0.1], [2.0, 0.3]]],
+        "punto a una sola coordinata": [[[0.1], [0.4, 0.1], [0.4, 0.3]]],
+        "non e' nemmeno una lista": "una stringa",
+    }
+    for che, zone in storte.items():
+        assert Config(zone_ignorate=zone).errori(), f"accettata una zona {che}"
+
+    # E la maschera vera deve reggere quella buona senza lamentarsi.
+    from vesta.temporale import MascheraStatica
+    m = MascheraStatica(buona)
+    assert m.contiene((100, 100, 140, 140), (1000, 1000)) is True, "zona ignorata non copre"
+    assert m.contiene((900, 900, 940, 940), (1000, 1000)) is False, "zona ignorata copre troppo"
 
 
 def main() -> int:

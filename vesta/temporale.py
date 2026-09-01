@@ -636,13 +636,24 @@ class RilevatoreATile:
         return riquadri
 
     def analizza(self, frame: "np.ndarray") -> Any:
-        """Ritorna il risultato del tile migliore, con le bbox rimappate."""
-        migliore, tutti = None, []
+        """
+        Ritorna il risultato del tile migliore, con le bbox rimappate.
+
+        `millisecondi` viene rimesso a mano con la somma di TUTTI i tile.
+        L'oggetto ritornato e' quello di un tile solo, e portava con se' il
+        tempo di quel tile: l'interfaccia mostrava circa un quindicesimo del
+        costo vero del fotogramma (0,04 s mostrati contro 0,61 s misurati). Non
+        e' un dettaglio estetico -- quel numero e' l'unico modo che ha chi
+        installa VESTA per accorgersi che una 4K sta consumando cinque secondi
+        per ciclo invece di mezzo.
+        """
+        migliore, tutti, totale_ms = None, [], 0.0
         for (x1, y1, x2, y2) in self.tile(frame.shape):
             ritaglio = frame[y1:y2, x1:x2]
             if ritaglio.size == 0:
                 continue
             esito = self.rilevatore.analizza(ritaglio)
+            totale_ms += float(getattr(esito, "millisecondi", 0.0) or 0.0)
             for r in (getattr(esito, "rilevamenti", []) or []):
                 if getattr(r, "bbox", None):
                     bx1, by1, bx2, by2 = r.bbox
@@ -654,6 +665,7 @@ class RilevatoreATile:
             tutti.sort(key=lambda r: float(getattr(r, "confidenza", 0.0) or 0.0), reverse=True)
             try:
                 migliore.rilevamenti = tutti
+                migliore.millisecondi = totale_ms
             except Exception:
                 pass
         return migliore

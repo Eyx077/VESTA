@@ -258,6 +258,25 @@ table{border-collapse:collapse;width:100%}
 /* 'display:grid' qui sopra vincerebbe sull'attributo hidden, e la scritta
    resterebbe sopra il fotogramma per sempre. */
 .cornice .vuoto-immagine[hidden]{display:none}
+/* Editor delle zone da ignorare. Stessa cornice dell'anteprima, con la tela
+   sopra: si disegna sul fotogramma vero, non su un rettangolo vuoto. Il
+   cursore a mirino e' l'unica cosa che dice "qui si trascina". */
+.tela-zone{
+  position:relative;background:#0b1219;border:1px solid var(--bordo);
+  border-radius:var(--raggio);overflow:hidden;aspect-ratio:16/9;
+  max-width:560px;margin-bottom:10px;
+}
+.tela-zone img{width:100%;height:100%;object-fit:contain;display:block}
+.tela-zone canvas{
+  position:absolute;inset:0;width:100%;height:100%;
+  cursor:crosshair;touch-action:none;
+}
+.tela-zone .vuoto-immagine{
+  position:absolute;inset:0;display:grid;place-items:center;
+  color:#8a99a8;font-size:13.5px;text-align:center;padding:20px;
+}
+.tela-zone .vuoto-immagine[hidden]{display:none}
+
 .didascalia{
   position:absolute;left:0;right:0;bottom:0;
   background:linear-gradient(transparent,rgba(4,10,16,.86) 55%);
@@ -343,6 +362,15 @@ table{border-collapse:collapse;width:100%}
 dl.dettagli{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0;font-size:13.5px}
 dl.dettagli dt{color:var(--testo-debole);white-space:nowrap}
 dl.dettagli dd{margin:0;color:var(--testo);word-break:break-word}
+
+/* --- registro --- */
+.registro{
+  margin:12px 0 0;padding:12px 14px;max-height:340px;overflow:auto;
+  background:var(--fondo);border:1px solid var(--bordo);border-radius:6px;
+  font-family:ui-monospace,Consolas,"Courier New",monospace;
+  font-size:11.5px;line-height:1.5;color:var(--testo-debole);
+  white-space:pre-wrap;word-break:break-word;
+}
 
 /* --- tabella eventi --- */
 .tabella-avvolgi{overflow-x:auto;margin:0 -20px;padding:0 20px}

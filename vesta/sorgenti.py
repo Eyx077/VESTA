@@ -28,6 +28,7 @@ telecamere -- non prima.
 
 from __future__ import annotations
 
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +36,8 @@ from typing import Any, List, Optional
 
 import cv2
 import numpy as np
+
+from .config import maschera_credenziali
 
 ESTENSIONI_IMMAGINE = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -73,7 +76,12 @@ class SorgenteTelecamera(SorgenteFrame):
     def __init__(self, sorgente: str, scarta_iniziali: int = 4, tentativi: int = 3,
                  attesa_sec: float = 3.0, timeout_sec: float = 20.0) -> None:
         self.sorgente_grezza = sorgente
-        self.nome = f"telecamera {sorgente}"
+        # `nome` finisce nei log e nell'interfaccia; solo `sorgente_grezza`
+        # serve a connettersi davvero. Mascherare qui vuol dire che la password
+        # della telecamera non entra proprio dentro vesta.log, che resta sul
+        # disco per sempre e che qualcuno prima o poi mandera' via mail per
+        # farsi aiutare.
+        self.nome = f"telecamera {maschera_credenziali(str(sorgente))}"
         self.scarta_iniziali = scarta_iniziali
         self.tentativi = tentativi
         self.attesa_sec = attesa_sec
@@ -81,11 +89,41 @@ class SorgenteTelecamera(SorgenteFrame):
         self.ultimo_errore: Optional[str] = None
         self.catture_fallite = 0
 
+    def _opzioni_ffmpeg(self) -> str:
+        """
+        Il guasto che questa riga impedisce e' il peggiore che VESTA possa
+        avere, ed e' peggiore di un crash.
+
+        Se la telecamera resta raggiungibile in TCP ma smette di consegnare
+        video -- singhiozzo dello switch PoE, firmware impallato, firewall che
+        passa a DROP a sessione aperta -- `cap.read()` non ritorna piu'. Il
+        timeout scritto in `leggi()` non serve: e' controllato FRA una lettura
+        e l'altra, non puo' interrompere quella in corso. E da li' in poi ogni
+        indicatore mente: il filo del motore risulta vivo, `errori_consecutivi`
+        resta 0 quindi il watchdog non parte, il compito pianificato non
+        riavvia niente perche' il processo non e' morto. VESTA ha smesso di
+        guardare il bosco e tutto dice che lo sta guardando.
+
+        `timeout` e' il nome nuovo, `stimeout` quello vecchio: le build di
+        FFmpeg in giro usano l'uno o l'altro e quella che non riconosce la
+        chiave la ignora, quindi si scrivono entrambe.
+
+        `rtsp_transport;tcp` non cambia il comportamento -- FFmpeg chiede gia'
+        TCP interleaved come prima scelta -- ma va scritto lo stesso: OpenCV
+        applica il proprio default SOLO se questa variabile non esiste, e da
+        qui in avanti esiste. Senza, avremmo silenziosamente ripiegato su UDP.
+        """
+        microsecondi = int(max(1.0, self.timeout_sec) * 1_000_000)
+        return f"rtsp_transport;tcp|timeout;{microsecondi}|stimeout;{microsecondi}"
+
     def _apri_cattura(self):
         sorgente: Any = self.sorgente_grezza
         if isinstance(sorgente, str) and sorgente.strip().isdigit():
             sorgente = int(sorgente.strip())
         if isinstance(sorgente, str) and sorgente.lower().startswith("rtsp"):
+            # Va impostata PRIMA di costruire la cattura: OpenCV la legge
+            # quando apre, non quando la si scrive.
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = self._opzioni_ffmpeg()
             cap = cv2.VideoCapture(sorgente, cv2.CAP_FFMPEG)
         else:
             cap = cv2.VideoCapture(sorgente)

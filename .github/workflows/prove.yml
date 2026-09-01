@@ -1,0 +1,55 @@
+# Le prove di VESTA, a ogni push.
+#
+# runs-on: windows-latest, e non ubuntu, per un motivo preciso: VESTA gira su
+# un PC Windows in sede e diverse parti del progetto lo danno per scontato --
+# l'avvio automatico via schtasks, pythonw.exe al posto di python.exe, la
+# memoria del processo letta da kernel32, os.replace come scrittura atomica.
+# Su Linux quelle prove passerebbero saltando proprio il codice che conta, e
+# la spia resterebbe verde mentre la macchina vera si rompe.
+#
+# Niente pesi del modello: la suite gira con il rilevatore finto. L'unica
+# prova che vorrebbe un incendio vero (la catena su FIgLib) si salta da sola,
+# e resta a carico di 'vesta.py prove --lento' prima di un rilascio.
+
+name: prove
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installa le dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requisiti.txt
+
+      - name: Prove
+        run: python vesta.py prove
+
+      # L'output rediretto su file e' il caso che rompeva davvero: con lo
+      # stdout in una pipe Python su Windows sceglie cp1252, e la prima emoji
+      # di un messaggio Telegram faceva saltare la riga dello storico. Girando
+      # solo in console non si vedrebbe mai.
+      - name: Prove con l'output rediretto (cp1252)
+        run: python vesta.py prove > prove.txt 2>&1
+
+      - name: Il registro delle prove
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prove
+          path: prove.txt
+          if-no-files-found: ignore

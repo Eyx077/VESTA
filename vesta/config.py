@@ -49,7 +49,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import platform
+import shutil
 import socket
 import sys
 from dataclasses import dataclass, field, asdict
@@ -102,10 +104,18 @@ def forza_utf8() -> None:
     l'invio E, a cascata, perdere l'allerta dallo storico (l'eccezione saltava
     _registra). 'chcp 65001' in VESTA.bat non basta: con lo stdout rediretto
     Python non guarda la codepage della console.
+
+    Nella stessa riga si forza anche la scrittura riga per riga, per il motivo
+    gemello: con l'output rediretto Python accumula in un buffer da 8 KB, e
+    l'avanzamento di un lavoro lungo -- il benchmark su trenta sequenze, un'ora
+    di calcolo -- resta invisibile fino alla fine. Chi guarda il file di log
+    non sa se sta andando avanti o se e' morto. VESTA stampa poche righe di
+    testo: non c'e' niente da guadagnare a tenerle in cache.
     """
     for flusso in (sys.stdout, sys.stderr):
         try:
-            flusso.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+            flusso.reconfigure(encoding="utf-8", errors="replace",  # type: ignore[union-attr]
+                               line_buffering=True)
         except Exception:
             pass
 
@@ -127,6 +137,23 @@ def maschera_credenziali(url: str) -> str:
         return url
     utente = credenziali.split(":", 1)[0]
     return f"{schema}://{utente}:***@{indirizzo}"
+
+
+_URL_CON_CREDENZIALI = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)([^\s:/@]+):([^\s/@]+)@")
+
+
+def maschera_credenziali_ovunque(testo: str) -> str:
+    """
+    Come sopra, ma dentro una riga qualsiasi invece che su un URL da solo.
+
+    Serve al registro: una riga di log e' testo libero con un URL in mezzo, e
+    `maschera_credenziali` -- che si aspetta la stringa intera -- la
+    lascerebbe passare com'e'. Le credenziali della telecamera sono gia'
+    mascherate all'origine; questa e' la seconda rete, per le righe che le
+    scrivessero per altre strade (una traccia di eccezione, un messaggio di
+    FFmpeg).
+    """
+    return _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
 
 
 # =============================================================================
@@ -154,6 +181,52 @@ def memoria_gb() -> float:
         return 0.0
 
 
+def memoria_processo_mb() -> float:
+    """
+    Quanta RAM sta occupando VESTA adesso, in MB. 0.0 se non si riesce a dirlo.
+
+    Serve a una cosa sola: accorgersi di una perdita. Python + OpenCV + ONNX
+    con un RTSP aperto e chiuso 1440 volte al giorno perde handle in silenzio,
+    e una perdita da pochi MB al giorno non si vede mai -- finche' dopo tre
+    mesi il PC di sede comincia a swappare e i cicli passano da 0,6 a 40
+    secondi. A quel punto nessuno collega piu' le due cose.
+
+    Con ctypes e non con psutil: psutil e' una dipendenza compilata da ~20 MB
+    per leggere un numero che Windows regala in quattro righe, e il progetto
+    sta apposta sotto i 70 MB installati.
+    """
+    try:  # Windows: K32GetProcessMemoryInfo sta in kernel32, niente psapi.dll
+        import ctypes
+        class _PMC(ctypes.Structure):
+            _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
+                        ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t),
+                        ("PeakPagefileUsage", ctypes.c_size_t)]
+        pmc = _PMC(); pmc.cb = ctypes.sizeof(_PMC)
+        k32 = ctypes.windll.kernel32                                  # type: ignore
+        # `restype` non e' pignoleria: GetCurrentProcess ritorna la pseudo-maniglia
+        # 0xFFFFFFFFFFFFFFFF, e col tipo di ritorno predefinito (c_int) ctypes la
+        # tronca a 32 bit. La chiamata fallisce zitta e la memoria risulta 0.
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        if not k32.K32GetProcessMemoryInfo(ctypes.c_void_p(k32.GetCurrentProcess()),
+                                           ctypes.byref(pmc), pmc.cb):
+            return 0.0
+        return pmc.WorkingSetSize / (1024 ** 2)
+    except Exception:
+        pass
+    try:  # Linux: la seconda colonna di statm sono le pagine residenti
+        with open("/proc/self/statm", encoding="ascii") as f:
+            residenti = int(f.read().split()[1])
+        return residenti * os.sysconf("SC_PAGE_SIZE") / (1024 ** 2)
+    except Exception:
+        return 0.0
+
+
 def lato_analisi_consigliato() -> int:
     """
     Risoluzione del buffer temporale, l'unica cosa che vale la pena adattare
@@ -165,8 +238,36 @@ def lato_analisi_consigliato() -> int:
     return 640 if (ram and ram < 5.0) else 960
 
 
+def revisione() -> Optional[str]:
+    """
+    Le prime sette cifre del commit in uso, o None se non e' una copia git.
+
+    Si legge da .git a mano invece di chiamare `git`: sul PC di sede git
+    potrebbe non esserci, e comunque far partire un processo per leggere
+    quaranta byte e' sproporzionato. La versione in vesta/__init__.py cambia
+    di rado; quando qualcuno in sede segnala un problema, la riga che serve
+    davvero a capire quale VESTA sta girando e' questa.
+    """
+    try:
+        radice = Path(__file__).resolve().parent.parent / ".git"
+        testa = (radice / "HEAD").read_text(encoding="ascii").strip()
+        if testa.startswith("ref: "):
+            rif = radice / testa[5:]
+            if rif.exists():
+                return rif.read_text(encoding="ascii").strip()[:7]
+            # Repository con i riferimenti impacchettati: niente file per ogni ramo.
+            for riga in (radice / "packed-refs").read_text(encoding="ascii").splitlines():
+                if riga.endswith(" " + testa[5:]):
+                    return riga.split(" ", 1)[0][:7]
+            return None
+        return testa[:7] or None
+    except Exception:
+        return None
+
+
 def diagnostica() -> Dict[str, Any]:
     """Fotografia dell'ambiente, mostrata dall'interfaccia e da setup.py."""
+    from . import __version__
     def _versione(modulo: str) -> Optional[str]:
         try:
             m = __import__(modulo)
@@ -175,6 +276,8 @@ def diagnostica() -> Dict[str, Any]:
             return None
 
     return {
+        "vesta": __version__,
+        "revisione": revisione(),
         "macchina": socket.gethostname(),
         "sistema": f"{platform.system()} {platform.release()}",
         "python": platform.python_version(),
@@ -221,6 +324,7 @@ LIMITI: Dict[str, Tuple[float, float]] = {
     "azimut_centro":     (0.0, 360.0),
     "porta":             (1024, 65535),
     "giorni_diagnostica": (7, 3650),
+    "battito_ora":       (0, 23),
 }
 
 # I messaggi d'errore li legge un volontario, non un programmatore.
@@ -242,6 +346,8 @@ ETICHETTE: Dict[str, str] = {
     "lato_analisi":      "Lato del buffer di analisi",
     "chiave_accesso":    "Chiave di accesso",
     "giorni_diagnostica": "Giorni di diagnostica da conservare",
+    "battito_ora":       "Ora del battito quotidiano",
+    "battito":           "Battito quotidiano",
 }
 
 
@@ -287,6 +393,13 @@ class Config:
     pausa_admin: bool = False
     invio_reale: bool = False           # False = prova a vuoto, non spedisce
 
+    # Un messaggio al giorno a ora fissa. Non serve a chi lo riceve: serve
+    # perche' se NON arriva si sappia che VESTA e' ferma. Senza, il silenzio di
+    # un sistema spento e' identico al silenzio di un sistema che vigila, e
+    # nessuno se ne accorge finche' non serve.
+    battito: bool = True
+    battito_ora: int = 8                # ora del giorno, 0-23
+
     # --- quanto tenere ------------------------------------------------------
     # Le allerte non si cancellano mai: sono il verbale di cosa ha visto VESTA e
     # quando, ed e' l'unica cosa che si va a rileggere se qualcuno chiede conto
@@ -303,14 +416,34 @@ class Config:
     # ------------------------------------------------------------------------
 
     @classmethod
+    def _da_file(cls, percorso: Path) -> "Config":
+        dati = json.loads(percorso.read_text(encoding="utf-8"))
+        noti = {c for c in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in dati.items() if k in noti})
+
+    @classmethod
     def carica(cls, percorso: Path = FILE_CONFIG) -> "Config":
         if percorso.exists():
             try:
-                dati = json.loads(percorso.read_text(encoding="utf-8"))
-                noti = {c for c in cls.__dataclass_fields__}
-                config = cls(**{k: v for k, v in dati.items() if k in noti})
+                config = cls._da_file(percorso)
             except Exception as exc:
-                print(f"[config] {percorso} illeggibile ({exc}), uso i valori predefiniti")
+                # Prima si ripartiva dai valori predefiniti: significa perdere
+                # il token Telegram e l'azimut di calibrazione senza che niente
+                # lo dica a voce alta. La copia di riserva e' quasi sempre buona
+                # -- e' quella di prima dell'ultimo salvataggio.
+                riserva = percorso.with_name(percorso.name + ".bak")
+                if riserva.exists():
+                    try:
+                        config = cls._da_file(riserva)
+                        print(f"[config] {percorso.name} illeggibile ({exc}): "
+                              f"ripreso da {riserva.name}")
+                        config.salva(percorso)
+                        return config
+                    except Exception:
+                        pass
+                print(f"[config] {percorso} illeggibile ({exc}) e senza copia "
+                      f"valida: riparto dai valori predefiniti. Vanno rimessi "
+                      f"telecamera, Telegram e azimut di calibrazione.")
                 return cls()
             # Il file lo puo' aver scritto a mano qualcuno, o puo' venire da una
             # versione precedente. Un valore fuori scala non deve poter far
@@ -322,8 +455,37 @@ class Config:
         return cls()
 
     def salva(self, percorso: Path = FILE_CONFIG) -> None:
+        """
+        Si scrive di fianco e poi si sposta sopra, invece di scrivere in
+        mezzo al file.
+
+        `write_text` tronca il file e poi ci scrive dentro: fra le due cose
+        c'e' un istante in cui `config.json` esiste ed e' vuoto. Un blackout
+        li' dentro -- e questo PC sta in una sede, senza gruppo di continuita'
+        -- lasciava un file illeggibile, e `carica()` ripartiva dai valori
+        predefiniti stampando una riga che non legge nessuno. Si perdevano
+        insieme il token Telegram, l'indirizzo della telecamera e soprattutto
+        l'azimut di calibrazione: da li' in poi VESTA avrebbe mandato le
+        squadre nella direzione sbagliata, senza sembrare rotta.
+
+        `os.replace` e' atomico anche su Windows: o c'e' il file vecchio, o
+        c'e' quello nuovo. La copia `.bak` copre l'altro caso, il file
+        rovinato da fuori (antivirus, disco che comincia a cedere, modifica a
+        mano finita male).
+        """
         percorso.parent.mkdir(parents=True, exist_ok=True)
-        percorso.write_text(json.dumps(asdict(self), indent=2, ensure_ascii=False), encoding="utf-8")
+        testo = json.dumps(asdict(self), indent=2, ensure_ascii=False)
+        temporaneo = percorso.with_name(percorso.name + ".tmp")
+        with open(temporaneo, "w", encoding="utf-8") as f:
+            f.write(testo)
+            f.flush()
+            os.fsync(f.fileno())      # sul disco, non solo nella cache
+        if percorso.exists():
+            try:
+                shutil.copy2(percorso, percorso.with_name(percorso.name + ".bak"))
+            except OSError:
+                pass                  # il backup e' un di piu', non un requisito
+        os.replace(temporaneo, percorso)
 
     # -- validazione ---------------------------------------------------------
 
@@ -356,7 +518,39 @@ class Config:
                      f"{self.persistenza_k} rilevazioni, ma la finestra e' di "
                      f"{self.persistenza_n}: nessuna allerta scatterebbe mai. "
                      f"Alza la finestra o accorcia l'intervallo.")
+        e += self._errori_zone()
         return e
+
+    def _errori_zone(self) -> List[str]:
+        """
+        Le zone da ignorare arrivano da un disegno fatto col mouse, quindi da
+        JSON che nessuno ha ricontrollato. Una forma sbagliata non si nota al
+        salvataggio: esplode dentro MascheraStatica, a ogni fotogramma, e
+        siccome e' salvata su disco esplode anche dopo il riavvio. VESTA
+        smetterebbe di analizzare per un poligono con due punti.
+
+        Coordinate normalizzate 0-1 apposta (vedi MascheraStatica): la maschera
+        resta valida se un giorno la telecamera cambia risoluzione.
+        """
+        z = self.zone_ignorate
+        if not isinstance(z, list):
+            return ["Zone da ignorare: forma non riconosciuta."]
+        errori: List[str] = []
+        for i, poligono in enumerate(z, 1):
+            if not isinstance(poligono, (list, tuple)) or len(poligono) < 3:
+                errori.append(f"Zona {i}: servono almeno tre punti.")
+                continue
+            for punto in poligono:
+                if (not isinstance(punto, (list, tuple)) or len(punto) != 2
+                        or not all(isinstance(c, (int, float))
+                                   and not isinstance(c, bool) for c in punto)):
+                    errori.append(f"Zona {i}: un punto non e' una coppia di numeri.")
+                    break
+                if not all(0.0 <= float(c) <= 1.0 for c in punto):
+                    errori.append(f"Zona {i}: un punto cade fuori dall'inquadratura "
+                                  f"(le coordinate vanno da 0 a 1).")
+                    break
+        return errori
 
     def avvertenze(self) -> List[str]:
         """
@@ -372,6 +566,10 @@ class Config:
                      "arrivano a nessun telefono.")
         if self.pausa_admin:
             a.append("Le notifiche sono in pausa.")
+        if not self.battito:
+            a.append("Battito quotidiano spento: se VESTA si ferma, il suo silenzio "
+                     "diventa identico a quello di una giornata tranquilla e nessuno "
+                     "se ne accorge.")
         if not (0.20 <= self.conf_rilevatore <= 0.30):
             a.append(f"Soglia del singolo fotogramma a {_numero(self.conf_rilevatore)}: "
                      f"la banda giusta e' 0,20-0,30. I falsi allarmi si tolgono con "

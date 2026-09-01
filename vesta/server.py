@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Project VESTA -- vesta/server.py
-L'applicazione: motore + interfaccia + endpoint per i nodi.
+L'applicazione: il motore, l'interfaccia e le API che le stanno in mezzo.
 
 PERCHE' UN'INTERFACCIA WEB LOCALE E NON ELECTRON
 ------------------------------------------------
@@ -42,7 +42,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from . import config as cfgmod
-from .config import Config, FILE_CONFIG
+from .config import Config, FILE_CONFIG, FILE_LOG, maschera_credenziali_ovunque
 from .motore import MotoreVesta, configura_log, log
 
 CARTELLA_WEB = Path(__file__).parent / "web"
@@ -56,6 +56,9 @@ class ApplicazioneVesta:
     def __init__(self, config: Config) -> None:
         self.config = config
         self.motore = MotoreVesta(config)
+        # Su quale indirizzo il socket e' DAVVERO legato. Non e'
+        # config.ascolta_lan, ed e' il motivo per cui esiste: vedi _autorizza.
+        self._in_rete = bool(config.ascolta_lan)
         self.app = FastAPI(title="Project VESTA", docs_url=None, redoc_url=None)
         self._rotte()
 
@@ -161,6 +164,53 @@ class ApplicazioneVesta:
                 raise HTTPException(500, f"{type(exc).__name__}: {exc}")
             return {"ok": True, "esito": esito, "stato": self.motore.istantanea()}
 
+        @app.get("/api/dimostrazioni")
+        def dimostrazioni():
+            """
+            Le sequenze FIgLib gia' scaricate. GET aperta: e' un elenco di nomi
+            di cartelle di incendi californiani del 2016, non un segreto.
+            """
+            radice = cfgmod.CARTELLA_DATI / "figlib"
+            if not radice.is_dir():
+                return {"sequenze": [], "cartella": str(radice)}
+            trovate = []
+            for c in sorted(radice.glob("*")):
+                if c.is_dir():
+                    quante = len(list(c.glob("*.jpg")))
+                    if quante:
+                        trovate.append({"nome": c.name, "fotogrammi": quante})
+            return {"sequenze": trovate, "cartella": str(radice)}
+
+        @app.post("/api/dimostrazione")
+        def dimostrazione(richiesta: Request, corpo: Dict[str, Any] = Body(...)):
+            """
+            Avvia o chiude una dimostrazione. Sta dietro la chiave come tutti i
+            comandi: far partire un rigioco vuol dire fermare la sorveglianza
+            vera, ed e' esattamente il genere di scherzo che non deve poter
+            fare chiunque sia sulla stessa rete.
+
+            `sequenza` vuota o assente = si torna alla telecamera.
+            """
+            self._autorizza(richiesta)
+            nome = (corpo.get("sequenza") or "").strip()
+            if not nome:
+                self.motore.dimostrazione(None)
+                return {"ok": True, "esito": "dimostrazione chiusa, si torna alla telecamera",
+                        "stato": self.motore.istantanea()}
+            # Solo un nome di cartella dentro figlib: senza questo controllo il
+            # campo diventa "apri questo percorso del disco" per chiunque abbia
+            # la chiave, e con --lan la chiave gira.
+            radice = (cfgmod.CARTELLA_DATI / "figlib").resolve()
+            cartella = (radice / nome).resolve()
+            if radice not in cartella.parents or not cartella.is_dir():
+                raise HTTPException(400, f"sequenza sconosciuta: {nome}")
+            try:
+                self.motore.dimostrazione(str(cartella))
+            except Exception as exc:
+                raise HTTPException(500, f"{type(exc).__name__}: {exc}")
+            return {"ok": True, "esito": f"dimostrazione avviata: {cartella.name}",
+                    "stato": self.motore.istantanea()}
+
         # --- configurazione -------------------------------------------------
         @app.get("/api/config")
         def leggi_config():
@@ -193,7 +243,69 @@ class ApplicazioneVesta:
 
         @app.get("/api/salute")
         def salute():
-            return {"ok": True, "attivo": self.motore.attivo, "cicli": self.motore.cicli}
+            """
+            Per un guardiano esterno: un cron, un altro PC, un telefono.
+
+            Prima rispondeva sempre `{"ok": true, "attivo": true}`, e "attivo"
+            veniva da `is_alive()` del filo -- che resta vero anche per un filo
+            congelato dentro una lettura RTSP. Cioe' rispondeva ok proprio nel
+            caso in cui serviva un no.
+
+            `fermo_da` e' l'unico numero che tradisce il blocco: se cresce e
+            non torna a zero, il motore non sta piu' girando anche se il
+            processo e' vivo e l'interfaccia risponde.
+            """
+            fermo_da = self.motore.secondi_dall_ultimo_ciclo()
+            atteso = max(60, int(self.config.intervallo_sec))
+            # Tre giri saltati: piu' di un ritardo, meno di un allarme al primo
+            # ciclo lento. Sotto i tre e' rumore, sopra e' un guasto.
+            piantato = bool(fermo_da is not None and fermo_da > atteso * 3)
+            # `ok` risponde a una domanda sola: VESTA sta guardando? Un motore
+            # fermo di proposito e' comunque un motore che non guarda, e chi
+            # interroga da fuori non puo' sapere se qualcuno l'ha fermato
+            # apposta. Meglio un falso allarme durante due minuti di
+            # manutenzione che un silenzio compiacente per una notte.
+            return {
+                "ok": bool(self.motore.attivo) and not piantato,
+                "attivo": self.motore.attivo,
+                "cicli": self.motore.cicli,
+                "fermo_da": None if fermo_da is None else round(fermo_da, 1),
+                "atteso_entro": atteso,
+                "errori_consecutivi": self.motore.errori_consecutivi,
+                "stato": self.motore.stato,
+            }
+
+        @app.get("/api/log")
+        def registro(richiesta: Request, righe: int = 200):
+            """
+            Le ultime righe di `vesta.log`, per non dover andare a frugare nel
+            PC della sede quando qualcosa non va.
+
+            **Sta dietro `_autorizza`, e in questo e' l'unica GET del progetto.**
+            Tutte le altre si leggono anche senza chiave, perche' guardare lo
+            stato e' quello che rende utile un monitor appeso al muro. Il log e'
+            un'altra cosa: contiene percorsi, nomi di file, eccezioni con dentro
+            i loro argomenti, cioe' materiale con cui si prepara un attacco e
+            non solo lo si guarda. Chi ha la chiave lo puo' leggere; chi passa
+            di li' sulla rete della sede no.
+
+            Le credenziali RTSP non ci finiscono comunque: sono gia' mascherate
+            all'origine (`SorgenteTelecamera.nome`). Il filtro qui sotto e' la
+            seconda rete, per le righe che le scrivessero per altre strade.
+            """
+            self._autorizza(richiesta)
+            quante = max(1, min(int(righe), 2000))
+            if not FILE_LOG.exists():
+                return {"righe": [], "file": str(FILE_LOG),
+                        "nota": "il registro non e' ancora stato creato"}
+            try:
+                testo = FILE_LOG.read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                raise HTTPException(500, f"registro non leggibile: {exc}")
+            ultime = testo.splitlines()[-quante:]
+            return {"righe": [maschera_credenziali_ovunque(r) for r in ultime],
+                    "file": str(FILE_LOG),
+                    "byte": FILE_LOG.stat().st_size}
 
     # -- chi puo' comandare ---------------------------------------------------
 
@@ -210,8 +322,18 @@ class ApplicazioneVesta:
 
         Da 127.0.0.1 non si chiede niente: chi sta alla consolle il file di
         configurazione lo puo' aprire comunque con un editor.
+
+        PERCHE' `self._in_rete` E NON `self.config.ascolta_lan`
+        ------------------------------------------------------
+        Perche' la configurazione si cambia a caldo e il socket no. Con la
+        config viva, togliere la spunta "raggiungibile dagli altri PC" su una
+        VESTA gia' avviata in rete spegneva questo controllo mentre uvicorn
+        restava legato a 0.0.0.0: si credeva di chiudere la porta e si toglieva
+        la serratura. Misurato: dopo quel salvataggio un POST dalla LAN senza
+        chiave passava. `_in_rete` e' fissato quando il socket si lega, quindi
+        dice la verita' anche mentre la configurazione mente.
         """
-        if not self.config.ascolta_lan:
+        if not self._in_rete:
             return
         cliente = richiesta.client.host if richiesta.client else ""
         if cliente in {"127.0.0.1", "::1", "localhost"}:
@@ -233,7 +355,8 @@ class ApplicazioneVesta:
     def esegui(self) -> None:
         import uvicorn
 
-        host = "0.0.0.0" if self.config.ascolta_lan else "127.0.0.1"
+        self._in_rete = bool(self.config.ascolta_lan)
+        host = "0.0.0.0" if self._in_rete else "127.0.0.1"
         indirizzo = f"http://127.0.0.1:{self.config.porta}"
 
         # La porta si prova PRIMA di tutto il resto. Senza questo controllo VESTA
