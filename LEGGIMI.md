@@ -225,9 +225,21 @@ Il log ruota da solo: 2 MB per file, 3 di scorta, **8 MB al massimo**.
 `VESTA.bat` &rarr; 10, oppure `python vesta.py scatola --apri`. Genera
 `scatola-nera/scatola-nera.html`: tutto quello che e' stato detto e tutto quello
 che e' stato fatto per costruire VESTA, in ordine di tempo, in una pagina sola
-che si apre **senza internet**. C'e' la ricerca, e due interruttori per
-nascondere le azioni e i ragionamenti quando si vogliono leggere solo le
-decisioni.
+che si apre **senza internet**.
+
+Di serie registra **la conversazione in corso**, che e' la domanda che si fa
+davvero: questa chat, cosa ti ho detto, cosa hai fatto, com'e' andata. Con
+`--tutte` si prendono tutte le conversazioni del progetto, con `--sessione ID`
+una precisa.
+
+In cima c'e' **Come e' andata**: un riquadro per ogni cosa chiesta da una
+persona, con quante azioni ne sono seguite, quanti comandi sono falliti, quali
+file sono stati toccati, che numero hanno dato le prove e che commit ne e'
+uscito. Quei conti sono presi dai comandi registrati e dai loro esiti, non dal
+resoconto scritto a fine lavoro: e' la parte che non si puo' addolcire. Il tempo
+indicato e' quello trascorso, pause comprese, non quello lavorato. Sotto, la
+cronologia per intero, con ricerca e tre interruttori (azioni, ragionamenti,
+voci di servizio).
 
 Serve a rispondere alla domanda che arriva sempre dopo, mai durante: *perche'
 quella soglia e non un'altra?* La risposta e' una riga con la data, non un

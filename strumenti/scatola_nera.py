@@ -4,8 +4,10 @@
 Project VESTA -- strumenti/scatola_nera.py
 Il registratore di bordo: tutto quello che e' stato detto e fatto.
 
-    vesta.py scatola                 rigenera la scatola nera
+    vesta.py scatola                 la conversazione in corso
     vesta.py scatola --apri          e la apre nel browser
+    vesta.py scatola --tutte         tutte le conversazioni del progetto
+    vesta.py scatola --sessione ID   una conversazione precisa
     vesta.py scatola --senza-esiti   solo le decisioni, niente output dei comandi
 
 PERCHE' ESISTE
@@ -35,6 +37,20 @@ Un aereo di linea non ha una scatola nera: ne ha due, e registrano cose diverse.
          rispondere a "ma questa cosa e' stata provata davvero?".
 
 Tenerli distinti e' il punto: il verbale si legge, i dati si consultano.
+
+E poi c'e' la terza cosa, che sull'aereo non c'e' perche' la scrive la
+commissione d'inchiesta dopo: **com'e' andata.** Una cronologia di mille voci
+in fila non risponde a "questa cosa e' finita bene?" -- bisogna leggersele
+tutte. Per questo la conversazione viene tagliata in capitoli, uno per ogni
+cosa chiesta da una persona, e di ognuno si dice cosa e' successo dopo: quante
+azioni, quanti comandi falliti, quali file toccati, che numero hanno dato le
+prove, che commit ne e' uscito. Quei conti vengono dai fatti registrati, non
+dal racconto che ne ho fatto io: e' l'unica parte della scatola nera che non
+posso addolcire.
+
+Di serie si registra **la conversazione in corso** e basta, perche' quella e'
+la domanda che si fa: questa chat, cosa ti ho detto, cosa hai fatto, com'e'
+andata. Le altre restano a un'opzione di distanza (`--tutte`).
 
 COSA NON FINISCE DENTRO
 -----------------------
@@ -167,6 +183,25 @@ def _esito(blocco: Dict[str, Any]) -> str:
     return ""
 
 
+def _genere_utente(record: Dict[str, Any]) -> str:
+    """
+    Distingue quello che ha scritto una persona da quello che il programma si
+    e' infilato da solo nella conversazione con lo stesso ruolo.
+
+    Serve a rispondere a "cosa ti ho detto". In una sessione lunga le righe con
+    ruolo `user` sono in larga maggioranza notifiche di lavori finiti, riassunti
+    automatici del contesto e comandi barra: contarle tutte come parole
+    dell'utente rende la domanda senza risposta. Il criterio non e' il testo --
+    che si puo' sempre imitare -- ma il campo che Claude Code scrive in ogni
+    riga: `origin.kind == "human"`.
+    """
+    if (record.get("origin") or {}).get("kind") == "human":
+        return "richiesta"
+    if record.get("isCompactSummary"):
+        return "riassunto"
+    return "sistema"
+
+
 def leggi(percorso: Path) -> Dict[str, Any]:
     """
     Una sessione: i suoi eventi in ordine, gia' mascherati.
@@ -176,8 +211,9 @@ def leggi(percorso: Path) -> Dict[str, Any]:
     quello che si puo' leggere si legge.
     """
     eventi: List[Dict[str, Any]] = []
-    esiti: Dict[str, str] = {}
+    esiti: Dict[str, Dict[str, Any]] = {}
     saltate = 0
+    visti = set()
 
     with percorso.open(encoding="utf-8", errors="replace") as f:
         for riga in f:
@@ -191,13 +227,22 @@ def leggi(percorso: Path) -> Dict[str, Any]:
             messaggio = d.get("message")
             if not isinstance(messaggio, dict):
                 continue
+            # Il file contiene anche i rami abbandonati: quando si torna
+            # indietro e si riprova, le stesse righe ricompaiono piu' avanti.
+            # Senza questo la stessa domanda risulta fatta due volte.
+            uuid = d.get("uuid")
+            if uuid:
+                if uuid in visti:
+                    continue
+                visti.add(uuid)
 
             quando = d.get("timestamp") or ""
             ruolo = messaggio.get("role")
             contenuto = messaggio.get("content")
+            genere_u = _genere_utente(d) if ruolo == "user" else "messaggio"
 
             if isinstance(contenuto, str):
-                eventi.append({"quando": quando, "genere": "messaggio",
+                eventi.append({"quando": quando, "genere": genere_u,
                                "chi": ruolo, "testo": maschera(contenuto)})
                 continue
             if not isinstance(contenuto, list):
@@ -211,9 +256,10 @@ def leggi(percorso: Path) -> Dict[str, Any]:
                     testo = _testo(b).strip()
                     if not testo:
                         continue
+                    genere = ("ragionamento" if tipo == "thinking"
+                              else genere_u if ruolo == "user" else "messaggio")
                     eventi.append({
-                        "quando": quando,
-                        "genere": "ragionamento" if tipo == "thinking" else "messaggio",
+                        "quando": quando, "genere": genere,
                         "chi": ruolo, "testo": maschera(testo)})
                 elif tipo == "tool_use":
                     eventi.append({
@@ -221,11 +267,15 @@ def leggi(percorso: Path) -> Dict[str, Any]:
                         "id": b.get("id"), "strumento": b.get("name"),
                         "parametri": maschera(_parametri(b.get("input")))})
                 elif tipo == "tool_result":
-                    esiti[b.get("tool_use_id")] = maschera(_esito(b))
+                    esiti[b.get("tool_use_id")] = {
+                        "testo": maschera(_esito(b)),
+                        "errore": bool(b.get("is_error"))}
 
     for e in eventi:
         if e["genere"] == "azione":
-            e["esito"] = esiti.get(e.get("id"), "")
+            r = esiti.get(e.get("id")) or {}
+            e["esito"] = r.get("testo", "")
+            e["errore"] = r.get("errore", False)
 
     istanti = [e["quando"] for e in eventi if e["quando"]]
     return {
@@ -236,6 +286,89 @@ def leggi(percorso: Path) -> Dict[str, Any]:
         "eventi": eventi,
         "righe_illeggibili": saltate,
     }
+
+
+# =============================================================================
+# COM'E' ANDATA
+# =============================================================================
+#
+# La cronologia da sola non risponde a "com'e' andata": sono migliaia di voci
+# in fila, e per sapere se una richiesta e' finita bene bisogna leggersele
+# tutte. Qui la sessione viene tagliata in capitoli -- uno per ogni cosa
+# chiesta da una persona -- e di ognuno si dice cosa e' successo dopo, preso
+# dai fatti registrati e non da come l'ho raccontato: quali file sono stati
+# toccati, quali comandi sono falliti, che numero hanno dato le prove, quali
+# commit sono usciti.
+
+_CHIUSURE_FINTE = ("You've hit your session limit", "No response requested",
+                   "[Request interrupted", "Ho raggiunto il mio limite di utilizzo")
+_FILE_TOCCATO = re.compile(r"^(?:file_path|notebook_path): (.+)$", re.MULTILINE)
+_PROVE = re.compile(r"(\d+) superate, (\d+) fallite")
+_COMMIT = re.compile(r"^\[[\w./-]+ ([0-9a-f]{7,})\] (.+)$", re.MULTILINE)
+
+
+def _riassunto_richiesta(testo: str, quanto: int = 300) -> str:
+    testo = " ".join(testo.split())
+    return testo if len(testo) <= quanto else testo[:quanto].rstrip() + "..."
+
+
+def capitoli(sessione: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Un capitolo per ogni richiesta di una persona, con com'e' finita."""
+    fette: List[Dict[str, Any]] = []
+    corrente: Optional[Dict[str, Any]] = None
+
+    for e in sessione["eventi"]:
+        if e["genere"] == "richiesta":
+            corrente = {"quando": e["quando"], "richiesta": e["testo"], "dopo": []}
+            fette.append(corrente)
+        elif corrente is not None:
+            corrente["dopo"].append(e)
+
+    capitoli_: List[Dict[str, Any]] = []
+    for n, f in enumerate(fette, 1):
+        azioni = [e for e in f["dopo"] if e["genere"] == "azione"]
+        file_: List[str] = []
+        commit: List[str] = []
+        prove = None
+        for a in azioni:
+            for p in _FILE_TOCCATO.findall(a.get("parametri") or ""):
+                nome = p.strip()
+                if nome not in file_:
+                    file_.append(nome)
+            esito = a.get("esito") or ""
+            if "git commit" in (a.get("parametri") or ""):
+                for _, oggetto in _COMMIT.findall(esito):
+                    commit.append(oggetto)
+            ultima = None
+            for m in _PROVE.finditer(esito):
+                ultima = (int(m.group(1)), int(m.group(2)))
+            if ultima:
+                prove = ultima            # vale l'ultima passata, non la prima
+        # "Com'e' finita" e' l'ultima cosa che ho detto, ma non una riga messa
+        # li' dal programma. Chiusure come "No response requested." o
+        # "You've hit your session limit" hanno il mio ruolo e non le ho scritte
+        # io: farle passare per la conclusione del lavoro sarebbe falso. La
+        # lista e' quella che si e' vista davvero, non una garanzia.
+        risposte = [e["testo"] for e in f["dopo"]
+                    if e["genere"] == "messaggio" and e.get("chi") == "assistant"]
+        piene = [r for r in risposte
+                 if len(r) > 60 and not r.startswith(_CHIUSURE_FINTE)]
+        risposte = piene or risposte
+        istanti = [e["quando"] for e in f["dopo"] if e["quando"]] or [f["quando"]]
+        capitoli_.append({
+            "n": n,
+            "ancora": f"c{n}",
+            "quando": f["quando"],
+            "fino": max(istanti),
+            "richiesta": f["richiesta"],
+            "azioni": len(azioni),
+            "falliti": sum(1 for a in azioni if a.get("errore")),
+            "file": file_,
+            "commit": commit,
+            "prove": prove,
+            "risposta": risposte[-1] if risposte else "",
+        })
+    return capitoli_
 
 
 # =============================================================================
@@ -303,6 +436,25 @@ details.azione summary b{color:var(--dati);font-weight:600}
 details.ragionamento{margin:5px 0;padding:6px 13px;background:transparent;
   border:1px dashed var(--bordo);border-radius:6px}
 details.ragionamento summary{cursor:pointer;font-size:12px;color:var(--tenue)}
+details.servizio{margin:5px 0;padding:6px 13px;background:transparent;
+  border:1px dotted var(--bordo);border-radius:6px;opacity:.75}
+details.servizio summary{cursor:pointer;font-size:12px;color:var(--tenue)}
+.riepilogo{display:flex;flex-direction:column;gap:10px;margin:10px 0 6px}
+.capitolo{padding:13px 16px;background:var(--carta);border:1px solid var(--bordo);
+  border-left:3px solid var(--voce);border-radius:8px}
+.cap-testa{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.salta{font-size:11.5px;color:var(--tenue);text-decoration:none;white-space:nowrap}
+.salta:hover{color:var(--voce);text-decoration:underline}
+.chiesto{margin:6px 0 9px;font-size:15.5px;line-height:1.5}
+.segni{display:flex;flex-wrap:wrap;gap:6px}
+.segno{font-size:11.5px;font-family:var(--mono);padding:2px 8px;border-radius:20px;
+  background:var(--carta-2);color:var(--tenue);border:1px solid var(--bordo)}
+.segno.bene{color:var(--voce);border-color:var(--voce)}
+.segno.male{color:#b3261e;border-color:#b3261e}
+@media (prefers-color-scheme:dark){.segno.male{color:#ff8a80;border-color:#ff8a80}}
+.dettaglio{margin-top:7px;font-size:13px;color:var(--tenue);line-height:1.55}
+.dettaglio b{color:var(--testo);font-weight:600;letter-spacing:.04em;
+  text-transform:uppercase;font-size:11px;margin-right:6px}
 pre{white-space:pre-wrap;overflow-wrap:break-word;font-family:var(--mono);
   font-size:12.5px;background:var(--carta-2);padding:9px 11px;border-radius:5px;
   margin:7px 0;max-height:400px;overflow:auto}
@@ -315,6 +467,7 @@ _SCRIPT = """
 const campo = document.getElementById('cerca');
 const spuntaAzioni = document.getElementById('f-azioni');
 const spuntaRagio = document.getElementById('f-ragionamento');
+const spuntaServizio = document.getElementById('f-servizio');
 const conteggio = document.getElementById('conteggio');
 
 function applica(){
@@ -325,6 +478,7 @@ function applica(){
     let ok = true;
     if (genere === 'azione' && !spuntaAzioni.checked) ok = false;
     if (genere === 'ragionamento' && !spuntaRagio.checked) ok = false;
+    if (genere === 'servizio' && !spuntaServizio.checked) ok = false;
     if (ok && q) ok = el.textContent.toLowerCase().includes(q);
     el.hidden = !ok;
     if (ok) visti++;
@@ -343,6 +497,7 @@ function applica(){
 campo.addEventListener('input', applica);
 spuntaAzioni.addEventListener('change', applica);
 spuntaRagio.addEventListener('change', applica);
+spuntaServizio.addEventListener('change', applica);
 applica();
 """
 
@@ -377,25 +532,110 @@ def _blocco_html(e: Dict[str, Any]) -> str:
                 f'<summary>ragionamento &middot; {ora}</summary>'
                 f'<div class="testo">{html.escape(e["testo"])}</div></details>')
 
-    utente = e.get("chi") == "user"
-    classe = "utente" if utente else "claude"
-    chi = "richiesta" if utente else "Claude"
-    return (f'<div class="ev {classe}" data-genere="messaggio">'
-            f'<span class="ora">{ora}</span><span class="chi">{chi}</span>'
+    if genere in ("sistema", "riassunto"):
+        etichetta = ("riassunto automatico del contesto" if genere == "riassunto"
+                     else "voce di servizio")
+        return (f'<details class="servizio" data-genere="servizio">'
+                f'<summary>{etichetta} &middot; {ora}</summary>'
+                f'<div class="testo">{html.escape(_taglia(e["testo"]))}</div></details>')
+
+    if genere == "richiesta":
+        ancora = f' id="{html.escape(e["ancora"])}"' if e.get("ancora") else ""
+        return (f'<div class="ev utente" data-genere="messaggio"{ancora}>'
+                f'<span class="ora">{ora}</span><span class="chi">Tommaso</span>'
+                f'<div class="testo">{html.escape(e["testo"])}</div></div>')
+
+    return (f'<div class="ev claude" data-genere="messaggio">'
+            f'<span class="ora">{ora}</span><span class="chi">Claude</span>'
             f'<div class="testo">{html.escape(e["testo"])}</div></div>')
+
+
+def _durata(dal: str, al: str) -> str:
+    try:
+        a = datetime.fromisoformat(dal.replace("Z", "+00:00"))
+        b = datetime.fromisoformat(al.replace("Z", "+00:00"))
+    except Exception:
+        return ""
+    minuti = int((b - a).total_seconds() // 60)
+    if minuti < 60:
+        return f"{minuti} min"
+    return f"{minuti // 60}h {minuti % 60:02d}m"
+
+
+def _plurale(n: int, uno: str, molti: str) -> str:
+    return f"{n} {uno if n == 1 else molti}"
+
+
+def _capitolo_html(c: Dict[str, Any]) -> str:
+    segni = [f'<span class="segno">{_plurale(c["azioni"], "azione", "azioni")}</span>']
+    if c["falliti"]:
+        segni.append(f'<span class="segno male">'
+                     f'{_plurale(c["falliti"], "comando fallito", "comandi falliti")}</span>')
+    if c["file"]:
+        segni.append(f'<span class="segno">'
+                     f'{_plurale(len(c["file"]), "file toccato", "file toccati")}</span>')
+    if c["prove"]:
+        superate, fallite = c["prove"]
+        classe = "male" if fallite else "bene"
+        segni.append(f'<span class="segno {classe}">prove {superate}/{superate + fallite}'
+                     f'</span>')
+    for oggetto in c["commit"]:
+        segni.append(f'<span class="segno bene">commit</span>')
+        break
+    durata = _durata(c["quando"], c["fino"])
+    if durata:
+        # E' tempo trascorso, non tempo lavorato: dentro ci sono anche le pause
+        # e le notti. Detto qui, invece di lasciarlo credere.
+        segni.append(f'<span class="segno" title="tempo trascorso fra la richiesta '
+                     f'e l\'ultima azione, pause comprese">{durata}</span>')
+
+    parti = [f'<div class="capitolo" data-genere="capitolo">',
+             f'<div class="cap-testa"><span class="ora">{html.escape(_quando(c["quando"]))}'
+             f'</span> <a class="salta" href="#{c["ancora"]}">vai al punto</a></div>',
+             f'<div class="chiesto">{html.escape(_riassunto_richiesta(c["richiesta"], 600))}'
+             f'</div>',
+             f'<div class="segni">{"".join(segni)}</div>']
+    if c["file"]:
+        elenco = ", ".join(html.escape(Path(f).name) for f in c["file"][:12])
+        se_altri = f" e altri {len(c['file']) - 12}" if len(c["file"]) > 12 else ""
+        parti.append(f'<div class="dettaglio"><b>file</b> {elenco}{se_altri}</div>')
+    for oggetto in c["commit"]:
+        parti.append(f'<div class="dettaglio"><b>commit</b> '
+                     f'{html.escape(oggetto)}</div>')
+    if c["risposta"]:
+        parti.append(f'<div class="dettaglio"><b>com\'e\' finita</b> '
+                     f'{html.escape(_riassunto_richiesta(c["risposta"], 400))}</div>')
+    parti.append("</div>")
+    return "".join(parti)
 
 
 def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
     corpo: List[str] = []
     for s in archivio:
         eventi = s["eventi"]
-        messaggi = sum(1 for e in eventi if e["genere"] == "messaggio")
+        capi = capitoli(s)
+        # L'ancora lega il capitolo al punto esatto della cronologia.
+        indice = 0
+        for e in eventi:
+            if e["genere"] == "richiesta":
+                indice += 1
+                e["ancora"] = f"c{indice}"
+
+        richieste = sum(1 for e in eventi if e["genere"] == "richiesta")
         azioni = sum(1 for e in eventi if e["genere"] == "azione")
         corpo.append(
             f'<div class="sessione"><b>Sessione {html.escape(s["id"][:8])}</b> '
             f'&mdash; dal {html.escape(_quando(s["dal"]))} '
             f'al {html.escape(_quando(s["al"]))} '
-            f'&middot; {messaggi} messaggi &middot; {azioni} azioni</div>')
+            f'&middot; {richieste} richieste &middot; {azioni} azioni</div>')
+
+        if capi:
+            corpo.append('<div class="giorno">Come e\' andata</div>')
+            corpo.append('<div class="riepilogo">')
+            corpo.extend(_capitolo_html(c) for c in capi)
+            corpo.append('</div>')
+            corpo.append('<div class="giorno">La cronologia, per intero</div>')
+
         ultimo = None
         for e in eventi:
             g = _giorno(e["quando"])
@@ -407,7 +647,8 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
     if not corpo:
         corpo.append('<div class="vuoto">Nessuna trascrizione trovata.</div>')
 
-    tot_messaggi = sum(1 for s in archivio for e in s["eventi"] if e["genere"] == "messaggio")
+    tot_messaggi = sum(1 for s in archivio for e in s["eventi"]
+                       if e["genere"] in ("messaggio", "richiesta"))
     tot_azioni = sum(1 for s in archivio for e in s["eventi"] if e["genere"] == "azione")
 
     pagina = f"""<!DOCTYPE html>
@@ -423,6 +664,7 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
     <input type="search" id="cerca" placeholder="cerca in tutto: una parola, un comando, un errore">
     <label class="filtro"><input type="checkbox" id="f-azioni" checked> azioni</label>
     <label class="filtro"><input type="checkbox" id="f-ragionamento"> ragionamenti</label>
+    <label class="filtro"><input type="checkbox" id="f-servizio"> voci di servizio</label>
     <span class="filtro" id="conteggio"></span>
   </div>
 </header>
@@ -433,11 +675,20 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
   <p><b>Che cos'e'.</b> Il registratore di bordo di VESTA: tutto quello che e'
   stato chiesto, risposto ed eseguito mentre il progetto veniva costruito. Il
   codice dice cosa fa VESTA; questo dice <b>perche' e' fatta cosi'</b>.</p>
+  <p><b>Come e' andata.</b> In cima, un riquadro per ogni cosa chiesta da una
+  persona: quante azioni sono seguite, quanti comandi sono falliti, quali file
+  sono stati toccati, che numero hanno dato le prove, se ne e' uscito un commit.
+  Quei conti sono presi <b>dai fatti registrati</b>, non da come li ho
+  raccontati io: se una cosa e' fallita, li' si vede lo stesso. Il tempo indicato
+  e' quello trascorso, pause comprese, non quello lavorato.</p>
   <p><b>Le due tracce.</b> I <i>messaggi</i> sono il registratore delle voci: le
   decisioni. Le <i>azioni</i> sono il registratore dei dati di volo: ogni comando
   con i suoi parametri e il suo esito, per rispondere a "questa cosa e' stata
   provata davvero?". I <i>ragionamenti</i> sono spenti di serie perche' sono
-  lunghi; la spunta in alto li accende.</p>
+  lunghi; la spunta in alto li accende. Le <i>voci di servizio</i> sono quello
+  che il programma si e' infilato da solo nella conversazione &mdash; notifiche,
+  riassunti automatici, comandi barra &mdash; tenute da parte perche' non le ha
+  scritte nessuno.</p>
   <p><b>Password e token</b> sono mascherati prima della scrittura. La cartella
   resta comunque fuori da git, come <code>config.json</code>.</p>
   <p><b>Cosa non c'e'.</b> Le schermate e le immagini restituite dai comandi
@@ -445,8 +696,10 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
   travestiti da testo, illeggibili sia qui sia nel JSON. Il testo invece c'e'
   tutto: quello che in questa pagina e' tagliato sta intero in
   <code>scatola-nera.json</code>.</p>
-  <p><b>Si rigenera</b> con <code>vesta.py scatola</code>. Non si aggiorna da
-  sola: e' una fotografia del momento in cui e' stata fatta.</p>
+  <p><b>Si rigenera</b> con <code>vesta.py scatola</code>, che registra la
+  conversazione in corso. Per rivedere anche quelle vecchie:
+  <code>vesta.py scatola --tutte</code>. Non si aggiorna da sola: e' una
+  fotografia del momento in cui e' stata fatta.</p>
 </footer>
 <script>{_SCRIPT}</script>
 </body></html>
@@ -459,9 +712,32 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
 # COMANDO
 # =============================================================================
 
-def genera(senza_esiti: bool = False, apri: bool = False) -> int:
+def _scegli(trovate: List[Path], tutte: bool, quale: Optional[str]) -> List[Path]:
+    """
+    Di serie: **solo la conversazione in corso**, che e' quella l'ultima toccata.
+
+    E' la domanda che si fa davvero -- "questa chat: cosa ti ho detto, cosa hai
+    fatto, com'e' andata" -- e mettere in fila anche le sessioni di settimane
+    fa la annega. Le altre restano a un'opzione di distanza.
+    """
+    if tutte:
+        return trovate
+    if quale:
+        scelte = [f for f in trovate if f.stem.startswith(quale)]
+        return scelte or []
+    return trovate[-1:]
+
+
+def genera(senza_esiti: bool = False, apri: bool = False,
+           tutte: bool = False, quale: Optional[str] = None) -> int:
     cartella = cartella_sessioni()
-    trovate = sessioni(cartella)
+    trovate = _scegli(sessioni(cartella), tutte, quale)
+    if not trovate and quale:
+        print()
+        print(f"  Nessuna sessione che cominci per '{quale}'.")
+        print(f"  Cercavo in: {cartella}")
+        print()
+        return 1
     if not trovate:
         print()
         print("  Nessuna trascrizione da registrare.")
@@ -475,20 +751,22 @@ def genera(senza_esiti: bool = False, apri: bool = False) -> int:
 
     CARTELLA.mkdir(parents=True, exist_ok=True)
     print()
-    print(f"  Leggo {len(trovate)} sessioni da {cartella}")
+    quali = "tutte le sessioni" if tutte else "la conversazione in corso"
+    print(f"  Leggo {quali} ({len(trovate)}) da {cartella}")
 
     archivio = []
     for f in trovate:
         s = leggi(f)
+        s["capitoli"] = capitoli(s)
         if senza_esiti:
             for e in s["eventi"]:
                 e.pop("esito", None)
         archivio.append(s)
-        messaggi = sum(1 for e in s["eventi"] if e["genere"] == "messaggio")
+        richieste = sum(1 for e in s["eventi"] if e["genere"] == "richiesta")
         azioni = sum(1 for e in s["eventi"] if e["genere"] == "azione")
         avviso = (f"  ({s['righe_illeggibili']} righe illeggibili, saltate)"
                   if s["righe_illeggibili"] else "")
-        print(f"    {s['id'][:8]}  {messaggi:5d} messaggi  {azioni:5d} azioni{avviso}")
+        print(f"    {s['id'][:8]}  {richieste:4d} richieste  {azioni:5d} azioni{avviso}")
 
     pagina = scrivi_html(archivio, CARTELLA / "scatola-nera.html")
     dati = CARTELLA / "scatola-nera.json"
@@ -516,5 +794,10 @@ def main(resto: list) -> int:
     p.add_argument("--apri", action="store_true", help="aprila nel browser")
     p.add_argument("--senza-esiti", action="store_true",
                    help="solo decisioni e comandi, senza l'output: molto piu' leggera")
+    p.add_argument("--tutte", action="store_true",
+                   help="tutte le conversazioni del progetto, non solo quella in corso")
+    p.add_argument("--sessione", metavar="ID",
+                   help="una conversazione precisa (bastano le prime lettere del suo id)")
     args = p.parse_args(resto)
-    return genera(senza_esiti=args.senza_esiti, apri=args.apri)
+    return genera(senza_esiti=args.senza_esiti, apri=args.apri,
+                  tutte=args.tutte, quale=args.sessione)

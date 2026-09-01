@@ -268,8 +268,18 @@ nel periodo in cui serve. Verificato dopo la correzione, a motore acceso:
 `vesta.py scatola` (`VESTA.bat` &rarr; 10) genera `scatola-nera/scatola-nera.html`:
 tutto quello che e' stato **detto** e tutto quello che e' stato **fatto** per
 costruire VESTA, in ordine di tempo, in una pagina sola che si apre senza
-internet. Messaggi, ragionamenti e comandi con il loro esito, con ricerca e due
-interruttori per nascondere azioni e ragionamenti.
+internet. Di serie registra **la conversazione in corso**; `--tutte` prende tutto
+il progetto, `--sessione ID` una precisa.
+
+In cima c'e' **Come e' andata**: la sessione tagliata in capitoli, uno per ogni
+cosa chiesta da una persona, con quante azioni ne sono seguite, quanti comandi
+sono falliti, quali file sono stati toccati, che numero hanno dato le prove e
+che commit ne e' uscito. Sono conti presi dai comandi registrati e dai loro
+esiti, non dal resoconto di fine lavoro: e' l'unica parte che non si puo'
+addolcire. Distinguere la voce di una persona da quella del programma non si fa
+sul testo ma sul campo `origin.kind == "human"`, altrimenti fra notifiche,
+riassunti automatici e comandi barra le richieste vere sono una minoranza
+irriconoscibile: in questa sessione, 22 su 91.
 
 Serve a una cosa precisa: se fra due anni qualcuno -- me compreso -- chiede
 perche' una soglia e' quella e non un'altra, la risposta non e' un ricordo, e'

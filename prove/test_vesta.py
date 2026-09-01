@@ -598,28 +598,44 @@ def _scatola_nera():
     def riga(**d):
         return json.dumps(d, ensure_ascii=False)
     finta.write_text("\n".join([
-        riga(type="user", timestamp="2026-08-30T10:00:00Z",
+        riga(type="user", uuid="u1", timestamp="2026-08-30T10:00:00Z",
+             origin={"kind": "human"},
              message={"role": "user", "content": "usa rtsp://a:b@1.2.3.4/x"}),
         "{ questa riga e' rotta",
-        riga(type="assistant", timestamp="2026-08-30T10:01:00Z", message={
+        riga(type="assistant", uuid="a1", timestamp="2026-08-30T10:01:00Z", message={
             "role": "assistant", "content": [
                 {"type": "thinking", "thinking": "ci penso"},
                 {"type": "text", "text": "fatto"},
                 {"type": "tool_use", "id": "t1", "name": "Bash",
                  "input": {"command": "riga uno\nriga due"}}]}),
-        riga(type="user", timestamp="2026-08-30T10:02:00Z", message={
+        riga(type="user", uuid="u2", timestamp="2026-08-30T10:02:00Z", message={
             "role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": "t1", "content": "esito qui"}]}),
-        riga(type="mode", timestamp="2026-08-30T10:03:00Z"),   # rumore, da ignorare
+        # Una notifica che il programma si infila da solo con ruolo 'user': non
+        # l'ha scritta nessuno e non deve risultare una richiesta.
+        riga(type="user", uuid="u3", timestamp="2026-08-30T10:03:00Z",
+             origin={"kind": "task-notification"},
+             message={"role": "user", "content": "<task-notification>finito</task-notification>"}),
+        # La stessa riga di prima, ricomparsa perche' si e' tornati indietro:
+        # va contata una volta sola, o la domanda risulta fatta due volte.
+        riga(type="user", uuid="u1", timestamp="2026-08-30T10:00:00Z",
+             origin={"kind": "human"},
+             message={"role": "user", "content": "usa rtsp://a:b@1.2.3.4/x"}),
+        riga(type="mode", timestamp="2026-08-30T10:04:00Z"),   # rumore, da ignorare
     ]), encoding="utf-8")
 
     letta = sn.leggi(finta)
     assert letta["righe_illeggibili"] == 1, "la riga rotta non e' stata contata"
     generi = [e["genere"] for e in letta["eventi"]]
-    assert generi == ["messaggio", "ragionamento", "messaggio", "azione"], generi
+    assert generi == ["richiesta", "ragionamento", "messaggio", "azione", "sistema"], generi
     assert "a:***@" in letta["eventi"][0]["testo"], letta["eventi"][0]["testo"]
 
-    azione = letta["eventi"][-1]
+    # "Com'e' andata": una richiesta, e sotto i fatti che ne sono seguiti.
+    capi = sn.capitoli(letta)
+    assert len(capi) == 1, [c["richiesta"] for c in capi]
+    assert capi[0]["azioni"] == 1 and capi[0]["risposta"] == "fatto", capi[0]
+
+    azione = next(e for e in letta["eventi"] if e["genere"] == "azione")
     assert azione["esito"] == "esito qui", azione
     # I parametri su piu' righe restano su piu' righe: con json.dumps il
     # contenuto di un file scritto diventava una riga sola di barra-n letterali,
