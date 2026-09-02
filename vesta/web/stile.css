@@ -1,47 +1,25 @@
 /* Project VESTA -- interfaccia locale.
 
-   NIENTE DA INTERNET
-   ------------------
-   Nessun font, nessun foglio di stile, nessuno script da fuori. La sede puo'
-   essere senza linea, ed e' proprio nei giorni brutti che l'interfaccia deve
-   restare identica. Font di sistema (le parole chiave generiche ui-serif /
-   ui-sans-serif / ui-monospace bastano: il browser risolve da solo nel font
-   vero della piattaforma, zero caricamento), tutto qui dentro.
+   Vetro istituzionale: pannelli di vetro smerigliato su ardesia scura, nello
+   spirito del Centro di Controllo di iOS -- traslucido, a strati -- cosi' la
+   gerarchia si legge a colpo d'occhio senza alzare la voce da nessuna parte
+   tranne dove conta.
 
-   "VETRO ISTITUZIONALE"
-   ----------------------
-   Ridisegnata su un sistema di token consegnato per il progetto (vedi
-   MANDATO.md): pannelli di vetro smerigliato su un fondo scuro ardesia, nello
-   spirito del Centro di Controllo di iOS -- traslucido, sfocato, a strati, con
-   un movimento misurato. Non e' decorazione: e' un modo per far leggere la
-   gerarchia a colpo d'occhio senza alzare la voce da nessuna parte tranne
-   dove conta.
+   Gerarchia della schermata principale, dalla piu' alla meno importante:
+   fascia di stato (colore pieno, si legge da lontano) > immagine con
+   riquadro sul fumo > tre numeri che decidono > striscia diagnostica
+   sottile. Il resto vive in altre schermate.
 
-   UNA COSA SOLA DEVE GRIDARE
-   --------------------------
-   La gerarchia resta quella decisa in FASE 3, e non e' negoziabile:
+   Colore: l'ambra ("ember") e' il colore del VAB ed e' riservata
+   all'allerta e all'azione primaria, mai a decorazione. Il verde pino
+   ("pine") e' colore d'identita' (testata, navigazione), tenuto distinto dal
+   verde semantico "tutto bene" apposta -- le due cose non devono confondersi.
 
-       1. la FASCIA DI STATO      -- enorme, a colore pieno, si legge da lontano
-       2. l'IMMAGINE              -- grande, con il riquadro sul fumo
-       3. TRE NUMERI              -- solo tre, quelli che decidono
-       4. una STRISCIA sottile    -- la diagnostica, che non e' una notizia
-       5. tutto il resto          -- in altre schermate, non qui
+   Tema chiaro di default (riunioni, luce del giorno); scuro per chi veglia
+   di notte, a scelta o su preferenza di sistema.
 
-   Il tema chiaro resta il predefinito -- e' una scelta gia' presa e motivata:
-   un'interfaccia istituzionale, proiettata in riunione, guardata di giorno.
-   Il tema scuro (qui rifatto con la stessa "ardesia" del sistema di token)
-   resta per chi veglia di notte davanti allo schermo, e va scelto o lo chiede
-   il sistema operativo -- il meccanismo e' quello di sempre, cambiano solo i
-   colori.
-
-   IL COLORE VUOL DIRE QUALCOSA
-   ----------------------------
-   L'ambra ("ember") e' il colore reale del VAB -- lo stesso delle loro
-   magliette -- ed e' riservata SOLO all'allerta e all'azione primaria di ogni
-   schermata: non decora mai niente. Il verde pino ("pine") e' il colore
-   d'identita' (testata, navigazione): distinto apposta dal verde semantico
-   "tutto bene", perche' "questo e' il VAB" e "va tutto bene" non devono mai
-   confondersi. Rosso = guasto, ambra segnale = attenzione/osservazione.
+   Google Fonts (IBM Plex) e' l'unica risorsa esterna: se la sede e' offline
+   quel giorno restano i fallback dichiarati piu' sotto.
 
    Tutti i colori sono variabili, qui in cima. Per cambiare l'aspetto
    dell'intera applicazione si toccano quelle e nient'altro. */

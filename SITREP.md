@@ -1,4 +1,4 @@
-# SITREP -- Project VESTA (aggiornato 31/08/2026)
+# SITREP -- Project VESTA (aggiornato 02/09/2026)
 
 Incolla tutto quello che segue come primo messaggio in Claude Code, aperto
 sulla cartella `C:\Users\Tommaso Pieri\Desktop\VESTA`. Rispondimi in italiano.
@@ -9,7 +9,7 @@ Lavoriamo su **Project VESTA**: rilevamento precoce di incendi boschivi da
 telecamera fissa, per la squadra VAB di C.M.. Un fotogramma
 al minuto, verifica temporale su piu' minuti, allerta su Telegram.
 
-Leggi `LEGGIMI.md` prima di toccare qualsiasi cosa: contiene l'architettura con
+Leggi `README.md` prima di toccare qualsiasi cosa: contiene l'architettura con
 le ragioni delle scelte. Il progetto **e' sotto git** (`master`).
 
 ## Dove siamo
@@ -94,9 +94,10 @@ piu' in basso). La saltata e' la catena end-to-end su un incendio vero: costa mi
 - **Gli import pesanti stanno DENTRO i sottocomandi di `vesta.py`**, mai in
   cima: altrimenti `vesta.py installa` non parte su una macchina pulita, che e'
   esattamente quando serve. C'e' una prova apposta.
-- **Niente risorse da internet in `vesta/web/`.** Niente Tailwind, niente
-  Google Fonts, niente CDN: la sede puo' essere senza internet. Verificato dal
-  pannello di rete del browser: ogni richiesta va su `127.0.0.1`.
+- **`vesta/web/` puo' usare Google Fonts da CDN** (IBM Plex, caricato in
+  `index.html`), scelta ribaltata rispetto alla regola precedente: la sede ha
+  connessione. Ogni font ha pero' un fallback di sistema dichiarato in
+  `stile.css`, quindi la pagina resta leggibile anche nei giorni senza rete.
 - Niente burst di frame ravvicinati: la conferma e' dal buffer al minuto +
   filtro di persistenza (K=3/N=10) con ancoraggio spaziale.
 - Non alzare la soglia del singolo fotogramma (conf 0.20-0.30, imgsz 1024) per
@@ -295,6 +296,32 @@ e' la copia che resta.
 
 **Prove: 22 superate, 0 fallite, 1 saltata** (`python vesta.py prove`, 10
 secondi, anche con l'output rediretto su file).
+
+### Sei difetti visibili solo a macchina accesa da sola (commit `4150709`)
+
+Trovati da un'analisi esterna (`MANDATO.md`, poi verificata riga per riga in
+`VERIFICA_MANDATO.md` -- entrambi cancellati ora che il loro contenuto e'
+stato agito): il tempo di analisi mostrato era quello di un tile su quindici
+(`RilevatoreATile.analizza()` sommava male); il watchdog della telecamera
+muta avvisava una volta sola per guasto (`== WATCHDOG_SOGLIA` invece di
+`>=`); spegnere `ascolta_lan` a caldo credeva di chiudere la porta ma il
+socket restava legato a `0.0.0.0` (`applica_config` non lo trattava come
+parametro pesante); un fotogramma della telecamera che si blocca a meta'
+lettura non aveva timeout (`OPENCV_FFMPEG_CAPTURE_OPTIONS` non era
+impostato); una zona da ignorare disegnata male esplodeva a ogni fotogramma
+invece che al salvataggio; la password della telecamera finiva in chiaro nel
+log. Tutti e sei corretti, verificato leggendo il codice attuale (non i nomi
+delle prove).
+
+### Riordino di cartella (2/09/2026)
+
+Troppi entry point in radice confondevano chi doveva solo avviare VESTA:
+`avvia.bat` e `avvia-dimostrazione.bat` aprivano il menu di `VESTA.bat` e
+buttavano via il proprio argomento (nessuno dei due legge `%1`). Cancellati.
+`avvia.py` si e' spostato dentro `vesta/` con import relativi. Documentazione
+consolidata: `LEGGIMI.md` e' diventato `README.md` (corretto il menu, che era
+fermo a 6 voci contro le 10 attuali), `MANDATO.md` e `VERIFICA_MANDATO.md`
+cancellati a contenuto agito.
 
 ## Difetti noti, non ancora corretti
 
