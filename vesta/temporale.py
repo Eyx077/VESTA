@@ -2,15 +2,14 @@
 # -*- coding: utf-8 -*-
 """
 =============================================================================
- Project VESTA  --  vesta_temporale.py
+ Project VESTA  --  vesta/temporale.py
  Analisi temporale, filtro di persistenza e Modello B fisico.
- Estensione del "Diagramma di flusso" -> versione 3.0.
 =============================================================================
 
 PERCHE' QUESTO MODULO ESISTE
 ----------------------------
-Il flusso v2.2 conferma un sospetto con un burst di 3 frame a 2 secondi di
-distanza. Il problema e' che in 6 secondi un pennacchio di fumo e' identico a
+Confermare un sospetto con un burst di 3 frame a 2 secondi di distanza non
+basta. Il problema e' che in 6 secondi un pennacchio di fumo e' identico a
 se stesso: il burst fotografa tre volte la stessa ambiguita'. Il segnale che
 distingue davvero il fumo da nebbia, nuvole basse, foschia, polvere e riflessi
 NON e' istantaneo, e' la dinamica su 2-10 minuti:
@@ -40,11 +39,11 @@ COSA AGGIUNGE
 
 COMPATIBILITA'
 --------------
-Non importa vesta_core: lavora per duck typing su oggetti che espongono
-.confidenza / .rilevamenti / .bbox, cioe' RisultatoInferenza e Rilevamento.
-Puo' girare anche da solo (vedi autotest in fondo).
+Lavora per duck typing su oggetti che espongono .confidenza / .rilevamenti /
+.bbox, senza importare il resto del pacchetto. Puo' girare anche da solo
+(vedi autotest in fondo):
 
-    python vesta_temporale.py --autotest
+    python vesta/temporale.py --autotest
 
 DIPENDENZE
     pip install opencv-python numpy
@@ -147,7 +146,7 @@ class EsitoTemporale:
     motivo: str = ""
     area_frazione: float = 0.0
 
-    # --- compatibilita' con RisultatoInferenza di vesta_core -----------------
+    # --- compatibilita' con RisultatoInferenza (vesta/rilevatori.py) --------
     @property
     def confidenza(self) -> float:
         return self.punteggio

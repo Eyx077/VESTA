@@ -484,10 +484,21 @@ function applica(){
     if (ok) visti++;
   }
   // Un'intestazione di giorno senza niente sotto e' rumore: sparisce con loro.
+  // Le due intestazioni di sezione (.sezione) racchiudono contenuto avvolto
+  // in un div (.riepilogo) o punteggiato di sotto-intestazioni per data: per
+  // loro si guarda dentro ogni fratello, senza fermarsi al primo giorno per
+  // data incontrato. Le intestazioni per data restano invece limitate al
+  // proprio giorno.
   for (const g of document.querySelectorAll('.giorno')){
+    const sezione = g.classList.contains('sezione');
     let n = g.nextElementSibling, pieno = false;
-    while (n && !n.classList.contains('giorno') && !n.classList.contains('sessione')){
-      if (!n.hidden) { pieno = true; break; }
+    while (n){
+      if (n.classList.contains('sessione')) break;
+      if (sezione ? n.classList.contains('sezione') : n.classList.contains('giorno')) break;
+      if ((n.matches('[data-genere]') && !n.hidden) ||
+          (n.querySelector && n.querySelector('[data-genere]:not([hidden])'))) {
+        pieno = true; break;
+      }
       n = n.nextElementSibling;
     }
     g.hidden = !pieno;
@@ -630,11 +641,11 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
             f'&middot; {richieste} richieste &middot; {azioni} azioni</div>')
 
         if capi:
-            corpo.append('<div class="giorno">Come e\' andata</div>')
+            corpo.append('<div class="giorno sezione">Come e\' andata</div>')
             corpo.append('<div class="riepilogo">')
             corpo.extend(_capitolo_html(c) for c in capi)
             corpo.append('</div>')
-            corpo.append('<div class="giorno">La cronologia, per intero</div>')
+            corpo.append('<div class="giorno sezione">La cronologia, per intero</div>')
 
         ultimo = None
         for e in eventi:

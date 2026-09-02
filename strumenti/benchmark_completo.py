@@ -106,7 +106,7 @@ def _una_sequenza(cartella: str) -> dict:
     if ignizione is None:
         # Nessuna convenzione FIgLib nel nome: la sequenza vale solo come
         # negativo, e va detto invece di inventarsi un'ignizione.
-        riga.update(rilevato="", ritardo_minuti="", allerte_premature="",
+        riga.update(rilevato="", ritardo_minuti="", allerte_premature=m["allerte"],
                     minuti_negativi=m["fotogrammi"])
     else:
         riga.update(rilevato=int(bool(m["rilevato"])),

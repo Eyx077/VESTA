@@ -182,9 +182,10 @@ async function aggiornaStato(){
   $("#n-persistenza").className = "numero" + (conteggio >= k ? " allarme" : conteggio ? " acceso" : "");
 
   const b = e.punteggio_b;
-  $("#v-verifica").textContent = b ? num(b) : "—";
+  const bCalcolato = b !== null && b !== undefined;
+  $("#v-verifica").textContent = bCalcolato ? num(b) : "—";
   $("#s-verifica").textContent = `soglia ${num(so.verifica_b)} — il fumo sale e cresce`;
-  $("#n-verifica").className = "numero" + (b && b >= (so.verifica_b || 1) ? " allarme" : b ? " acceso" : "");
+  $("#n-verifica").className = "numero" + (bCalcolato && b >= (so.verifica_b || 1) ? " allarme" : bCalcolato ? " acceso" : "");
 
   // Il terzo riquadro cambia mestiere: in cooldown la domanda dell'operatore
   // non e' piu' "quante allerte questa settimana" ma "quando puo' ripartire".
@@ -206,7 +207,7 @@ async function aggiornaStato(){
   const d = [];
   if (e.stato) d.push(`<b>${esc(etichettaEvento(e)[0])}</b>`);
   if (e.confidenza_a !== undefined) d.push(`rete A ${num(e.confidenza_a)}`);
-  if (e.punteggio_b) d.push(`verifica B ${num(e.punteggio_b)}`);
+  if (e.punteggio_b !== null && e.punteggio_b !== undefined) d.push(`verifica B ${num(e.punteggio_b)}`);
   if (e.azimut !== null && e.azimut !== undefined)
     d.push(`azimut ${gradi(e.azimut)}° ${bussola(e.azimut)}`);
   $("#didascalia").innerHTML = d.join(" ");
@@ -279,7 +280,7 @@ function costruisciRiga(e){
       `<td><span class="etichetta ${classe}">${esc(testo)}</span></td>` +
       `<td>${num(e.confidenza_a)}</td>` +
       `<td>${e.conteggio ? `${e.conteggio}× / ${Math.round(e.minuti_persistenza || 0)}′` : "—"}</td>` +
-      `<td>${e.punteggio_b ? num(e.punteggio_b) : "—"}</td>` +
+      `<td>${(e.punteggio_b ?? null) !== null ? num(e.punteggio_b) : "—"}</td>` +
       `<td>${(e.azimut ?? null) !== null ? gradi(e.azimut) + "°" : "—"}</td>` +
       `<td>${mini}</td>`;
   return tr;

@@ -174,21 +174,21 @@ def griglia(cartella_incendio: Path, cartella_negativo: Path, config: Config,
     E' cosi' che si scelgono le soglie: guardando il compromesso, non a occhio.
     """
     righe = []
-    for k, soglia_b in itertools.product((2, 3, 4), (0.45, 0.55, 0.65)):
+    for k, n, soglia_b in itertools.product((2, 3, 4), (5, 10, 15), (0.45, 0.55, 0.65)):
         prova = replace(config, zone_ignorate=deepcopy(config.zone_ignorate),
-                        persistenza_k=k, soglia_verifica_b=soglia_b)
+                        persistenza_k=k, persistenza_n=n, soglia_verifica_b=soglia_b)
         inc = misura(rigioca(cartella_incendio, rilevatore, prova), ignizione)
         neg = misura(rigioca(cartella_negativo, rilevatore, prova), None)
         righe.append({
-            "K": k, "soglia_B": soglia_b,
+            "K": k, "N": n, "soglia_B": soglia_b,
             "ritardo_min": inc.get("ritardo_minuti"),
             "falsi_al_giorno": neg.get("falsi_allarmi_al_giorno"),
         })
-    print("\n   K   soglia B   ritardo   falsi/giorno")
-    print("  " + "-" * 42)
+    print("\n   K    N   soglia B   ritardo   falsi/giorno")
+    print("  " + "-" * 48)
     for r in righe:
         ritardo = "MAI" if r["ritardo_min"] is None else f"{r['ritardo_min']} min"
-        print(f"   {r['K']}     {r['soglia_B']:.2f}     {ritardo:>7}   {r['falsi_al_giorno']}")
+        print(f"   {r['K']}   {r['N']:>3}     {r['soglia_B']:.2f}     {ritardo:>7}   {r['falsi_al_giorno']}")
     print("\n  Scegli la riga con il ritardo piu' basso fra quelle sotto 1 falso/giorno.\n")
     return righe
 
