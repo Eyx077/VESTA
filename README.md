@@ -49,7 +49,7 @@ ricordo.
 ```
   SORVEGLIANZA
     1.  Avvia VESTA
-    2.  Dimostrazione su un incendio vero (senza telecamera)
+    2.  Dimostrazione
 
   PREPARAZIONE
     3.  Installa o aggiorna
@@ -57,12 +57,12 @@ ricordo.
     5.  Scarica gli incendi veri per la dimostrazione
     6.  Avvio automatico: che riparta da sola dopo un blackout
 
-  VERIFICA
-    7.  Collauda: misura ritardo e falsi allarmi
-    8.  Diagnostica: cosa c'e' e cosa manca
-    9.  Prove automatiche
-   10.  Scatola nera: cosa e' stato detto e fatto
+    7.  Diagnostica: cosa c'e' e cosa manca
 ```
+
+Collauda, benchmark, prove e scatola nera sono comandi da terminale: servono a
+chi tocca il codice, non a chi apre il menu in sede, e quindi non ci sono
+dentro.
 
 La prima volta si sceglie **3**, poi **1**. Si apre una finestra sua — non una
 scheda del browser. Impostazioni → indirizzo RTSP della telecamera, token del
@@ -206,8 +206,6 @@ python vesta.py collauda --incendio ./sequenza --ignizione auto
 python vesta.py collauda --negativo ./settimana_tranquilla
 python vesta.py collauda --incendio A --negativo B --griglia
 ```
-
-(oppure la voce **7** del menu di `VESTA.bat`, che le chiede a domande)
 
 **Tutte le sequenze insieme, il numero che conta davvero:**
 

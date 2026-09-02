@@ -63,7 +63,7 @@ echo   ============================================================
 echo.
 echo     SORVEGLIANZA
 echo       1.  Avvia VESTA
-echo       2.  Dimostrazione su un incendio vero (senza telecamera)
+echo       2.  Dimostrazione
 echo.
 echo     PREPARAZIONE
 echo       3.  Installa o aggiorna
@@ -71,11 +71,7 @@ echo       4.  Scarica i pesi del modello
 echo       5.  Scarica gli incendi veri per la dimostrazione
 echo       6.  Avvio automatico: che riparta da sola dopo un blackout
 echo.
-echo     VERIFICA
-echo       7.  Collauda: misura ritardo e falsi allarmi
-echo       8.  Diagnostica: cosa c'e' e cosa manca
-echo       9.  Prove automatiche
-echo      10.  Scatola nera: cosa e' stato detto e fatto
+echo       7.  Diagnostica: cosa c'e' e cosa manca
 echo.
 echo     0.  Esci
 echo.
@@ -88,10 +84,7 @@ if "%SCELTA%"=="3" ( %PYEXE% vesta.py installa & goto fine )
 if "%SCELTA%"=="4" ( %PYEXE% vesta.py dati --scarica & goto fine )
 if "%SCELTA%"=="5" ( %PYEXE% vesta.py dati --figlib & goto fine )
 if "%SCELTA%"=="6" goto avvioauto
-if "%SCELTA%"=="7" goto collaudo
-if "%SCELTA%"=="8" ( %PYEXE% vesta.py diagnostica & goto fine )
-if "%SCELTA%"=="9" ( %PYEXE% vesta.py prove & goto fine )
-if "%SCELTA%"=="10" ( %PYEXE% vesta.py scatola --apri & goto fine )
+if "%SCELTA%"=="7" ( %PYEXE% vesta.py diagnostica & goto fine )
 if "%SCELTA%"=="0" exit /b 0
 goto menu
 
@@ -130,20 +123,6 @@ if "%AA%"=="1" %PYEXE% vesta.py avvio --installa
 if "%AA%"=="2" %PYEXE% vesta.py avvio --rimuovi
 goto fine
 
-
-:collaudo
-echo.
-echo   Serve una cartella di immagini, una per minuto, in ordine di nome.
-set "CARTELLA="
-set /p "CARTELLA=  Cartella con l'incendio:  "
-set "MINUTO="
-set /p "MINUTO=  A quale fotogramma inizia (Invio = deducilo dai nomi):  "
-if "%MINUTO%"=="" (
-    %PYEXE% vesta.py collauda --incendio "%CARTELLA%" --ignizione auto
-) else (
-    %PYEXE% vesta.py collauda --incendio "%CARTELLA%" --ignizione %MINUTO%
-)
-goto fine
 
 :fine
 echo.
