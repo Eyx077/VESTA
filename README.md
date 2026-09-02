@@ -1,9 +1,44 @@
 # Project VESTA
 
-Rilevamento precoce di incendi boschivi da telecamera fissa: un fotogramma al
-minuto, verifica temporale su piu' minuti, allerta su Telegram.
+Rilevamento precoce di incendi boschivi da telecamera fissa, per la squadra
+VAB di C.M.. Un fotogramma al minuto, verifica temporale
+su piu' minuti, allerta su Telegram con la foto e la direzione.
 
-Applicazione desktop. Una versione sola, ~70 MB, gira su qualunque PC.
+Applicazione desktop. Una versione sola, ~70 MB, gira su qualunque PC —
+niente GPU, niente cloud, niente account da creare.
+
+---
+
+## Il numero
+
+VESTA non ha mai avuto un numero di comodo. Quello vero, misurato su **30
+incendi reali** della raccolta FIgLib (HPWREN / UC San Diego — telecamere
+fisse, un fotogramma al minuto, esattamente la nostra cadenza), con i pesi
+Pyronear veri su CPU:
+
+| | VESTA | SmokeyNet su FIgLib |
+|---|---:|---:|
+| incendi rilevati | 18 su 30 (60%) | — |
+| ritardo medio | 14,8 min | 3,12 min |
+| ritardo mediano | 10 min | — |
+| falsi allarmi | 0 su 19,7 ore di negativo | — |
+
+**Va detto senza addolcirlo: su questa baseline VESTA perde 12 incendi su
+30.** Quando li rileva, i ritardi vanno da 2 a 38 minuti, ed e' presto per
+dire perche' gli altri 12 non fanno mai scattare un'allerta in tutta la
+sequenza — va controllato uno per uno, non spiegato a intuito. In cambio,
+zero falsi allarmi su quasi venti ore di cielo pulito ripreso dalle stesse
+telecamere prima dell'ignizione: se VESTA parla, ha ragione di parlare.
+
+Si rimisura con:
+
+```
+python vesta.py benchmark --confronta misure/baseline_30.csv
+```
+
+`misure/baseline_30.csv` e' la tabella completa, sequenza per sequenza, ed
+e' in git apposta: ogni modifica futura si confronta con questa, non con un
+ricordo.
 
 ---
 
@@ -33,7 +68,20 @@ La prima volta si sceglie **3**, poi **1**. Si apre una finestra sua — non una
 scheda del browser. Impostazioni → indirizzo RTSP della telecamera, token del
 bot Telegram, salva.
 
-Da terminale c'e' `python vesta.py <comando>`, con gli stessi comandi.
+Da terminale c'e' un comando solo, con dieci sottocomandi:
+
+```
+python vesta.py                    avvia la sorveglianza
+python vesta.py dimostra           rigioca un incendio vero nell'interfaccia (senza telecamera)
+python vesta.py installa           installa o aggiorna le dipendenze
+python vesta.py dati --scarica     scarica i pesi Pyronear
+python vesta.py dati --figlib      scarica incendi veri per prove e dimostrazioni
+python vesta.py collauda ...       misura ritardo e falsi allarmi su una sequenza
+python vesta.py benchmark          rigioca tutte le sequenze, confronta con la baseline
+python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
+python vesta.py scatola --apri     registratore di bordo: cosa e' stato detto e fatto
+python vesta.py prove              esegue le prove automatiche
+```
 
 ---
 
@@ -60,10 +108,6 @@ tempo su un budget gia' vuoto al 98%. E' stato tolto.
 
 **La GPU serve per addestrare, non per sorvegliare**, e si addestra su Colab
 una volta ogni tanto. E' la ragione per cui in sede non serve comprare niente.
-
-C'era anche un modo "centrale + nodo" per distribuire il lavoro su due PC,
-nato quando si pensava che la macchina di sede non ce l'avrebbe fatta. Non e'
-vero, e non c'e' piu': tornera' il giorno che ci saranno due telecamere.
 
 ---
 
@@ -122,6 +166,10 @@ python vesta.py dati --scarica     scarica i pesi ONNX
 python vesta.py dati --figlib      scarica incendi veri per prove e dimostrazioni
 ```
 
+Le sequenze FIgLib scaricate servono a tre cose: `dimostra` (rigioco dal vivo,
+tempo accelerato, per una dimostrazione in sala), `collauda` (una sequenza,
+un verdetto) e `benchmark` (tutte insieme, il numero qui sopra).
+
 > **Non usare FLAME.** E' ripreso da drone, su incendi gia' sviluppati, da
 > vicino. Dominio sbagliato: il modello valida bene e sul campo non vede
 > niente. E' l'errore piu' costoso di questo tipo di progetto.
@@ -139,7 +187,8 @@ tenerne le dipendenze installate in sede tutto l'anno. Si allena su
 Il salto vero lo fanno **i tuoi** fotogrammi: 200-500 immagini del tuo
 panorama, annotate in formato YOLO, meta' con fumo e meta' senza ma difficili
 (nebbia, controluce, polvere). Spostano l'accuratezza sul tuo sito piu' di
-altre diecimila immagini generiche.
+altre diecimila immagini generiche — ed e' la prima cosa da provare contro i
+12 incendi persi nella tabella qui sopra.
 
 *(Gli script di addestramento che stavano qui sono in `_archivio/`.)*
 
@@ -148,6 +197,9 @@ altre diecimila immagini generiche.
 ## Misurare (la parte che quasi nessuno fa)
 
 L'accuratezza per fotogramma non dice niente. Le domande vere sono due:
+quanto ci mette e quanto rompe. Due strumenti, due scale diverse.
+
+**Una sequenza, un verdetto a parole:**
 
 ```
 python vesta.py collauda --incendio ./sequenza --ignizione auto
@@ -157,10 +209,17 @@ python vesta.py collauda --incendio A --negativo B --griglia
 
 (oppure la voce **7** del menu di `VESTA.bat`, che le chiede a domande)
 
-1. **quanto ci mette** — minuti fra ignizione e allerta
-   (riferimento: SmokeyNet su FIgLib, 3,12 minuti medi)
-2. **quanto rompe** — falsi allarmi per telecamera-giorno
-   (sopra 1 al giorno il sistema vale zero, per quanto buono sia il modello)
+**Tutte le sequenze insieme, il numero che conta davvero:**
+
+```
+python vesta.py benchmark                                    tutte le sequenze in figlib/
+python vesta.py benchmark --csv misure/nuova.csv             salva una nuova baseline
+python vesta.py benchmark --confronta misure/baseline_30.csv dice se sei peggiorato
+```
+
+La regola del progetto: **ogni modifica → prove + benchmark; se il confronto
+segna un peggioramento, si annulla la modifica.** Tre sequenze non bastano —
+la media nasce da numeri troppo sparsi — e trenta sono il minimo per fidarsi.
 
 Il set negativo migliore lo produci tu: lascia girare VESTA una settimana con
 l'invio spento e la cartella `evidenze` diventa il tuo banco di prova, con la
@@ -199,12 +258,15 @@ vesta/
   server.py      API locale, interfaccia, finestra desktop
   web/           interfaccia (Google Fonts da CDN, il resto locale)
 strumenti/
-  setup.py                  verifica ambiente, scarica i pesi
-  collauda.py               ritardo di rilevazione e falsi allarmi
-  avvio_automatico.py       fa ripartire VESTA da sola dopo un blackout
-  scatola_nera.py           registratore di bordo: cosa e' stato detto e fatto
+  setup.py               verifica ambiente, scarica i pesi e le sequenze FIgLib
+  collauda.py            ritardo di rilevazione e falsi allarmi, una sequenza
+  benchmark_completo.py  tutte le sequenze, la baseline, il confronto
+  avvio_automatico.py    fa ripartire VESTA da sola dopo un blackout
+  scatola_nera.py        registratore di bordo: cosa e' stato detto e fatto
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
+misure/
+  baseline_30.csv            la tabella del numero qui sopra, sequenza per sequenza
 _archivio/                  roba tolta, tenuta per sicurezza: si puo' cancellare
 ```
 
@@ -307,6 +369,12 @@ blocca niente, si legge nelle Impostazioni e nella schermata d'avvio.
 
 ## Limiti dichiarati
 
+- **Il tasso di mancata rilevazione non e' zero.** Sulla baseline attuale (30
+  incendi FIgLib, `misure/baseline_30.csv`) 12 su 30 non fanno scattare
+  nessuna allerta in tutta la sequenza. Non e' ancora chiaro quali
+  caratteristiche li accomunano — va controllato prima di fidarsi ciecamente
+  del ritardo medio, e prima di ogni dimostrazione in sala vale la pena
+  scegliere una sequenza dalla colonna "rilevati".
 - **Di notte il sistema e' cieco.** Niente luce, niente fumo visibile. Diversi
   inneschi dolosi sono notturni: va detto alla squadra, non nascosto.
 - **Non sostituisce la vigilanza umana.** Ogni allerta va verificata prima di
