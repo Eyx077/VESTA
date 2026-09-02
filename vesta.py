@@ -46,12 +46,12 @@ sys.path.insert(0, str(RADICE))
 # =============================================================================
 
 def _avvia(resto: list) -> int:
-    from avvia import main as avvia_main
+    from vesta.avvia import main as avvia_main
     return avvia_main(resto)
 
 
 def _diagnostica(resto: list) -> int:
-    from avvia import main as avvia_main
+    from vesta.avvia import main as avvia_main
     return avvia_main(["--diagnostica"])
 
 

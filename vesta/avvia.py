@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Project VESTA -- avvia.py
 Avvia la sorveglianza. Ci si arriva da 'vesta.py avvia' o da VESTA.bat.
 
-    python avvia.py                          usa la configurazione salvata
-    python avvia.py --sorgente sintetica     dimostrazione senza telecamera
-    python avvia.py --sorgente rtsp://...    telecamera IP
-    python avvia.py --lan                    visibile dagli altri PC e dal telefono
-    python avvia.py --diagnostica            dice cosa c'e' e cosa manca, ed esce
+    python vesta.py avvia                          usa la configurazione salvata
+    python vesta.py avvia --sorgente sintetica     dimostrazione senza telecamera
+    python vesta.py avvia --sorgente rtsp://...    telecamera IP
+    python vesta.py avvia --lan                    visibile dagli altri PC e dal telefono
+    python vesta.py avvia --diagnostica            dice cosa c'e' e cosa manca, ed esce
 """
 
 from __future__ import annotations
@@ -16,12 +15,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-
-from vesta import config as cfgmod
-from vesta.config import Config, FILE_CONFIG
+from . import config as cfgmod
+from .config import Config, FILE_CONFIG
 
 
 def parser() -> argparse.ArgumentParser:
@@ -63,7 +59,7 @@ def main(argv=None) -> int:
     if not FILE_CONFIG.exists():
         config.salva()
 
-    from vesta.server import crea_applicazione
+    from .server import crea_applicazione
     crea_applicazione(config).esegui()
     return 0
 
