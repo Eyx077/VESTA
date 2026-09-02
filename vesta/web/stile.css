@@ -129,13 +129,24 @@
   --scrim:oklch(20% 0.01 254 / 0.35);
 
   --shadow-sm:0 1px 2px oklch(30% 0.02 254 / 0.10);
-  --shadow-md:0 8px 24px oklch(30% 0.02 254 / 0.10), 0 1px 0 oklch(100% 0 0 / 0.6) inset;
-  --shadow-lg:0 20px 48px oklch(30% 0.02 254 / 0.14), 0 1px 0 oklch(100% 0 0 / 0.7) inset;
+  --shadow-md:
+    0 1px 1px oklch(30% 0.02 254 / 0.06),
+    0 10px 28px -6px oklch(30% 0.02 254 / 0.14),
+    0 1px 0 oklch(100% 0 0 / 0.7) inset,
+    0 0 0 1px oklch(100% 0 0 / 0.35) inset;
+  --shadow-lg:
+    0 2px 3px oklch(30% 0.02 254 / 0.07),
+    0 24px 56px -10px oklch(30% 0.02 254 / 0.18),
+    0 1px 0 oklch(100% 0 0 / 0.75) inset,
+    0 0 0 1px oklch(100% 0 0 / 0.4) inset;
 
-  /* ---- tipografia: nessun webfont, la piattaforma vera dell'utente ---- */
-  --font-display:ui-serif,Georgia,serif;
-  --font-ui:-apple-system,ui-sans-serif,system-ui,"Segoe UI",sans-serif;
-  --font-mono:ui-monospace,Consolas,"SF Mono",monospace;
+  /* ---- tipografia: famiglia Plex (Google Fonts), con la piattaforma vera
+     dell'utente come riserva se la sede e' senza linea proprio quel giorno --
+     'font-display:swap' nel link nell'head fa vedere subito il testo col
+     fallback e lo sostituisce quando il font arriva, senza pagina bianca ---- */
+  --font-display:"IBM Plex Serif",ui-serif,Georgia,serif;
+  --font-ui:"IBM Plex Sans",-apple-system,ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Consolas,"SF Mono",monospace;
 
   --text-2xs:11px;    --lh-2xs:1.4;
   --text-xs:12.5px;   --lh-xs:1.5;
@@ -216,8 +227,16 @@
     --scrim:oklch(10% 0.01 254 / 0.55);
 
     --shadow-sm:0 1px 2px oklch(0% 0 0 / 0.18);
-    --shadow-md:0 10px 28px oklch(0% 0 0 / 0.22), 0 1px 0 oklch(100% 0 0 / 0.08) inset;
-    --shadow-lg:0 22px 52px oklch(0% 0 0 / 0.30), 0 1px 0 oklch(100% 0 0 / 0.09) inset;
+    --shadow-md:
+      0 1px 1px oklch(0% 0 0 / 0.14),
+      0 12px 32px -6px oklch(0% 0 0 / 0.34),
+      0 1px 0 oklch(100% 0 0 / 0.09) inset,
+      0 0 0 1px oklch(100% 0 0 / 0.05) inset;
+    --shadow-lg:
+      0 2px 3px oklch(0% 0 0 / 0.18),
+      0 28px 64px -10px oklch(0% 0 0 / 0.42),
+      0 1px 0 oklch(100% 0 0 / 0.10) inset,
+      0 0 0 1px oklch(100% 0 0 / 0.06) inset;
   }
 }
 :root[data-tema="scuro"]{
@@ -277,6 +296,10 @@ body{
   transition:background-color var(--duration-theme) var(--ease-standard), color var(--duration-theme) var(--ease-standard);
 }
 h1,h2,h3{margin:0;font-weight:400;letter-spacing:var(--tracking-tight);font-family:var(--font-display)}
+/* solo 400/500/600 sono caricati (vedi il link nell'head): senza questa
+   riga <b>/<strong> chiederebbero il 700 che non c'e', e il browser lo
+   finge ispessendo il 600 a mano -- un grassetto sfocato, non uno vero. */
+b,strong{font-weight:600}
 a{color:var(--accent)}
 a:hover{color:var(--accent-strong)}
 table{border-collapse:collapse;width:100%}
