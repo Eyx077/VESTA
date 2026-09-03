@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/sorgenti.py
-Da dove arriva il fotogramma.
-
-    SorgenteTelecamera   RTSP o USB. Con riconnessione e watchdog.
-    SorgenteCartella     una cartella di immagini in ordine di nome/data.
-                         E' cosi' che si rigioca una sequenza vera
-                         (FIgLib, pyro-sdis) per tarare le soglie.
-    SorgenteVideo        un file .mp4: il tempo scorre simulato, un video
-                         di 10 minuti copre 10 cicli in pochi secondi.
-    SorgenteSintetica    genera un incendio finto. Serve a far vedere il
-                         sistema che funziona senza telecamera ne' pesi.
-
-C'ERA ANCHE UNA SORGENTE "REMOTA"
----------------------------------
-Riceveva i fotogrammi da uno o piu' "nodi" su altri PC, per il caso in cui la
-macchina in sede fosse troppo debole per far girare il modello. E' stata tolta
-per due ragioni: serviva solo con piu' di una telecamera, che non abbiamo; e
-non serve piu' comunque, perche' su CPU un fotogramma costa circa un secondo e
-qualunque PC in sede ce la fa da solo.
-
-Portava con se' un secondo PC da configurare, una chiave condivisa, una coda su
-disco e un endpoint di rete aperto. Tornera' il giorno che ci saranno due
-telecamere -- non prima.
-"""
 
 from __future__ import annotations
 
@@ -43,7 +18,7 @@ ESTENSIONI_IMMAGINE = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 
 class FrameNonDisponibile(Exception):
-    """La sorgente non ha prodotto un fotogramma: lo gestisce il watchdog."""
+    pass
 
 
 class SorgenteFrame:
@@ -58,29 +33,10 @@ class SorgenteFrame:
         return {"sorgente": self.nome, "tipo": type(self).__name__}
 
 
-# =============================================================================
-# TELECAMERA (RTSP / USB)
-# =============================================================================
-
 class SorgenteTelecamera(SorgenteFrame):
-    """
-    Apre e CHIUDE la telecamera a ogni ciclo invece di tenere lo stream aperto.
-
-    Sembra inefficiente ma e' la scelta giusta a 1 frame/minuto: uno stream
-    RTSP tenuto aperto per ore accumula ritardo nel buffer, si pianta a ogni
-    microinterruzione di rete e ti consegna fotogrammi vecchi di minuti senza
-    dirtelo. Riaprire costa 1-2 secondi e ti garantisce che il fotogramma sia
-    di adesso -- che e' l'unica cosa che conta.
-    """
-
     def __init__(self, sorgente: str, scarta_iniziali: int = 4, tentativi: int = 3,
                  attesa_sec: float = 3.0, timeout_sec: float = 20.0) -> None:
         self.sorgente_grezza = sorgente
-        # `nome` finisce nei log e nell'interfaccia; solo `sorgente_grezza`
-        # serve a connettersi davvero. Mascherare qui vuol dire che la password
-        # della telecamera non entra proprio dentro vesta.log, che resta sul
-        # disco per sempre e che qualcuno prima o poi mandera' via mail per
-        # farsi aiutare.
         self.nome = f"telecamera {maschera_credenziali(str(sorgente))}"
         self.scarta_iniziali = scarta_iniziali
         self.tentativi = tentativi
@@ -89,41 +45,16 @@ class SorgenteTelecamera(SorgenteFrame):
         self.ultimo_errore = None
         self.catture_fallite = 0
 
-    # Proprieta' e non attributo: dentro ci finisce `str(exc)`, e un errore di
-    # OpenCV si porta dietro l'URL RTSP con la password. Mascherare qui, in
-    # scrittura, vuol dire che nessun lettore futuro deve ricordarsene.
     @property
     def ultimo_errore(self) -> Optional[str]:
         return self._ultimo_errore
 
     @ultimo_errore.setter
     def ultimo_errore(self, valore: Optional[str]) -> None:
+        # il messaggio di OpenCV si porta dietro l'URL RTSP con la password
         self._ultimo_errore = maschera_credenziali_ovunque(valore) if valore else valore
 
     def _opzioni_ffmpeg(self) -> str:
-        """
-        Il guasto che questa riga impedisce e' il peggiore che VESTA possa
-        avere, ed e' peggiore di un crash.
-
-        Se la telecamera resta raggiungibile in TCP ma smette di consegnare
-        video -- singhiozzo dello switch PoE, firmware impallato, firewall che
-        passa a DROP a sessione aperta -- `cap.read()` non ritorna piu'. Il
-        timeout scritto in `leggi()` non serve: e' controllato FRA una lettura
-        e l'altra, non puo' interrompere quella in corso. E da li' in poi ogni
-        indicatore mente: il filo del motore risulta vivo, `errori_consecutivi`
-        resta 0 quindi il watchdog non parte, il compito pianificato non
-        riavvia niente perche' il processo non e' morto. VESTA ha smesso di
-        guardare il bosco e tutto dice che lo sta guardando.
-
-        `timeout` e' il nome nuovo, `stimeout` quello vecchio: le build di
-        FFmpeg in giro usano l'uno o l'altro e quella che non riconosce la
-        chiave la ignora, quindi si scrivono entrambe.
-
-        `rtsp_transport;tcp` non cambia il comportamento -- FFmpeg chiede gia'
-        TCP interleaved come prima scelta -- ma va scritto lo stesso: OpenCV
-        applica il proprio default SOLO se questa variabile non esiste, e da
-        qui in avanti esiste. Senza, avremmo silenziosamente ripiegato su UDP.
-        """
         microsecondi = int(max(1.0, self.timeout_sec) * 1_000_000)
         return f"rtsp_transport;tcp|timeout;{microsecondi}|stimeout;{microsecondi}"
 
@@ -132,8 +63,6 @@ class SorgenteTelecamera(SorgenteFrame):
         if isinstance(sorgente, str) and sorgente.strip().isdigit():
             sorgente = int(sorgente.strip())
         if isinstance(sorgente, str) and sorgente.lower().startswith("rtsp"):
-            # Va impostata PRIMA di costruire la cattura: OpenCV la legge
-            # quando apre, non quando la si scrive.
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = self._opzioni_ffmpeg()
             cap = cv2.VideoCapture(sorgente, cv2.CAP_FFMPEG)
         else:
@@ -152,7 +81,6 @@ class SorgenteTelecamera(SorgenteFrame):
                     raise FrameNonDisponibile("stream non apribile")
                 frame = None
                 scaduto = time.monotonic() + self.timeout_sec
-                # scarto i primi fotogrammi: spesso sono neri o dal buffer vecchio
                 for i in range(self.scarta_iniziali + 1):
                     if time.monotonic() > scaduto:
                         raise FrameNonDisponibile("timeout in lettura")
@@ -184,20 +112,7 @@ class SorgenteTelecamera(SorgenteFrame):
                 "ultimo_errore": self.ultimo_errore, "fallite": self.catture_fallite}
 
 
-# =============================================================================
-# CARTELLA DI IMMAGINI  (rigiocare sequenze vere)
-# =============================================================================
-
 class SorgenteCartella(SorgenteFrame):
-    """
-    Legge le immagini di una cartella in ordine, una per ciclo.
-
-    E' il modo giusto di tarare il sistema: scarichi una sequenza vera
-    (FIgLib e' campionata a 1 frame/minuto, come VESTA), la fai rigiocare, e
-    misuri quanti minuti passano dall'ignizione all'allerta e quanti falsi
-    allarmi produci. Numeri, non impressioni.
-    """
-
     tempo_simulato = True
 
     def __init__(self, cartella: str, ciclico: bool = False) -> None:
@@ -238,10 +153,6 @@ class SorgenteCartella(SorgenteFrame):
                 "posizione": self._i, "totale": len(self._file)}
 
 
-# =============================================================================
-# FILE VIDEO  (POC a tempo simulato, come gia' facevi in Colab)
-# =============================================================================
-
 class SorgenteVideo(SorgenteFrame):
     tempo_simulato = True
 
@@ -264,7 +175,6 @@ class SorgenteVideo(SorgenteFrame):
     def leggi(self, quando: Optional[datetime] = None) -> "np.ndarray":
         if self._cap is None:
             self.apri()
-        # invece di leggere tutti i fotogrammi, salto direttamente al secondo giusto
         indice = int(self._secondo * self._fps)
         self._cap.set(cv2.CAP_PROP_POS_FRAMES, indice)
         ok, frame = self._cap.read()
@@ -284,21 +194,12 @@ class SorgenteVideo(SorgenteFrame):
             self._cap = None
 
 
-# =============================================================================
-# SORGENTE SINTETICA  (dimostrazione senza telecamera)
-# =============================================================================
-
 class SorgenteSintetica(SorgenteFrame):
-    """
-    Paesaggio finto con un incendio che parte al minuto indicato e cresce.
-    Serve per far vedere il sistema che funziona, e per le prove automatiche.
-    """
-
     tempo_simulato = True
 
     def __init__(self, larghezza: int = 1280, altezza: int = 720,
                  minuto_ignizione: int = 4, durata_ciclo: int = 22, seme: int = 7) -> None:
-        self.durata_ciclo = durata_ciclo   # poi l'incendio "si spegne" e si ricomincia
+        self.durata_ciclo = durata_ciclo
         self.nome = "scena sintetica"
         self.w, self.h = larghezza, altezza
         self.minuto_ignizione = minuto_ignizione
@@ -342,26 +243,11 @@ class SorgenteSintetica(SorgenteFrame):
         return {"sorgente": self.nome, "tipo": "sintetica", "minuto": self._i}
 
 
-# =============================================================================
-# FABBRICA
-# =============================================================================
-
 def costruisci_sorgente(specifica: str, intervallo_sec: int = 60) -> SorgenteFrame:
-    """
-    Riconosce da sola cosa le hai passato:
-        "0" / "1"          -> webcam USB
-        "rtsp://..."       -> telecamera IP
-        una cartella       -> sequenza di immagini
-        un file video      -> POC a tempo simulato
-        "sintetica"        -> scena generata
-    """
     s = (specifica or "").strip()
     if s.lower() in {"sintetica", "demo", "finta"}:
         return SorgenteSintetica()
     if s.lower() in {"remota", "nodi", "centrale"}:
-        # Configurazione salvata prima che il modo a nodi venisse tolto.
-        # Meglio ripiegare dicendolo che rifiutarsi di partire: una
-        # sorveglianza antincendio non deve morire per una voce stantia.
         print("[sorgente] 'remota' non esiste piu' (il modo a nodi e' stato "
               "tolto): passo alla scena sintetica. Imposta una telecamera "
               "vera dall'interfaccia.")
@@ -370,9 +256,6 @@ def costruisci_sorgente(specifica: str, intervallo_sec: int = 60) -> SorgenteFra
         return SorgenteTelecamera(s)
     percorso = Path(s)
     if percorso.is_dir():
-        # ciclico: una dimostrazione davanti a delle persone non deve finire
-        # a meta' frase. A sequenza esaurita, senza questo, il watchdog
-        # scambia la fine per un guasto e manda un avviso vero.
         return SorgenteCartella(s, ciclico=True)
     if percorso.is_file():
         return SorgenteVideo(s, intervallo_sec=intervallo_sec)

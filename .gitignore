@@ -19,9 +19,7 @@ env/
 Thumbs.db
 .DS_Store
 
-# Dati di esercizio: non vanno MAI nel repository.
-# Pesi del modello (~40 MB), foto delle allerte, database dello storico,
-# configurazione con dentro token Telegram e password della telecamera.
+# Dati di esercizio: pesi, foto, storico, token Telegram e password telecamera
 VESTA-dati/
 evidenze/
 *.onnx
@@ -29,11 +27,8 @@ evidenze/
 *.db
 config.json
 
-# Scatola nera: le trascrizioni delle sessioni di lavoro. Fuori da git per la
-# stessa ragione di config.json -- e' materiale personale, e sono megabyte che
-# nel repository non servono a nessuno. Si rigenera con 'vesta.py scatola', e
-# viaggia insieme al progetto perche' sta dentro la sua cartella.
+# Scatola nera: trascrizioni delle sessioni, materiale personale
 scatola-nera/
 
-# Uscita delle prove rediretta su file (CI e prove locali col redirect).
+# Uscita delle prove rediretta su file
 prove.txt

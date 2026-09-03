@@ -1,37 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/stile.py
-Il sistema di design nativo: la traduzione in Qt del foglio web
-(vesta/web/stile.css), non una reinterpretazione a occhio.
-
-Due famiglie di colore, gia' scelte per VESTA e non negoziabili:
-  - ember/ambra   -- il colore del VAB, riservato ad allerta + azione primaria
-  - verde pino    -- l'identita' del progetto: barra laterale, marchio
-tenute distinte dal verde "successo" semantico (tutto bene), che altrimenti
-si confonderebbe con l'identita' visiva.
-
-I colori qui sotto sono la scala oklch del web convertita in esadecimale una
-volta sola, con la riduzione di croma per il gamut sRGB che fa anche il
-browser (troncare i canali fuori scala dava dei verdi e degli aranci molto
-piu' accesi di quelli che si vedevano davvero a schermo). QSS non ha ne'
-variabili ne' oklch: le costanti stanno qui e da nessun'altra parte.
-
-Tre cose che QSS NON sa fare, e come si fanno invece:
-  - ombre: non esiste `box-shadow`. Si usa applica_ombra(), che monta un
-    QGraphicsDropShadowEffect sul singolo widget. Il layout che contiene una
-    card con l'ombra deve avere margini almeno pari al raggio, altrimenti
-    l'ombra viene tagliata via.
-  - `text-transform`: si scrive .upper() in Python.
-  - `letter-spacing`: si usa QFont.setLetterSpacing() -- vedi spazia().
-Erano tutte e tre scritte nel foglio, e venivano ignorate in silenzio.
-
-E una cosa che QSS fa fin troppo bene: una regola `QWidget { background }`
-si applica a OGNI sottoclasse, QLabel comprese, che in Qt sono trasparenti
-per natura. Ogni testo dell'interfaccia finiva dentro un rettangolo opaco
-del colore della pagina, sopra qualunque superficie. Lo sfondo si dichiara
-per widget, mai su QWidget.
-"""
 
 from __future__ import annotations
 
@@ -47,21 +15,9 @@ CARTELLA_FONT = CARTELLA_RISORSE / "font"
 
 
 def _url(percorso: Path) -> str:
-    """Percorso per un url() di QSS: assoluto, e con le barre nel verso giusto.
-
-    Le url del foglio si risolvono sulla cartella di lavoro del processo, che
-    per VESTA non e' quella del pacchetto (l'avvio automatico parte dalla
-    cartella di Windows). Le barre rovesciate di Windows, dentro un url(),
-    Qt le legge come sequenze di escape.
-    """
     return percorso.as_posix()
 
 
-# =============================================================================
-# SCALE DI COLORE -- oklch del web, convertito
-# =============================================================================
-
-# ardesia fredda (hue 254): non nero, non grigio da ufficio
 N_950, N_900, N_850, N_800 = "#060C13", "#0E141D", "#141B24", "#1A222C"
 N_700, N_600, N_500, N_400 = "#2B343E", "#434B55", "#656D76", "#899098"
 N_300, N_200, N_100, N_50 = "#AFB5BC", "#D1D5D9", "#E9EBEE", "#F7F8FA"
@@ -84,65 +40,45 @@ ROSSO_600, ROSSO_500 = "#AE131C", "#D43031"
 TESTO_SU_ACCENTO = "#FDFCF7"
 
 
-# =============================================================================
-# SPAZIATURA, RAGGI, TIPOGRAFIA -- la griglia a 4px del web
-# =============================================================================
-
 S1, S2, S3, S4, S5, S6, S7, S8 = 4, 8, 12, 16, 20, 24, 32, 40
 
 RAGGIO_XS, RAGGIO_SM, RAGGIO_MD, RAGGIO_LG = 6, 10, 14, 20
 
-# I nove gradini di --text-*. L'interfaccia gira su SM (14px): il web usava
-# BASE (15.5px) come corpo del testo lungo, che su una finestra nativa e'
-# troppo -- ma i rapporti fra i gradini restano quelli.
 T_2XS, T_XS, T_SM, T_BASE = 11, 12.5, 14, 15.5
 T_LG, T_XL, T_2XL, T_3XL, T_4XL = 18, 22, 28, 38, 52
 
-COLONNA = 1280   # --colonna: la larghezza massima del contenuto
+COLONNA = 1280
 
-
-# =============================================================================
-# PALETTE
-# =============================================================================
 
 @dataclass(frozen=True)
 class Palette:
     nome: str
-    # superfici, dalla piu' arretrata alla piu' in rilievo
     bg: str
     bg_incassato: str
     superficie: str
     superficie_alta: str
-    # tre pesi di bordo, come il web: hairline / normale / forte
     bordo_hairline: str
     bordo: str
     bordo_forte: str
-    # testo
     testo: str
     testo_secondario: str
     testo_terziario: str
-    # identita' e accento
     ember: str
     ember_forte: str
     ember_testo: str
     pino: str
     pino_forte: str
     pino_testo: str
-    # semantici
     successo: str
     attenzione: str
     pericolo: str
     neutro: str
-    # velature: la stessa famiglia, al 12-18%, per fasce e avvisi.
-    # Sono rgba() perche' devono lasciar vedere la superficie sotto: e' la
-    # differenza fra una velatura e una lastra di colore pieno.
     ember_velo: str
     pino_velo: str
     successo_velo: str
     attenzione_velo: str
     pericolo_velo: str
     neutro_velo: str
-    # opacita' dell'ombra: nel tema scuro serve piu' marcata per leggersi
     ombra_alfa: float
 
 
@@ -185,9 +121,6 @@ SCURA = Palette(
     ombra_alfa=0.40,
 )
 
-# classe di stato -> (token della velatura, token del colore della parola, pulsa?)
-# Il pallino pulsa solo dove conta guardare: osserva e allerta. Fermo, calmo
-# e guasto sono stati stabili, non serve richiamare l'occhio.
 FASCIA_STILI: Dict[str, Dict[str, object]] = {
     "fermo":   {"velo": "neutro_velo",      "colore": "testo_terziario", "pulsa": False},
     "calmo":   {"velo": "successo_velo",    "colore": "successo",        "pulsa": False},
@@ -201,25 +134,11 @@ NOME_IMPOSTAZIONE_GEOMETRIA = "geometria_finestra"
 
 
 def palette_preferita() -> Palette:
-    """
-    Il tema scelto l'ultima volta, da QSettings("VAB-CM", "VESTA") --
-    stessa chiave che finestra.py rilegge/riscrive nel toggle. Centralizzata
-    qui perche' app.py e finestra.py devono leggerla allo stesso modo: e'
-    gia' successo che due copie della stessa lettura divergessero (vedi il
-    commento su Config.pubblica()["limiti"]).
-    """
     from PySide6.QtCore import QSettings
     valore = QSettings("VAB-CM", "VESTA").value(NOME_IMPOSTAZIONE_TEMA)
     return SCURA if valore == "scuro" else CHIARA
 
 
-# =============================================================================
-# TIPOGRAFIA
-# =============================================================================
-
-# Nomi di famiglia predefiniti nel caso i file non siano stati bundlati (per
-# esempio in sviluppo, prima del passo di build che li scarica). L'app deve
-# restare presentabile anche cosi', non deve mai bloccarsi per un font mancante.
 _RIPIEGO_SERIF = "Georgia, 'Times New Roman', serif"
 _RIPIEGO_SANS = "'Segoe UI', 'Helvetica Neue', sans-serif"
 _RIPIEGO_MONO = "'Cascadia Mono', Consolas, 'Courier New', monospace"
@@ -233,16 +152,6 @@ class Tipografia:
 
 
 def carica_tipografia() -> Tipografia:
-    """
-    Carica IBM Plex Serif/Sans/Mono da file statici bundlati, se presenti.
-    Mai da rete: l'app deve aprirsi anche offline, il primo giorno in sede.
-
-    Se la cartella dei font manca (sviluppo locale, build senza il passo di
-    bundling) si ripiega su una pila di sistema equivalente: l'interfaccia
-    resta leggibile, solo meno caratteristica -- e i numeri peggiorano, perche'
-    Georgia ha le cifre di vecchio stile, di altezza disuguale. Per questo
-    app.py chiede comunque le cifre allineate come caratteristica OpenType.
-    """
     famiglie: Dict[str, List[str]] = {}
     if CARTELLA_FONT.is_dir():
         for f in sorted(CARTELLA_FONT.glob("*.ttf")) + sorted(CARTELLA_FONT.glob("*.otf")):
@@ -257,14 +166,10 @@ def carica_tipografia() -> Tipografia:
                     famiglie.setdefault(chiave, []).append(nome)
 
     def _scegli(chiave: str, ripiego: str) -> str:
-        # Il nome piu' corto, non il primo caricato: Qt registra i pesi non
-        # standard come famiglie a se' ("IBM Plex Sans Medium" accanto a "IBM
-        # Plex Sans"), e i file si leggono in ordine alfabetico, dove Medium
-        # viene prima di Regular. Prendendo nomi[0] tutta l'interfaccia --
-        # non solo i titoli -- finiva disegnata in Medium.
         nomi = famiglie.get(chiave)
         if not nomi:
             return ripiego
+        # il nome piu' corto: Qt registra "IBM Plex Sans Medium" come famiglia a se'
         base = min(sorted(nomi), key=len)
         return f"'{base}', {ripiego}"
 
@@ -276,26 +181,13 @@ def carica_tipografia() -> Tipografia:
 
 
 def spazia(widget: QWidget, em: float) -> None:
-    """
-    La spaziatura fra lettere, che in QSS non esiste. `em` nelle stesse unita'
-    del web: --tracking-wide 0.06, --tracking-wider 0.14.
-    """
     font = widget.font()
     font.setLetterSpacing(QFont.PercentageSpacing, 100 + em * 100)
     widget.setFont(font)
 
 
-# =============================================================================
-# ELEVAZIONE -- --shadow-sm/md/lg, che QSS non sa fare
-# =============================================================================
-
-# (scostamento verticale, raggio di sfocatura, moltiplicatore di opacita')
 _OMBRE = {"sm": (1, 4, 0.7), "md": (6, 22, 1.0), "lg": (10, 38, 1.3)}
 
-# Margine minimo che il layout contenitore deve lasciare perche' l'ombra non
-# venga tagliata. Chi mette una card in un layout stretto e non lo rispetta
-# vede l'ombra sparire su un lato: non e' un dettaglio estetico, e' il motivo
-# per cui i margini delle pagine sono quelli che sono.
 MARGINE_OMBRA = {"sm": S1, "md": S3, "lg": S5}
 
 
@@ -310,12 +202,7 @@ def applica_ombra(widget: QWidget, palette: Palette, livello: str = "md") -> Non
     widget.setGraphicsEffect(effetto)
 
 
-# =============================================================================
-# FOGLIO DI STILE
-# =============================================================================
-
 def foglio_qss(p: Palette, tipo: Tipografia) -> str:
-    """Il QSS applicato a tutta l'applicazione. Selettori per objectName."""
     freccia_su = _url(CARTELLA_RISORSE / "freccia_su.png")
     freccia_giu = _url(CARTELLA_RISORSE / "freccia_giu.png")
     return f"""
@@ -642,14 +529,6 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
 
 
 def colore_fascia(p: Palette, classe: str) -> Dict[str, object]:
-    """
-    (velatura di sfondo, colore della parola, pulsa?) per lo stato dato.
-
-    Non un colore pieno con sopra il testo bianco: nel web la fascia era una
-    velatura al 12-22% e la PAROLA portava il colore semantico. Un CALMO in
-    bianco su verde acceso e' un semaforo; un CALMO verde su verde velato e'
-    un'informazione.
-    """
     voce = FASCIA_STILI.get(classe, FASCIA_STILI["fermo"])
     return {
         "sfondo": getattr(p, str(voce["velo"])),

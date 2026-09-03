@@ -1,25 +1,6 @@
+# Qt Rich Text capisce un sottoinsieme di HTML4/CSS2: niente border-radius ne' box-shadow
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/guida_contenuto.py
-Il testo della Guida, portato da vesta/web/index.html (sezioni g1-g13).
-
-Due tagli rispetto al web, entrambi dovuti alla stessa decisione -- VESTA e'
-tornata un'app a un solo PC, senza accesso in rete:
-  - la sezione 7 "Guardarla da un altro computer" (chiave di accesso,
-    ascolta_lan) sparisce per intero: non esiste piu' niente da spiegare;
-  - in "8. Che riparta da sola" il riferimento a /api/salute (un endpoint
-    HTTP che non esiste piu') e' sostituito dalla sola difesa che resta
-    valida qui: il battito quotidiano.
-  - in "11. Se qualcosa non va" la riga sulla porta occupata diventa la sua
-    controparte nativa: l'avviso di istanza gia' in esecuzione.
-
-Qt Rich Text (il motore dietro QTextBrowser) capisce un sottoinsieme di
-HTML4/CSS2: niente border-radius, niente box-shadow, ma tabelle e blocchi con
-sfondo colorato si' -- e' quello che uso qui per i riquadri "rilievo" del web.
-I colori dei riquadri dipendono dal tema (chiaro/scuro), percio' il modulo
-non tiene HTML statico: espone `sezioni_html(palette)`, che lo genera.
-"""
 
 from __future__ import annotations
 
@@ -27,8 +8,6 @@ from typing import List, Tuple
 
 from .stile import Palette
 
-# (ancora, etichetta breve per l'indice) -- stesso ordine del nav del web,
-# meno la voce 7.
 INDICE: List[Tuple[str, str]] = [
     ("g1", "Che cos'e'"),
     ("g2", "Come decide"),
@@ -68,8 +47,6 @@ def _tabella(p: Palette, intestazioni: List[str], righe: List[List[str]]) -> str
 
 
 def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
-    """(ancora, etichetta, html) per ogni sezione -- vedi INDICE per l'ordine."""
-
     g1 = f"""
     <h3><a name="g1"></a>1. Che cos'e', e che cosa non e'</h3>
     <p>VESTA guarda un settore fisso di bosco con una telecamera ferma, analizza
@@ -361,8 +338,6 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
 
 
 def testo_completo_html(p: Palette, tipo_serif: str, tipo_sans: str) -> str:
-    """Un unico documento HTML per il QTextBrowser, con l'indice caricato a
-    parte in un QListWidget (vedi pagine/guida.py)."""
     corpo = "".join(html for _, _, html in sezioni_html(p))
     return f"""
     <html><body style="font-family:{tipo_sans}; color:{p.testo};">

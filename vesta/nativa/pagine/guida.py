@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/pagine/guida.py
-La Guida: indice a sinistra, testo a destra. Un solo QTextBrowser con tutte
-le sezioni gia' dentro (niente ricarica al clic, e' testo statico) e un
-QListWidget che scorre al capitolo -- replica `.indice` del web.
-"""
 
 from __future__ import annotations
 

@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/notifiche.py
-Allerta su Telegram, con la foto e i dati che servono alla squadra.
-
-COSA DEVE CONTENERE UN'ALLERTA UTILE
-------------------------------------
-Non "rilevato fumo". Una squadra che riceve la notifica alle 3 di notte deve
-capire in dieci secondi DOVE guardare e QUANTO fidarsi:
-
-    - azimut in gradi bussola dalla postazione (da calibrare una volta)
-    - da quanti minuti il fenomeno persiste
-    - quante conferme su quanti cicli
-    - il punteggio della verifica temporale, non solo quello della rete
-    - la foto con il riquadro disegnato sopra
-
-L'invio e' sempre "a prova di fallimento": se Telegram non risponde,
-l'evento resta comunque nello storico e l'interfaccia lo segna come
-non consegnato. Un'allerta persa non deve mai diventare un evento perso.
-"""
 
 from __future__ import annotations
 
@@ -50,7 +31,6 @@ class NotificatoreTelegram:
         self.invio_reale = invio_reale
         self.postazione = postazione
 
-    # -- stato ---------------------------------------------------------------
 
     @property
     def configurato(self) -> bool:
@@ -60,20 +40,13 @@ class NotificatoreTelegram:
         return {"configurato": self.configurato, "invio_reale": self.invio_reale,
                 "chat_id": self.chat_id or None}
 
-    # -- messaggio -----------------------------------------------------------
 
     def componi(self, evento: Dict[str, Any]) -> str:
         istante = evento.get("istante")
         if isinstance(istante, datetime):
             istante = istante.strftime("%d/%m/%Y %H:%M")
 
-        # Quattro messaggi diversi, quattro intestazioni diverse. Prima erano
-        # tutti "ALLERTA FUMO": il collaudo del pulsante e il guasto della
-        # telecamera arrivavano ai volontari identici a un incendio vero.
         if evento.get("battito"):
-            # Due intestazioni per lo stesso messaggio quotidiano: dire
-            # "TUTTO REGOLARE" sopra la riga "telecamera muta da 47 cicli"
-            # insegna a non leggere il resto.
             sano = evento.get("battito_ok", True)
             return "\n".join([
                 "\U0001F7E2 *VESTA -- TUTTO REGOLARE*" if sano
@@ -134,7 +107,6 @@ class NotificatoreTelegram:
         righe.append("_Sistema di supporto: verificare sempre prima di muovere la squadra._")
         return "\n".join(righe)
 
-    # -- invio ---------------------------------------------------------------
 
     def invia(self, evento: Dict[str, Any], immagine: Optional[Path] = None) -> EsitoInvio:
         testo = self.componi(evento)
@@ -173,7 +145,6 @@ class NotificatoreTelegram:
         return EsitoInvio(False, dettaglio)
 
     def prova(self) -> EsitoInvio:
-        """Messaggio di collaudo, per verificare token e chat prima del turno."""
         return self.invia({
             "istante": datetime.now(), "azimut": None, "conteggio": 0,
             "minuti_persistenza": 0, "confidenza_a": 0.0, "punteggio_b": 0.0,
@@ -182,32 +153,6 @@ class NotificatoreTelegram:
 
 
 class CodaInvio:
-    """
-    Il postino: un filo suo che consegna, cosi' il motore non aspetta.
-
-    PERCHE' NON SI PUO' SPEDIRE DAL FILO DEL MOTORE
-    -----------------------------------------------
-    `invia()` fa tre tentativi con 20 secondi di timeout ciascuno e due pause
-    di 2 e 4 secondi in mezzo: nel caso peggiore -- rete che accetta il
-    pacchetto e non risponde mai, che e' il modo tipico in cui cade una
-    connessione mobile -- sono 66 secondi. Il ciclo di VESTA dura 60. Cioe'
-    proprio l'allerta piu' importante, quella che parte mentre la linea sta
-    andando giu', faceva saltare il fotogramma successivo dell'incendio in
-    corso.
-
-    Adesso il motore deposita e va avanti. La consegna, e i suoi minuti di
-    tentativi, avvengono qui.
-
-    PERCHE' LA CODA E' IN MEMORIA E NON SU DISCO
-    --------------------------------------------
-    Una coda su SQLite sopravvivrebbe a un blackout. Ma un'allerta antincendio
-    non ha senso di essere recapitata otto ore dopo, al riavvio del mattino:
-    diventa rumore e insegna a ignorare le notifiche. Quello che deve
-    sopravvivere e' il *verbale*, e quello sta gia' nello storico, scritto
-    prima ancora di provare a spedire. Qui si difende dal guasto realistico --
-    la linea giu' per qualche minuto -- riprovando fino a `minuti_max`.
-    """
-
     def __init__(self, notificatore: "NotificatoreTelegram",
                  minuti_max: float = 15.0, capienza: int = 50) -> None:
         self.notificatore = notificatore
@@ -220,7 +165,6 @@ class CodaInvio:
         self.alla_consegna: Optional[Callable[[Dict[str, Any], EsitoInvio], None]] = None
         self.ultimo_esito: Optional[EsitoInvio] = None
 
-    # -- ciclo di vita -------------------------------------------------------
 
     def avvia(self) -> None:
         if self._filo and self._filo.is_alive():
@@ -232,23 +176,19 @@ class CodaInvio:
     def ferma(self, attesa: float = 3.0) -> None:
         self._ferma.set()
         try:
-            self._coda.put_nowait(None)      # sveglia il filo se sta aspettando
+            self._coda.put_nowait(None)
         except queue.Full:
             pass
         if self._filo:
             self._filo.join(timeout=attesa)
 
-    # -- deposito ------------------------------------------------------------
 
     def accoda(self, evento: Dict[str, Any], immagine: Optional[Path] = None) -> bool:
-        """Deposita e torna subito. False solo se la coda e' piena."""
         self.avvia()
         try:
             self._coda.put_nowait((evento, immagine))
             return True
         except queue.Full:
-            # Cinquanta messaggi non consegnati vuol dire che Telegram e' giu'
-            # da un'ora: accumularne altri non aiuta nessuno e mangia memoria.
             print("[telegram] coda piena: messaggio scartato dalla consegna "
                   "(resta comunque nello storico)")
             return False
@@ -257,7 +197,6 @@ class CodaInvio:
     def in_attesa(self) -> int:
         return self._coda.qsize()
 
-    # -- consegna ------------------------------------------------------------
 
     def _giro(self) -> None:
         while not self._ferma.is_set():
@@ -270,7 +209,7 @@ class CodaInvio:
             evento, immagine = voce
             try:
                 esito = self._consegna(evento, immagine)
-            except Exception as exc:                 # niente ferma il postino
+            except Exception as exc:
                 esito = EsitoInvio(False, f"{type(exc).__name__}: {exc}")
             self.ultimo_esito = esito
             if self.alla_consegna:
@@ -288,8 +227,6 @@ class CodaInvio:
                 return esito
             if self._ferma.is_set() or time.monotonic() >= scadenza:
                 return esito
-            # Trenta secondi fra un giro e l'altro: la linea di casa torna in
-            # quell'ordine di tempo, e nel frattempo il motore non e' fermo.
             if self._ferma.wait(30.0):
                 return esito
 

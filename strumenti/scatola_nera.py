@@ -1,66 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- strumenti/scatola_nera.py
-Il registratore di bordo: tutto quello che e' stato detto e fatto.
-
-    vesta.py scatola                 la conversazione in corso
-    vesta.py scatola --apri          e la apre nel browser
-    vesta.py scatola --tutte         tutte le conversazioni del progetto
-    vesta.py scatola --sessione ID   una conversazione precisa
-    vesta.py scatola --senza-esiti   solo le decisioni, niente output dei comandi
-
-PERCHE' ESISTE
---------------
-Il codice di VESTA dice **cosa** fa. Non dice perche' la soglia del singolo
-fotogramma non si alza, perche' l'avvio automatico non e' un collegamento nella
-cartella Esecuzione automatica, perche' FLAME e' stato scartato e Pyronear no.
-Quelle ragioni stanno nelle conversazioni, e le conversazioni stanno in
-`~/.claude/projects/`: una cartella che non e' dentro il progetto, che nessuno
-sa di avere, che non viene copiata quando si copia VESTA su un'altra macchina e
-che sparisce se si ripulisce lo stato di Claude Code.
-
-Cioe': **il ragionamento dietro ogni scelta e' oggi la parte meno protetta del
-progetto.** Questo strumento lo tira dentro la cartella di VESTA, in due file
-che si leggono anche fra dieci anni e senza internet.
-
-I DUE REGISTRATORI, COME SUGLI AEREI
-------------------------------------
-Un aereo di linea non ha una scatola nera: ne ha due, e registrano cose diverse.
-
-  CVR -- il registratore delle voci.  Qui: i messaggi. Cosa e' stato chiesto e
-         cosa e' stato risposto. E' la parte corta -- meno di mezzo megabyte su
-         diciassette -- ed e' quella che conta.
-
-  FDR -- il registratore dei dati di volo.  Qui: ogni comando eseguito, con i
-         suoi parametri e il suo esito. E' la parte grossa, e serve per
-         rispondere a "ma questa cosa e' stata provata davvero?".
-
-Tenerli distinti e' il punto: il verbale si legge, i dati si consultano.
-
-E poi c'e' la terza cosa, che sull'aereo non c'e' perche' la scrive la
-commissione d'inchiesta dopo: **com'e' andata.** Una cronologia di mille voci
-in fila non risponde a "questa cosa e' finita bene?" -- bisogna leggersele
-tutte. Per questo la conversazione viene tagliata in capitoli, uno per ogni
-cosa chiesta da una persona, e di ognuno si dice cosa e' successo dopo: quante
-azioni, quanti comandi falliti, quali file toccati, che numero hanno dato le
-prove, che commit ne e' uscito. Quei conti vengono dai fatti registrati, non
-dal racconto che ne ho fatto io: e' l'unica parte della scatola nera che non
-posso addolcire.
-
-Di serie si registra **la conversazione in corso** e basta, perche' quella e'
-la domanda che si fa: questa chat, cosa ti ho detto, cosa hai fatto, com'e'
-andata. Le altre restano a un'opzione di distanza (`--tutte`).
-
-COSA NON FINISCE DENTRO
------------------------
-Le trascrizioni contengono quello che si e' scritto durante il lavoro, e li'
-dentro possono esserci una password RTSP o un token Telegram copiato per
-sbaglio. La scatola nera li maschera prima di scrivere. Non e' una promessa
-assoluta -- e' un filtro su quello che in questo progetto puo' davvero
-comparire -- e la cartella resta fuori da git per la stessa ragione per cui ci
-sta fuori `config.json`.
-"""
 
 from __future__ import annotations
 
@@ -77,46 +16,23 @@ from typing import Any, Dict, List, Optional
 RADICE = Path(__file__).resolve().parent.parent
 CARTELLA = RADICE / "scatola-nera"
 
-# Quanto di un esito si conserva nella pagina leggibile. Il file JSON tiene
-# tutto: qui si taglia perche' un `ls -la` di trecento righe, riportato per
-# intero mille volte, rende la pagina illeggibile e pesante senza aggiungere
-# niente a quello che si va a cercare.
 TAGLIO_ESITO = 1600
 
 
-# =============================================================================
-# DOVE STANNO LE TRASCRIZIONI
-# =============================================================================
-
 def cartella_sessioni(progetto: Path = RADICE) -> Path:
-    """
-    Claude Code tiene le trascrizioni in ~/.claude/projects/<percorso-storpiato>,
-    dove lo storpiamento e' "ogni carattere che non e' una lettera o una cifra
-    diventa un trattino".  C:\\Users\\Tommaso Pieri\\Desktop\\VESTA diventa
-    C--Users-Tommaso-Pieri-Desktop-VESTA.
-    """
     slug = re.sub(r"[^A-Za-z0-9]", "-", str(progetto.resolve()))
     return Path.home() / ".claude" / "projects" / slug
 
 
 def sessioni(cartella: Optional[Path] = None) -> List[Path]:
-    """Le trascrizioni, dalla piu' vecchia alla piu' recente."""
     c = cartella or cartella_sessioni()
     if not c.is_dir():
         return []
     return sorted(c.glob("*.jsonl"), key=lambda f: f.stat().st_mtime)
 
 
-# =============================================================================
-# MASCHERATURA
-# =============================================================================
-
-# Un token di @BotFather: numero di bot, due punti, trentacinque caratteri.
 _TOKEN_TELEGRAM = re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{30,}\b")
-# rtsp://utente:password@indirizzo -- la sola forma in cui in questo progetto
-# una password puo' comparire in una riga di comando o in un file di config.
 _URL_CON_PASSWORD = re.compile(r"(\w+://[^\s:/@]+):([^\s@]+)@")
-# "telegram_token": "...", chiave_accesso=..., e simili
 _CAMPO_SEGRETO = re.compile(
     r"((?:token|password|chiave_accesso|api_key)[\"']?\s*[:=]\s*[\"']?)([^\"',}\s]{8,})",
     re.IGNORECASE)
@@ -130,10 +46,6 @@ def maschera(testo: str) -> str:
     return _CAMPO_SEGRETO.sub(r"\1***", testo)
 
 
-# =============================================================================
-# LETTURA
-# =============================================================================
-
 def _testo(blocco: Dict[str, Any]) -> str:
     t = blocco.get("type")
     if t == "text":
@@ -144,14 +56,6 @@ def _testo(blocco: Dict[str, Any]) -> str:
 
 
 def _parametri(input_: Any) -> str:
-    """
-    I parametri di un comando, leggibili.
-
-    Con `json.dumps` il contenuto di un file scritto diventa una riga sola con
-    dentro migliaia di `\\n` letterali: proprio dove serve vedere cos'e' stato
-    scritto, non si legge niente. Qui ogni parametro e' un blocco, e i valori
-    su piu' righe restano su piu' righe.
-    """
     if not isinstance(input_, dict):
         return json.dumps(input_, ensure_ascii=False)
     righe = []
@@ -184,17 +88,6 @@ def _esito(blocco: Dict[str, Any]) -> str:
 
 
 def _genere_utente(record: Dict[str, Any]) -> str:
-    """
-    Distingue quello che ha scritto una persona da quello che il programma si
-    e' infilato da solo nella conversazione con lo stesso ruolo.
-
-    Serve a rispondere a "cosa ti ho detto". In una sessione lunga le righe con
-    ruolo `user` sono in larga maggioranza notifiche di lavori finiti, riassunti
-    automatici del contesto e comandi barra: contarle tutte come parole
-    dell'utente rende la domanda senza risposta. Il criterio non e' il testo --
-    che si puo' sempre imitare -- ma il campo che Claude Code scrive in ogni
-    riga: `origin.kind == "human"`.
-    """
     if (record.get("origin") or {}).get("kind") == "human":
         return "richiesta"
     if record.get("isCompactSummary"):
@@ -203,13 +96,6 @@ def _genere_utente(record: Dict[str, Any]) -> str:
 
 
 def leggi(percorso: Path) -> Dict[str, Any]:
-    """
-    Una sessione: i suoi eventi in ordine, gia' mascherati.
-
-    Righe illeggibili si saltano invece di far fallire tutto. Una scatola nera
-    che si rifiuta di aprirsi perche' un byte e' storto non serve a niente:
-    quello che si puo' leggere si legge.
-    """
     eventi: List[Dict[str, Any]] = []
     esiti: Dict[str, Dict[str, Any]] = {}
     saltate = 0
@@ -227,9 +113,6 @@ def leggi(percorso: Path) -> Dict[str, Any]:
             messaggio = d.get("message")
             if not isinstance(messaggio, dict):
                 continue
-            # Il file contiene anche i rami abbandonati: quando si torna
-            # indietro e si riprova, le stesse righe ricompaiono piu' avanti.
-            # Senza questo la stessa domanda risulta fatta due volte.
             uuid = d.get("uuid")
             if uuid:
                 if uuid in visti:
@@ -288,18 +171,6 @@ def leggi(percorso: Path) -> Dict[str, Any]:
     }
 
 
-# =============================================================================
-# COM'E' ANDATA
-# =============================================================================
-#
-# La cronologia da sola non risponde a "com'e' andata": sono migliaia di voci
-# in fila, e per sapere se una richiesta e' finita bene bisogna leggersele
-# tutte. Qui la sessione viene tagliata in capitoli -- uno per ogni cosa
-# chiesta da una persona -- e di ognuno si dice cosa e' successo dopo, preso
-# dai fatti registrati e non da come l'ho raccontato: quali file sono stati
-# toccati, quali comandi sono falliti, che numero hanno dato le prove, quali
-# commit sono usciti.
-
 _CHIUSURE_FINTE = ("You've hit your session limit", "No response requested",
                    "[Request interrupted", "Ho raggiunto il mio limite di utilizzo")
 _FILE_TOCCATO = re.compile(r"^(?:file_path|notebook_path): (.+)$", re.MULTILINE)
@@ -313,7 +184,6 @@ def _riassunto_richiesta(testo: str, quanto: int = 300) -> str:
 
 
 def capitoli(sessione: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Un capitolo per ogni richiesta di una persona, con com'e' finita."""
     fette: List[Dict[str, Any]] = []
     corrente: Optional[Dict[str, Any]] = None
 
@@ -343,12 +213,7 @@ def capitoli(sessione: Dict[str, Any]) -> List[Dict[str, Any]]:
             for m in _PROVE.finditer(esito):
                 ultima = (int(m.group(1)), int(m.group(2)))
             if ultima:
-                prove = ultima            # vale l'ultima passata, non la prima
-        # "Com'e' finita" e' l'ultima cosa che ho detto, ma non una riga messa
-        # li' dal programma. Chiusure come "No response requested." o
-        # "You've hit your session limit" hanno il mio ruolo e non le ho scritte
-        # io: farle passare per la conclusione del lavoro sarebbe falso. La
-        # lista e' quella che si e' vista davvero, non una garanzia.
+                prove = ultima
         risposte = [e["testo"] for e in f["dopo"]
                     if e["genere"] == "messaggio" and e.get("chi") == "assistant"]
         piene = [r for r in risposte
@@ -370,10 +235,6 @@ def capitoli(sessione: Dict[str, Any]) -> List[Dict[str, Any]]:
         })
     return capitoli_
 
-
-# =============================================================================
-# SCRITTURA
-# =============================================================================
 
 def _quando(iso: str) -> str:
     try:
@@ -514,7 +375,6 @@ applica();
 
 
 def _taglia(testo: Optional[str]) -> str:
-    """Nella pagina si taglia; nel JSON no. Il taglio si dichiara, non si nasconde."""
     testo = testo or ""
     if len(testo) <= TAGLIO_ESITO:
         return testo
@@ -595,8 +455,6 @@ def _capitolo_html(c: Dict[str, Any]) -> str:
         break
     durata = _durata(c["quando"], c["fino"])
     if durata:
-        # E' tempo trascorso, non tempo lavorato: dentro ci sono anche le pause
-        # e le notti. Detto qui, invece di lasciarlo credere.
         segni.append(f'<span class="segno" title="tempo trascorso fra la richiesta '
                      f'e l\'ultima azione, pause comprese">{durata}</span>')
 
@@ -625,7 +483,6 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
     for s in archivio:
         eventi = s["eventi"]
         capi = capitoli(s)
-        # L'ancora lega il capitolo al punto esatto della cronologia.
         indice = 0
         for e in eventi:
             if e["genere"] == "richiesta":
@@ -719,18 +576,7 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
     return destinazione
 
 
-# =============================================================================
-# COMANDO
-# =============================================================================
-
 def _scegli(trovate: List[Path], tutte: bool, quale: Optional[str]) -> List[Path]:
-    """
-    Di serie: **solo la conversazione in corso**, che e' quella l'ultima toccata.
-
-    E' la domanda che si fa davvero -- "questa chat: cosa ti ho detto, cosa hai
-    fatto, com'e' andata" -- e mettere in fila anche le sessioni di settimane
-    fa la annega. Le altre restano a un'opzione di distanza.
-    """
     if tutte:
         return trovate
     if quale:

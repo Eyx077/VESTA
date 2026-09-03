@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- strumenti/setup.py
-Prepara la macchina: verifica cosa c'e', scarica i pesi, esporta in ONNX.
-
-    python -m strumenti.setup                 verifica e basta
-    python -m strumenti.setup --scarica       scarica i pesi ONNX
-    python -m strumenti.setup --elenco        mostra i rilasci disponibili
-
-Scarica solo l'ONNX: VESTA gira su onnxruntime e non ha piu' un backend
-PyTorch, quindi i .pt non servono a niente su questa macchina. Il fine-tuning
-si fa su Colab, che esporta gia' in ONNX.
-
-I PESI
-------
-Vengono da Pyronear, associazione francese che gestisce una rete di telecamere
-antincendio insieme ai vigili del fuoco (SDIS). Licenza Apache-2.0: si possono
-usare, modificare e ridistribuire anche in un progetto come questo.
-
-Sono addestrati su fumo ripreso da TORRI DI AVVISTAMENTO -- telecamera fissa,
-pennacchio lontano, incendio nascente. E' esattamente il dominio di VESTA, ed
-e' il motivo per cui non ha senso partire da dataset ripresi da drone.
-"""
 
 from __future__ import annotations
 
@@ -35,10 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from vesta import config as cfgmod
 from vesta.config import CARTELLA_PESI, PESI_DISPONIBILI, PESI_PREDEFINITI, Config
 
-
-# =============================================================================
-# VERIFICA
-# =============================================================================
 
 def verifica() -> dict:
     d = cfgmod.diagnostica()
@@ -85,10 +59,6 @@ def pesi_presenti() -> list:
             if p.is_file() and (p.suffix in {".pt", ".onnx"} or p.name.endswith(".tar.gz"))]
 
 
-# =============================================================================
-# SCARICAMENTO
-# =============================================================================
-
 def scarica(nome_pesi: str = PESI_PREDEFINITI) -> list:
     try:
         from huggingface_hub import hf_hub_download
@@ -128,32 +98,6 @@ def scarica(nome_pesi: str = PESI_PREDEFINITI) -> list:
     return scaricati
 
 
-# =============================================================================
-# FIgLib -- SEQUENZE DI INCENDI VERI
-# =============================================================================
-#
-# FIgLib (Fire Ignition images Library) e' l'archivio di HPWREN / UC San Diego:
-# 521 sequenze di incendi VERI ripresi da torri di avvistamento a telecamera
-# FISSA, un fotogramma al minuto, 40 minuti prima e 40 dopo la comparsa del
-# pennacchio. E' la stessa cadenza di VESTA e lo stesso identico problema.
-#
-# Serve a due cose che senza dati veri non si possono fare:
-#   1. MISURARE dopo quanti minuti VESTA se ne accorge (il riferimento
-#      pubblico e' SmokeyNet: 3,12 minuti medi su questo stesso archivio);
-#   2. DIMOSTRARE il sistema a chi deve deciderne l'acquisto, senza avere
-#      ancora una telecamera.
-#
-# Il nome del file porta l'istante di riferimento:
-#     <timestamp>_<scarto_in_SECONDI_dalla_comparsa_del_pennacchio>.jpg
-#     1591898161_-02400.jpg   ->  40 minuti PRIMA
-#     1591900561_+00000.jpg   ->  comparsa del pennacchio
-# Attenzione: lo scarto e' in SECONDI, non in fotogrammi.
-#
-# Il CDN ha la protezione anti-hotlink: senza l'intestazione Referer risponde
-# 403 a qualunque richiesta, indice compreso.
-#
-# CONDIZIONE D'USO: il lavoro derivato deve citare https://www.hpwren.ucsd.edu/
-
 FIGLIB_BASE = "https://cdn.hpwren.ucsd.edu/HPWREN-FIgLib-Data/"
 FIGLIB_CREDITO = "https://www.hpwren.ucsd.edu/"
 FIGLIB_INTESTAZIONI = {
@@ -161,7 +105,6 @@ FIGLIB_INTESTAZIONI = {
     "Referer": "https://www.hpwren.ucsd.edu/FIgLib/",
 }
 
-# Sequenze diurne con pennacchio ben visibile.
 FIGLIB_CONSIGLIATE = [
     "20190610_FIRE_bh-w-mobo-c",
     "20170520_FIRE_lp-s-iqeye",
@@ -174,7 +117,6 @@ def cartella_figlib() -> Path:
 
 
 def figlib_elenco(limite: int = 0) -> list:
-    """Nomi delle sequenze disponibili, letti dall'indice del CDN."""
     import re
     import requests
     r = requests.get(FIGLIB_BASE + "index.html", headers=FIGLIB_INTESTAZIONI, timeout=30)
@@ -185,7 +127,6 @@ def figlib_elenco(limite: int = 0) -> list:
 
 
 def _scarica_file(url: str, destinazione: Path, etichetta: str) -> Path:
-    """Con barra di avanzamento. Se il file c'e' gia', non lo riscarica."""
     import requests
     if destinazione.exists() and destinazione.stat().st_size > 0:
         print(f"    {etichetta}: archivio gia' presente")
@@ -204,7 +145,7 @@ def _scarica_file(url: str, destinazione: Path, etichetta: str) -> Path:
                     continue
                 q = int(30 * fatto / totale)
                 if q == ultimo_passo:
-                    continue      # senza questo un log su file cresce di 60.000 righe
+                    continue
                 ultimo_passo = q
                 barra = "#" * q + "." * (30 - q)
                 testa = "\r    " if interattivo else "    "
@@ -218,17 +159,6 @@ def _scarica_file(url: str, destinazione: Path, etichetta: str) -> Path:
 
 
 def figlib_campione(quante: int) -> list:
-    """
-    Sceglie N sequenze distribuite su tutto l'elenco invece delle prime N.
-
-    Le prime N sarebbero quasi tutte del 2016 e di poche telecamere: un
-    benchmark fatto su quelle misura una manciata di postazioni, non il
-    problema. Prendendole a passo costante lungo l'elenco -- che e' ordinato
-    per data -- si attraversano nove anni, stagioni e telecamere diverse.
-
-    Le tre consigliate ci sono sempre: sono quelle su cui e' stata presa la
-    prima misura, e toglierle renderebbe incomparabili i numeri di prima.
-    """
     nomi = figlib_elenco()
     scelte = [n for n in FIGLIB_CONSIGLIATE if n in nomi]
     restanti = [n for n in nomi if n not in scelte]
@@ -240,17 +170,6 @@ def figlib_campione(quante: int) -> list:
 
 
 def _appiattisci(radice: Path, nome: str) -> None:
-    """
-    Porta la cartella della sequenza al primo livello, da dovunque sia finita.
-
-    Gli archivi FIgLib non hanno tutti la stessa forma. Quelli fino al 2023
-    contengono direttamente <sequenza>/*.jpg; quelli piu' recenti la
-    seppelliscono sotto Data/HPWREN-FIgLib/HPWREN-FIgLib-Data/<sequenza>/.
-    Prima questo caso veniva riportato come "l'archivio non conteneva la
-    cartella attesa": i fotogrammi erano stati scaricati e scompattati, e li
-    dichiaravamo mancanti. Sei sequenze su trenta, tutte dal 2024 in poi --
-    cioe' proprio le piu' utili, riprese con le telecamere di adesso.
-    """
     destinazione = radice / nome
     if destinazione.exists() and any(destinazione.glob("*.jpg")):
         return
@@ -259,8 +178,6 @@ def _appiattisci(radice: Path, nome: str) -> None:
     if trovata is None:
         return
     trovata.rename(destinazione)
-    # Le cartelle intermedie restano vuote: vanno via, o la prossima
-    # rglob() le ritrova e la cartella dati si riempie di gusci.
     genitore = trovata.parent
     while genitore != radice and genitore.is_relative_to(radice):
         try:
@@ -271,10 +188,6 @@ def _appiattisci(radice: Path, nome: str) -> None:
 
 
 def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
-    """
-    Scarica e scompatta in VESTA-dati/figlib/<sequenza>/: cartelle piatte di
-    .jpg, che e' esattamente il formato che strumenti/collauda.py si aspetta.
-    """
     import tarfile
     sequenze = list(sequenze or FIGLIB_CONSIGLIATE)
     radice = cartella_figlib()
@@ -295,8 +208,6 @@ def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
         try:
             _scarica_file(f"{FIGLIB_BASE}Tar/{nome}.tgz", archivio, nome)
             with tarfile.open(archivio, "r:gz") as t:
-                # filter="data" impedisce a un archivio di scrivere fuori
-                # dalla propria cartella. Su Python < 3.12 non esiste.
                 try:
                     t.extractall(radice, filter="data")
                 except TypeError:
@@ -327,10 +238,6 @@ def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
         print(f"\n  Fatto. Credito dovuto a {FIGLIB_CREDITO} (vedi figlib/FONTE.txt)\n")
     return pronte
 
-
-# =============================================================================
-# CLI
-# =============================================================================
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Preparazione dell'ambiente per Project VESTA")

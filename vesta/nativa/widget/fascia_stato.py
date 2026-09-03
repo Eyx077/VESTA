@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/widget/fascia_stato.py
-La fascia di stato: l'unica cosa che deve leggersi dall'altra parte della
-stanza. Fissa sopra ogni schermata (vedi finestra.py), pallino che pulsa solo
-dove conta guardare -- IN OSSERVAZIONE e ALLERTA, non negli stati stabili.
-
-Il colore e' una VELATURA, non una lastra: nel web `.fascia.calmo` era uno
-sfondo al 12% e la parola portava il verde semantico. Il porting l'aveva
-tradotto in verde pieno con sopra il testo bianco, che e' un semaforo: si
-legge da lontano ma grida uguale in tutti e cinque gli stati, e quando poi
-arriva l'allerta vera non c'e' piu' niente in riserva per distinguerla.
-"""
 
 from __future__ import annotations
 
@@ -25,7 +13,7 @@ from ..stato import Operativo
 from ..stile import S4, S5, S6, Palette, colore_fascia, spazia
 from .colonna import Colonna
 
-LARGHEZZA_SPIEGA_CH = 46   # --fascia-spiega{max-width:46ch}
+LARGHEZZA_SPIEGA_CH = 46
 
 
 class _Pallino(QFrame):
@@ -59,10 +47,6 @@ class FasciaStato(QFrame):
         self.setObjectName("Fascia")
         self._palette = palette
 
-        # La fascia occupa tutta la larghezza -- il filo sotto deve arrivare
-        # da bordo a bordo -- ma il suo contenuto sta nella stessa colonna del
-        # resto, altrimenti su un monitor largo la parola finisce a sinistra
-        # e l'orario a due metri di distanza.
         esterno = QHBoxLayout(self)
         esterno.setContentsMargins(0, 0, 0, 0)
         esterno.setSpacing(0)
@@ -80,7 +64,7 @@ class FasciaStato(QFrame):
         self._parola = QLabel("FERMO", self)
         self._parola.setObjectName("FasciaParola")
         self._parola.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
-        spazia(self._parola, 0.06)          # --tracking-wide
+        spazia(self._parola, 0.06)
         riga.addWidget(self._parola, 0, Qt.AlignVCenter)
 
         self._spiega = QLabel("", self)
@@ -97,12 +81,6 @@ class FasciaStato(QFrame):
         self.imposta_palette(palette)
 
     def _limita_spiegazione(self) -> None:
-        """
-        I 46 caratteri del web. Una riga di testo lunga quanto un monitor non
-        si legge: l'occhio perde il capo della riga successiva. Qui la misura
-        si calcola dal font vero, non a pixel fissi, cosi' resta giusta se un
-        giorno cambia la tipografia.
-        """
         larghezza_cifra = QFontMetrics(self._spiega.font()).horizontalAdvance("0")
         self._spiega.setMaximumWidth(LARGHEZZA_SPIEGA_CH * max(1, larghezza_cifra))
 
@@ -115,8 +93,6 @@ class FasciaStato(QFrame):
         self.setStyleSheet(
             f"QFrame#Fascia {{ background-color:{c['sfondo']}; border:none; "
             f"border-bottom:1px solid {self._palette.bordo_hairline}; }}")
-        # Solo la parola prende il colore dello stato. Spiegazione e orario
-        # restano nella gerarchia di testo normale: sono contorno, non allarme.
         self._parola.setStyleSheet(f"color:{c['parola']};")
         self._pallino.imposta_colore(str(c["parola"]))
         self._pallino.pulsa(bool(c["pulsa"]))

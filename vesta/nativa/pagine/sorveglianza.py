@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/pagine/sorveglianza.py
-La schermata predefinita: il fotogramma, i tre numeri che decidono, i
-comandi. Porting di diretto della logica di vista-vigilanza in app.js
-(righe 130-249), con la stessa gerarchia di avvisi e la stessa striscia
-diagnostica a una riga sola.
-"""
 
 from __future__ import annotations
 
@@ -29,7 +22,6 @@ from ...motore import MotoreVesta
 
 
 def _dimostrazioni_disponibili() -> List[Tuple[str, int]]:
-    """Le sequenze FIgLib gia' presenti -- porting di /api/dimostrazioni."""
     radice = CARTELLA_DATI / "figlib"
     if not radice.is_dir():
         return []
@@ -51,11 +43,9 @@ class _Numero(QFrame):
         disposizione = QVBoxLayout(self)
         disposizione.setContentsMargins(S4, S3, S4, S3)
         disposizione.setSpacing(S1)
-        # Maiuscolo e spaziatura in Python: `text-transform` e `letter-spacing`
-        # in QSS vengono ignorati in silenzio.
         self._nome = QLabel(nome.upper(), self)
         self._nome.setObjectName("CardTitolo")
-        spazia(self._nome, 0.14)          # --tracking-wider
+        spazia(self._nome, 0.14)
         self._valore = QLabel("—", self)
         self._valore.setObjectName("CardValore")
         self._sotto = QLabel(sotto_predefinito, self)
@@ -83,13 +73,14 @@ def _crea_avviso(testo: str, grave: bool = False) -> QFrame:
     disposizione.setContentsMargins(S3, S2, S3, S2)
     etichetta = QLabel(testo)
     etichetta.setWordWrap(True)
+    # RichText: tutto quello che entra qui va passato per html.escape
     etichetta.setTextFormat(Qt.RichText)
     disposizione.addWidget(etichetta)
     return riquadro
 
 
 class PaginaSorveglianza(QWidget):
-    comandoEseguito = Signal()   # emesso dopo ogni comando: la finestra ripolla subito
+    comandoEseguito = Signal()
 
     def __init__(self, motore: MotoreVesta, palette: Palette, parent=None) -> None:
         super().__init__(parent)
@@ -117,10 +108,6 @@ class PaginaSorveglianza(QWidget):
         colonna_sinistra.setSpacing(S2)
         self._cornice = Cornice(palette)
         applica_ombra(self._cornice, palette, "md")
-        # Stretch 1, e nessun allungamento in fondo alla colonna: a schermo
-        # intero l'altezza che avanza deve andare al fotogramma, non al vuoto.
-        # E' quello che si guarda: se cresce la finestra deve crescere lui.
-        # Il riquadro e' quello che tiene le proporzioni (vedi cornice.py).
         colonna_sinistra.addWidget(RiquadroProporzionato(self._cornice), 1)
         self._striscia = QLabel("")
         self._striscia.setObjectName("Striscia")
@@ -139,10 +126,6 @@ class PaginaSorveglianza(QWidget):
 
         colonna_destra.addSpacing(S2)
 
-        # Un solo pulsante per la vigilanza, che commuta. Prima ce n'erano
-        # due, "Avvia" e "Ferma", e siccome il motore parte da solo all'avvio
-        # (vedi app.py) quello primario nasceva grigio e restava grigio: la
-        # cosa piu' vistosa della colonna era un'azione morta.
         self._btn_vigilanza = QPushButton("Ferma vigilanza")
         colonna_destra.addWidget(self._btn_vigilanza)
 
@@ -190,7 +173,6 @@ class PaginaSorveglianza(QWidget):
 
         self._carica_dimostrazioni()
 
-    # -- comandi ------------------------------------------------------------
 
     def _comando(self, nome: str, funzione, *, bottone: Optional[QPushButton] = None) -> None:
         bottoni = [self._btn_vigilanza, self._btn_ciclo, self._btn_pausa,
@@ -261,7 +243,6 @@ class PaginaSorveglianza(QWidget):
         cartella = str((radice / nome).resolve())
         self._comando("dimostrazione", lambda: self._motore.dimostrazione(cartella) or f"dimostrazione avviata: {nome}")
 
-    # -- aggiornamento --------------------------------------------------------
 
     def imposta_palette(self, palette: Palette) -> None:
         self._palette = palette
@@ -271,14 +252,10 @@ class PaginaSorveglianza(QWidget):
         e = s.get("ultimo_evento") or {}
         r7 = s.get("riepilogo") or {}
 
-        # Finche' non si e' trovata nessuna sequenza si riguarda: le
-        # dimostrazioni si scaricano dal menu del .bat a programma aperto, e
-        # prima la tendina restava vuota fino al riavvio senza dire perche'.
-        # Appena la riga compare non si rilegge piu' la cartella.
+        # le sequenze si scaricano a programma aperto: si riguarda finche' non ce n'e' una
         if not self._riga_dimostrazione.isVisible():
             self._carica_dimostrazioni()
 
-        # -- avvisi, stesso ordine del web -----------------------------------
         avvisi: List[Tuple[str, bool]] = []
         if s.get("finto"):
             avvisi.append(("<b>Modello di prova attivo.</b> NON rileva incendi veri. "
@@ -299,7 +276,6 @@ class PaginaSorveglianza(QWidget):
                               "chiudi.", True))
         self._ridisegna_avvisi(avvisi)
 
-        # -- i tre numeri -----------------------------------------------------
         k = so.get("k", 3)
         conteggio = e.get("conteggio") or 0
         self._n_persistenza.imposta(
@@ -309,12 +285,11 @@ class PaginaSorveglianza(QWidget):
 
         b = e.get("punteggio_b")
         b_calcolato = b is not None
+        # niente `or 1`: una soglia 0.0 e' legale e teneva la scheda spenta
         soglia_b = so.get("verifica_b")
         self._n_verifica.imposta(
             _num(b) if b_calcolato else "—",
             f"soglia {_num(soglia_b)} — il fumo sale e cresce",
-            # `or 1` no: LIMITI dichiara legale una soglia 0.0, e con quella
-            # la scheda restava spenta mentre il motore faceva passare tutto.
             "allarme" if (b_calcolato and b >= (soglia_b if soglia_b is not None else 1))
             else ("acceso" if b_calcolato else ""))
 
@@ -338,7 +313,6 @@ class PaginaSorveglianza(QWidget):
                 str(r7.get("allerte", "—")),
                 f"ultimi 7 giorni — {r7.get('allerte_al_giorno', 0)} al giorno", "")
 
-        # -- didascalia (usata quando arriva il prossimo fotogramma) ---------
         pezzi = []
         if e.get("stato"):
             testo, _classe = statomod.etichetta_evento(e)
@@ -351,14 +325,10 @@ class PaginaSorveglianza(QWidget):
             pezzi.append(f"azimut {statomod.gradi(e['azimut'])}° {statomod.bussola(e['azimut'])}")
         self._didascalia_corrente = " ".join(pezzi)
 
-        # -- striscia diagnostica ---------------------------------------------
         src = s.get("sorgente") or {}
         tg = s.get("telegram") or {}
         fase = s.get("stato") if s.get("attivo") else "fermo"
         voci = [
-            # Le due etichette che ricevono questa striscia sono in Qt.RichText:
-            # un messaggio FFmpeg con dentro `<` verrebbe preso per marcatura e
-            # mangiato, e la riga che spiega il GUASTO resterebbe vuota.
             ("telecamera", f'<span style="color:{self._palette.pericolo};">'
                            f'{html.escape(str(src["ultimo_errore"]))}</span>'
                 if src.get("ultimo_errore") else f'<span style="color:{self._palette.successo};">regolare</span>'),
@@ -376,10 +346,6 @@ class PaginaSorveglianza(QWidget):
         self._striscia.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(
             f'<span style="color:{self._palette.testo_terziario};">{et}</span> {v}' for et, v in voci))
 
-        # -- pulsanti -----------------------------------------------------------
-        # L'ember addosso solo quando la vigilanza e' ferma: e' allora che
-        # avviarla e' l'azione che conta. A vigilanza in corso il pulsante
-        # dice "Ferma" ed e' un comando qualunque, non un invito.
         self._vigilanza_attiva = bool(s.get("attivo"))
         self._btn_vigilanza.setText(
             "Ferma vigilanza" if self._vigilanza_attiva else "Avvia vigilanza")
@@ -400,10 +366,7 @@ class PaginaSorveglianza(QWidget):
             elemento = self._avvisi_contenitore.takeAt(0)
             widget = elemento.widget()
             if widget:
-                # setParent(None) prima di deleteLater: staccato dal layout ma
-                # ancora figlio della pagina, l'avviso vecchio resta disegnato
-                # dov'era finche' il ciclo eventi non lo elimina, e si vede
-                # sovrapposto a quello nuovo.
+                # setParent(None) prima di deleteLater: staccato subito, distrutto poi
                 widget.setParent(None)
                 widget.deleteLater()
         for testo, grave in avvisi:

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Project VESTA -- vesta.py
 L'unico comando. Tutto il resto passa da qui.
 
     python vesta.py                    avvia la sorveglianza
@@ -16,17 +15,6 @@ L'unico comando. Tutto il resto passa da qui.
     python vesta.py prove              esegue le prove automatiche
     python vesta.py diagnostica        dice cosa c'e' e cosa manca
 
-Prima c'erano sette file .bat e sei comandi Python diversi. Chi doveva usare
-VESTA in sede doveva sapere QUALE. Adesso c'e' VESTA.bat da cliccare, e questo
-file sotto per chi preferisce il terminale.
-
-UNA REGOLA CHE VALE PIU' DI TUTTE
----------------------------------
-Gli import pesanti (cv2, onnxruntime, PySide6) stanno DENTRO le funzioni dei
-sottocomandi, mai in cima. Cosi' 'vesta.py installa' funziona anche su una
-macchina dove non c'e' ancora niente installato -- che e' esattamente il
-momento in cui serve. Se qualcuno sposta un import qui sopra, l'installatore
-smette di partire proprio quando dovrebbe.
 """
 
 from __future__ import annotations
@@ -41,10 +29,8 @@ RADICE = Path(__file__).resolve().parent
 sys.path.insert(0, str(RADICE))
 
 
-# =============================================================================
-# SOTTOCOMANDI
-# =============================================================================
-
+# Gli import pesanti stanno dentro le funzioni: 'vesta.py installa'
+# deve partire su una macchina dove non c'e' ancora niente
 def _avvia(resto: list) -> int:
     from vesta.avvia import main as avvia_main
     return avvia_main(resto)
@@ -71,19 +57,6 @@ def _benchmark(resto: list) -> int:
 
 
 def _dimostra(resto: list) -> int:
-    """
-    Rigioca un incendio VERO davanti a chi deve decidere.
-
-    Serve perche' la scena sintetica di '--sorgente sintetica' non convince
-    piu' nessuno appena i pesi veri sono in macchina: il modello Pyronear e'
-    addestrato su fumo vero e su un pennacchio disegnato non vede niente
-    (verificato: zero rilevazioni su tutti i fotogrammi). Le sequenze FIgLib
-    invece sono incendi reali ripresi da torri fisse a un fotogramma al
-    minuto, cioe' esattamente il mestiere di VESTA.
-
-    Il tempo e' simulato: un minuto di incendio dura una frazione di secondo,
-    quindi ottanta minuti stanno dentro una riunione.
-    """
     from vesta.config import CARTELLA_DATI
     p = argparse.ArgumentParser(
         prog="vesta.py dimostra",
@@ -137,11 +110,7 @@ def _dimostra(resto: list) -> int:
     return _avvia(["--sorgente", str(cartella)])
 
 
-
 def _prove(resto: list) -> int:
-    # --lento aggiunge la prova end-to-end su un incendio vero: costa minuti
-    # perche' fa inferenza vera, quindi non sta nella suite di tutti i giorni.
-    # Va letto PRIMA dell'import, perche' le prove girano al momento dell'import.
     if "--lento" in resto:
         os.environ["VESTA_PROVE_LENTE"] = "1"
     from prove.test_vesta import main as prove_main
@@ -159,14 +128,6 @@ def _scatola(resto: list) -> int:
 
 
 def _installa(resto: list) -> int:
-    """
-    Installa le dipendenze e, se mancano, scarica i pesi.
-
-    Non c'e' piu' niente da scegliere: un solo file di requisiti, un solo
-    backend. L'unica accortezza e' togliere di mezzo 'opencv-python' se c'e',
-    perche' va in conflitto con la variante headless che usiamo noi (due
-    pacchetti che forniscono lo stesso modulo cv2).
-    """
     p = argparse.ArgumentParser(prog="vesta.py installa")
     p.add_argument("--niente-pesi", action="store_true",
                    help="installa le dipendenze ma non scaricare i modelli")
@@ -183,12 +144,12 @@ def _installa(resto: list) -> int:
     print("\n  Aggiorno pip …")
     pip("install", "--upgrade", "pip", "--quiet")
 
-    # opencv-python e opencv-python-headless non possono convivere
     try:
         import cv2  # noqa: F401
         from importlib.metadata import distributions
         installati = {d.metadata["Name"].lower() for d in distributions()
                       if d.metadata and d.metadata.get("Name")}
+        # opencv-python e opencv-python-headless danno lo stesso cv2: non convivono
         if "opencv-python" in installati:
             print("  Tolgo 'opencv-python' (va in conflitto con la variante headless) …")
             pip("uninstall", "-y", "opencv-python")
@@ -227,7 +188,7 @@ COMANDI = {
 
 
 def _aiuto() -> int:
-    print(__doc__.split("UNA REGOLA")[0].rstrip())
+    print(__doc__.rstrip())
     print("\n  Comandi disponibili:\n")
     for nome, (_, descrizione) in COMANDI.items():
         print(f"    {nome:<14} {descrizione}")
@@ -243,7 +204,6 @@ def main(argv=None) -> int:
     if argv and argv[0] in {"-h", "--help", "aiuto"}:
         return _aiuto()
 
-    # nessun comando, oppure direttamente delle opzioni: e' un avvio
     if not argv or argv[0].startswith("-"):
         return _avvia(argv)
 

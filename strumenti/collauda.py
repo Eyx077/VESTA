@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- strumenti/collauda.py
-Le due metriche che contano davvero.
-
-    python -m strumenti.collauda --incendio ./sequenza_incendio --ignizione 40
-    python -m strumenti.collauda --negativo ./giornata_tranquilla
-    python -m strumenti.collauda --incendio A --negativo B --griglia
-
-PERCHE' NON BASTA L'ACCURATEZZA
--------------------------------
-"Il modello e' accurato al 92%" non dice niente su un problema con questa base
-rate. Una telecamera produce 1440 fotogrammi al giorno e vede un incendio vero
-forse una volta l'anno. Le uniche due domande sensate sono:
-
-    1. QUANTO CI METTE?   minuti fra l'ignizione e l'allerta.
-       Riferimento di letteratura: SmokeyNet su FIgLib, 3,12 minuti medi.
-
-    2. QUANTO ROMPE?      falsi allarmi per telecamera-giorno.
-       Sopra 1 al giorno la squadra smette di guardare il telefono, e da quel
-       momento il sistema vale zero anche se il modello e' ottimo.
-
-Questo strumento le misura rigiocando sequenze reali attraverso TUTTA la
-catena -- rete A, persistenza, Modello B, cooldown -- non solo il modello.
-E' l'unico modo onesto di scegliere K, N e le soglie.
-
-COME PROCURARSI LE SEQUENZE
----------------------------
-  incendio:  FIgLib (HPWREN/UCSD) e' campionato a 1 frame/minuto con l'ora di
-             ignizione nota. Una cartella per incendio, ordinata per nome.
-  negativo:  la cosa migliore sei tu. Lascia girare VESTA una settimana con
-             l'invio spento: la cartella 'evidenze' diventa il tuo set
-             negativo, con la TUA nebbia e i TUOI camini.
-"""
 
 from __future__ import annotations
 
@@ -67,15 +34,6 @@ def _immagini(cartella: Path) -> List[Path]:
 
 
 def ignizione_dal_nome(cartella: Path) -> Optional[int]:
-    """
-    FIgLib scrive nel nome del file lo scarto IN SECONDI dalla comparsa del
-    pennacchio: '1560198136_+00000.jpg' e' l'istante zero. Restituisce
-    l'indice del fotogramma piu' vicino a zero, cioe' quello che --ignizione
-    si aspetta (un indice, non un timestamp).
-
-    Torna None se la cartella non segue quella convenzione: cosi' chi usa
-    sequenze proprie non e' costretto ad adottarla.
-    """
     import re
     file = _immagini(cartella)
     migliore, scarto_migliore = None, None
@@ -90,7 +48,6 @@ def ignizione_dal_nome(cartella: Path) -> Optional[int]:
 
 
 def rigioca(cartella: Path, rilevatore, config: Config) -> List[dict]:
-    """Passa una sequenza attraverso l'intera catena, un'immagine = un minuto."""
     pipeline = PipelineTemporale(
         soglia_modello_a=config.soglia_modello_a,
         soglia_verifica=config.soglia_verifica_b,
@@ -111,7 +68,6 @@ def rigioca(cartella: Path, rilevatore, config: Config) -> List[dict]:
         e = pipeline.passo(adesso, frame, risultato)
         e["minuto"] = minuto
         e["file"] = percorso.name
-        # il cooldown conta: un'allerta soppressa non e' un falso allarme in piu'
         if e["allerta"] and cooldown_fino and adesso < cooldown_fino:
             e["allerta"] = False
             e["stato"] = "in_cooldown"
@@ -169,10 +125,6 @@ def _verdetto_negativo(al_giorno: Optional[float]) -> str:
 
 def griglia(cartella_incendio: Path, cartella_negativo: Path, config: Config,
             rilevatore, ignizione: Optional[int] = None) -> List[dict]:
-    """
-    Prova diverse combinazioni di K, N e soglia B e stampa la tabella.
-    E' cosi' che si scelgono le soglie: guardando il compromesso, non a occhio.
-    """
     righe = []
     for k, n, soglia_b in itertools.product((2, 3, 4), (5, 10, 15), (0.45, 0.55, 0.65)):
         prova = replace(config, zone_ignorate=deepcopy(config.zone_ignorate),

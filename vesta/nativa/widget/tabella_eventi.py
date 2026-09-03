@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/widget/tabella_eventi.py
-Il flusso eventi dello Storico: un QAbstractTableModel che legge
-`motore.storico.ultimi()` cosi' com'e' -- niente JSON in mezzo, e' gia' un
-elenco di dict Python.
-
-Il web ridisegnava le miniature via `/api/evidenza/{id}?mini=1`, che
-ricomprimeva il JPEG lato server per non spedire 750 kB su HTTP per ogni
-riga. Qui non c'e' nessun HTTP di mezzo: si carica il file direttamente con
-QPixmap (i plugin immagine di Qt leggono JPEG di serie) e si scala in
-finestra. La cache resta, ma su QPixmap gia' pronte, non su bytes JPEG.
-"""
 
 from __future__ import annotations
 
@@ -26,12 +14,7 @@ from ..stile import FASCIA_STILI, Palette
 
 COLONNE = ["ora", "esito", "rete A", "persistenza", "verifica B", "azimut", ""]
 
-# `etichetta_evento` restituisce tre classi che la fascia di stato non ha --
-# nello storico esistono esiti che non sono mai uno stato del motore. Senza
-# questa tabella cadevano tutte sul ripiego spento di FASCIA_STILI, e
-# un'allerta soppressa dal cooldown si leggeva come un falso positivo
-# buttato via. I colori sono quelli che avevano nel web (.et-cooldown era
-# giallo, .et-scarto e .et-sospeso gia' grigi).
+# tre esiti dello storico che la fascia di stato non ha: senza, cadevano sul grigio
 COLORE_EVENTO = {
     "cooldown": "attenzione",
     "scarto":   "testo_terziario",
@@ -51,8 +34,6 @@ def _numero(v: Any, decimali: int = 2) -> str:
 def _ora(iso: Optional[str]) -> str:
     if not iso:
         return "—"
-    # "2026-09-02T14:03:11.123456" -> "14:03:11"; formato gia' ordinabile,
-    # non serve datetime.fromisoformat solo per tagliare una stringa.
     try:
         return iso.split("T", 1)[1][:8]
     except (IndexError, AttributeError):
@@ -74,11 +55,6 @@ def _miniatura(percorso_str: Optional[str]) -> Optional[QPixmap]:
     if grezza.isNull():
         return None
     piccola = grezza.scaledToWidth(LATO_MINIATURA * 2, Qt.SmoothTransformation)
-    # Disegnata a 128 px e dichiarata a densita' doppia: resta nitida sugli
-    # schermi fitti e occupa 64 px logici. Senza il rapporto Qt la disegnava
-    # larga il doppio, e in una riga alta trenta pixel di quella foto si
-    # vedeva una striscia orizzontale -- cielo, un filo di verde -- che non
-    # somigliava a niente.
     piccola.setDevicePixelRatio(2.0)
     if len(_CACHE_MINIATURE) > 400:
         _CACHE_MINIATURE.clear()
@@ -100,20 +76,6 @@ class ModelloEventi(QAbstractTableModel):
             self.dataChanged.emit(alto_sinistra, basso_destra)
 
     def imposta_eventi(self, eventi: List[Dict[str, Any]]) -> None:
-        """Sostituisce le righe -- ma solo se sono davvero cambiate.
-
-        Storico richiama questo metodo ogni tre secondi, e un
-        `beginResetModel` invalida gli indici persistenti: la vista perde la
-        selezione e torna in cima. Chi scorre indietro nella lista degli eventi
-        per capire cosa e' successo stanotte viene rispedito all'inizio prima
-        di finire di leggere -- e in un pannello che serve proprio a guardare
-        indietro, e' un difetto che rende inutile la funzione.
-
-        Il confronto e' sul contenuto intero, non su un'impronta: le righe sono
-        poche centinaia di dizionari di valori semplici, costa meno del
-        ridisegno che evita, e non ha il caso limite dell'impronta uguale con
-        dentro qualcosa di diverso.
-        """
         if eventi == self._righe:
             return
         self.beginResetModel()
@@ -123,7 +85,6 @@ class ModelloEventi(QAbstractTableModel):
     def evento_a(self, riga: int) -> Optional[Dict[str, Any]]:
         return self._righe[riga] if 0 <= riga < len(self._righe) else None
 
-    # -- QAbstractTableModel ---------------------------------------------
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self._righe)
@@ -136,9 +97,6 @@ class ModelloEventi(QAbstractTableModel):
             return None
         if ruolo == Qt.DisplayRole:
             return COLONNE[sezione]
-        # L'intestazione si allinea come la colonna che intesta: senza questo
-        # Qt la centra, e i numeri allineati a destra finiscono sotto un
-        # titolo che galleggia in mezzo.
         if ruolo == Qt.TextAlignmentRole:
             if sezione in (2, 3, 4, 5):
                 return Qt.AlignVCenter | Qt.AlignRight
@@ -155,8 +113,6 @@ class ModelloEventi(QAbstractTableModel):
             return _miniatura(e.get("evidenza"))
 
         if ruolo == Qt.SizeHintRole and col == 6:
-            # I fotogrammi sono panoramici: l'altezza della miniatura la detta
-            # la larghezza, non un quadrato.
             return QSize(LATO_MINIATURA + 8, int(LATO_MINIATURA * 0.75) + 6)
 
         if ruolo == Qt.DisplayRole:
@@ -184,8 +140,6 @@ class ModelloEventi(QAbstractTableModel):
 
         if ruolo == Qt.ForegroundRole and col == 1:
             _testo, classe = etichetta_evento(e)
-            # "colore": il token del testo, non la velatura di sfondo — qui
-            # si sta colorando la parola dentro una cella.
             token = COLORE_EVENTO.get(
                 classe, str(FASCIA_STILI.get(classe, FASCIA_STILI["fermo"])["colore"]))
             return QColor(getattr(self._palette, token))

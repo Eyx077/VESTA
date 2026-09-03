@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/finestra.py
-La finestra principale: barra laterale (pattern nativo desktop, non i tab
-orizzontali del web) + fascia di stato fissa sopra ogni schermata + le
-quattro pagine in uno QStackedWidget.
-
-Il polling e' qui, non nelle pagine: due QTimer, stessi intervalli del web
-(stato ogni 3s, fotogramma ogni 5s -- vedi PERIODO_STATO_MS/PERIODO_FRAME_MS
-in app.js). Il motore vive nel suo thread indipendentemente dall'interfaccia;
-`istantanea()` e `ultimo_jpeg` si leggono diretti, senza JSON in mezzo.
-"""
 
 from __future__ import annotations
 
@@ -109,16 +98,8 @@ class MainWindow(QMainWindow):
         self._aggiorna_stato()
         self._aggiorna_frame()
 
-    # -- geometria ------------------------------------------------------------
 
     def _ripristina_geometria(self) -> None:
-        """
-        Posizione e dimensione dell'ultima volta. Se non c'e' niente di
-        salvato -- o se quello che c'e' cadrebbe fuori dagli schermi attuali,
-        cosa che capita staccando il monitor esterno -- la finestra si apre
-        centrata sullo schermo principale. Prima nasceva sempre a 1320x840
-        nell'angolo in alto a sinistra, mezza fuori dal bordo.
-        """
         salvata = self._impostazioni_finestra.value(NOME_IMPOSTAZIONE_GEOMETRIA)
         if salvata is not None and self.restoreGeometry(salvata):
             schermo = self.screen() or QApplication.primaryScreen()
@@ -137,7 +118,6 @@ class MainWindow(QMainWindow):
         self._impostazioni_finestra.setValue(NOME_IMPOSTAZIONE_GEOMETRIA, self.saveGeometry())
         super().closeEvent(evento)
 
-    # -- barra laterale -----------------------------------------------------
 
     def _costruisci_sidebar(self) -> QFrame:
         sidebar = QFrame()
@@ -183,7 +163,6 @@ class MainWindow(QMainWindow):
         for i, bottone in enumerate(self._bottoni_nav):
             bottone.setChecked(i == indice)
 
-    # -- tema -----------------------------------------------------------------
 
     def _etichetta_tema(self) -> str:
         return "Tema scuro" if self._palette.nome == "chiaro" else "Tema chiaro"
@@ -205,7 +184,6 @@ class MainWindow(QMainWindow):
         self._btn_tema.setText(self._etichetta_tema())
         self._aggiorna_stato()
 
-    # -- polling ----------------------------------------------------------------
 
     def _aggiorna_stato(self) -> None:
         s = self._motore.istantanea()

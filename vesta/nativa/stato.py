@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/stato.py
-Lo stato operativo, in un posto solo.
-
-Porting diretto di statoOperativo() da vesta/web/app.js: l'interfaccia
-mostrava `motore.stato` cosi' com'e' -- "cattura", "analisi", "in attesa" --
-che cambia ogni pochi secondi ed e' la fase interna del ciclo, non una
-notizia. La fascia grande deve dire una cosa sola e stabile: CALMO, IN
-OSSERVAZIONE, ALLERTA, NOTIFICHE SOSPESE, GUASTO, FERMO. Quella logica non
-cambia passando dal browser alla finestra nativa, quindi vive qui, letta da
-`motore.istantanea()` allo stesso modo in cui la leggeva `/api/stato`.
-"""
 
 from __future__ import annotations
 
@@ -23,9 +11,9 @@ ROSA = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 
 class Operativo(NamedTuple):
-    classe: str          # "fermo" | "guasto" | "allerta" | "osserva" | "calmo"
-    parola: str           # quello che si legge dall'altra parte della stanza
-    spiega: str            # una riga sola, per chi si avvicina
+    classe: str
+    parola: str
+    spiega: str
 
 
 def gradi(v: float) -> int:
@@ -37,15 +25,6 @@ def bussola(g: float) -> str:
 
 
 def adesso_motore(s: Dict[str, Any]) -> datetime:
-    """
-    L'ora secondo il MOTORE, non secondo l'orologio del PC. In dimostrazione
-    il motore rigioca il tempo simulato e tutte le sue scadenze -- cooldown
-    compreso -- vivono li' dentro: confrontarle con l'orologio vero dava
-    "prossimo avviso fra 71 minuti" su un cooldown di quindici.
-
-    Pubblica (non `_adesso_motore`): serve anche fuori da questo modulo, al
-    riquadro "Prossimo avviso" di pagine/sorveglianza.py.
-    """
     adesso = s.get("adesso")
     if adesso:
         try:
@@ -56,7 +35,6 @@ def adesso_motore(s: Dict[str, Any]) -> datetime:
 
 
 def stato_operativo(s: Dict[str, Any]) -> Operativo:
-    """(classe, parola, spiegazione) a partire da motore.istantanea()."""
     e: Dict[str, Any] = s.get("ultimo_evento") or {}
     so: Dict[str, Any] = s.get("soglie") or {}
 
@@ -69,23 +47,8 @@ def stato_operativo(s: Dict[str, Any]) -> Operativo:
         return Operativo("guasto", "GUASTO",
                           f"la telecamera non risponde: {s.get('ultimo_errore') or 'causa sconosciuta'}")
 
-    # Il motore piantato non deve poter dire CALMO.
-    #
-    # `attivo` e' `is_alive()` del filo, e un filo bloccato dentro una lettura
-    # RTSP che non ritorna resta vivo per sempre: nessun errore, nessun
-    # contatore che sale, l'ultimo evento fermo su "niente da segnalare".
-    # Senza questo controllo la fascia scrive CALMO per ore mentre non viene
-    # analizzato piu' niente -- ed e' la bugia peggiore che questo programma
-    # possa raccontare. Il numero lo pubblica gia' il motore
-    # (`secondi_dall_ultimo_ciclo`), non lo leggeva nessuno.
-    #
-    # Sta PRIMA del ramo allerta di proposito: quando il motore si ferma anche
-    # `adesso` smette di avanzare, quindi un cooldown in corso non scade mai e
-    # la fascia resterebbe su ALLERTA all'infinito con nessuno che guarda.
-    #
-    # Tre giri piu' un minuto di margine per l'inferenza: sotto quella soglia
-    # e' un giro lento, sopra e' fermo.
     fermo_da = s.get("fermo_da") or 0
+    # il motore piantato non deve poter dire CALMO
     if fermo_da > 3 * (s.get("intervallo_sec") or 60) + 60:
         return Operativo("guasto", "GUASTO",
                           f"la vigilanza e' piantata: nessun fotogramma analizzato "
@@ -138,7 +101,6 @@ ETICHETTE_EVENTO = {
 
 
 def etichetta_evento(e: Dict[str, Any]) -> "tuple[str, str]":
-    """(testo, classe) per una riga dello storico -- porting di etichettaEvento()."""
     if e.get("stato") == "in_osservazione":
         return ("in osservazione", "osserva") if e.get("conteggio") else ("nessuna rilevazione", "scarto")
     return ETICHETTE_EVENTO.get(e.get("stato") or "", (e.get("stato") or "?", "osserva"))

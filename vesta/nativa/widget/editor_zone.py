@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/widget/editor_zone.py
-L'editor delle zone da ignorare: trascina un rettangolo su un camino, una
-strada bianca, il tetto della sede. Stesso comportamento dell'editor web
-(canvas + drag-to-draw, solo rettangoli, non poligoni liberi -- sarebbe scope
-creep) e stesso formato su disco: coordinate normalizzate [0,1], quattro
-angoli per zona, quello che gia' legge `Config._errori_zone()`.
-
-La lista dei poligoni normalizzati e' l'unica fonte di verita'; i
-`QGraphicsRectItem` in scena sono soltanto la sua resa e si rigenerano da li'
-a ogni modifica o cambio di fotogramma -- cosi' le zone restano corrette anche
-se la telecamera cambia risoluzione fra un avvio e l'altro.
-"""
 
 from __future__ import annotations
 
@@ -24,7 +11,7 @@ from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsS
 
 from ..stile import Palette
 
-_TRASCINAMENTO_MINIMO = 6  # pixel-schermo: sotto questo e' un clic, non un rettangolo
+_TRASCINAMENTO_MINIMO = 6
 
 
 class EditorZone(QGraphicsView):
@@ -47,7 +34,6 @@ class EditorZone(QGraphicsView):
         self.setMinimumHeight(220)
         self.setFrameShape(QGraphicsView.NoFrame)
 
-    # -- API pubblica ------------------------------------------------------
 
     def imposta_palette(self, palette: Palette) -> None:
         self._palette = palette
@@ -94,7 +80,6 @@ class EditorZone(QGraphicsView):
         self._ridisegna_zone()
         self.zoneModificate.emit()
 
-    # -- resa ---------------------------------------------------------------
 
     def _ridisegna_zone(self) -> None:
         for item in self._rect_items:
@@ -119,7 +104,6 @@ class EditorZone(QGraphicsView):
         if self._sfondo_item is not None:
             self.fitInView(self._sfondo_item, Qt.KeepAspectRatio)
 
-    # -- disegno a trascinamento ---------------------------------------------
 
     def _vincola(self, punto: QPointF) -> QPointF:
         if not self._sfondo_dimensione:
@@ -154,9 +138,6 @@ class EditorZone(QGraphicsView):
         self._scena.removeItem(self._rect_in_corso)
         self._rect_in_corso = None
         self._origine_disegno = None
-        # In pixel-vista, non pixel-fotogramma: a zoom ridotto un rettangolo
-        # voluto puo' essere piccolo in scena ma non e' questo il caso che
-        # si vuole filtrare -- e' il clic accidentale che non e' un trascinamento.
         vista_rettangolo = self.mapFromScene(rettangolo).boundingRect()
         if (vista_rettangolo.width() < _TRASCINAMENTO_MINIMO
                 or vista_rettangolo.height() < _TRASCINAMENTO_MINIMO

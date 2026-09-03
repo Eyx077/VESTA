@@ -1,53 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-=============================================================================
- Project VESTA  --  vesta/temporale.py
- Analisi temporale, filtro di persistenza e Modello B fisico.
-=============================================================================
-
-PERCHE' QUESTO MODULO ESISTE
-----------------------------
-Confermare un sospetto con un burst di 3 frame a 2 secondi di distanza non
-basta. Il problema e' che in 6 secondi un pennacchio di fumo e' identico a
-se stesso: il burst fotografa tre volte la stessa ambiguita'. Il segnale che
-distingue davvero il fumo da nebbia, nuvole basse, foschia, polvere e riflessi
-NON e' istantaneo, e' la dinamica su 2-10 minuti:
-
-    fumo    -> cresce, sale, resta ancorato allo stesso punto a terra,
-               ha bordi morbidi, desatura cio' che copre
-    nuvola  -> trasla, non e' ancorata al terreno, dimensione ~costante
-    nebbia  -> cambia tutto il fotogramma insieme, non una regione
-    polvere -> compare e sparisce entro il minuto successivo
-    riflesso-> non cresce e segue il sole, non il terreno
-
-La cadenza di 1 frame/minuto NON e' un limite: e' esattamente la finestra
-temporale in cui il fenomeno si distingue. Il dataset di riferimento del
-settore (FIgLib, HPWREN/UCSD) e' campionato a 1 frame al minuto proprio
-per questo.
-
-COSA AGGIUNGE
--------------
-    BufferTemporale     memoria circolare degli ultimi N frame al minuto
-    FiltroPersistenza   K rilevamenti su N minuti NELLA STESSA ZONA
-    VerificatoreTemporale  Modello B vero: fisica del pennacchio, non una
-                        seconda rete neurale (errori davvero scorrelati)
-    RilevatoreATile     divide la fascia dell'orizzonte in tile sovrapposti
-                        cosi' un pennacchio da 40 px non muore nel resize
-    MascheraStatica     zone da ignorare (camini, case, strade bianche)
-    azimut_da_x         direzione bussola della colonna, per la squadra
-
-COMPATIBILITA'
---------------
-Lavora per duck typing su oggetti che espongono .confidenza / .rilevamenti /
-.bbox, senza importare il resto del pacchetto. Puo' girare anche da solo
-(vedi autotest in fondo):
-
-    python vesta/temporale.py --autotest
-
-DIPENDENZE
-    pip install opencv-python numpy
-"""
 
 from __future__ import annotations
 
@@ -63,25 +15,19 @@ import cv2
 import numpy as np
 
 
-# =============================================================================
-# 1. PARAMETRI
-# =============================================================================
+FINESTRA_MINUTI = 12
+PERSISTENZA_K = 3
+PERSISTENZA_N = 10
+GRIGLIA_COLONNE = 16
+GRIGLIA_RIGHE = 9
+RAGGIO_CELLE = 1
 
-# --- Buffer e persistenza ---------------------------------------------------
-FINESTRA_MINUTI = 12            # quanti frame al minuto teniamo in memoria
-PERSISTENZA_K = 3               # rilevamenti positivi necessari...
-PERSISTENZA_N = 10              # ...dentro una finestra di N minuti
-GRIGLIA_COLONNE = 16            # ancoraggio spaziale: colonne della griglia
-GRIGLIA_RIGHE = 9               # ...e righe. Una cella ~ 120x120 px su 1080p
-RAGGIO_CELLE = 1                # celle adiacenti che contano come "stessa zona"
-
-# --- Verificatore temporale (Modello B) -------------------------------------
-RITARDO_RIFERIMENTO = 4         # confronto il frame attuale con quello di N minuti fa
-SOGLIA_DESATURAZIONE = 12       # calo di saturazione (0-255) che segna "grigiore"
-SOGLIA_LUMINANZA = 8            # variazione di luminosita' (0-255) minima
-AREA_MINIMA_FRAZIONE = 0.004    # sotto questa frazione della ROI e' rumore
-RIF_VARIANZA_LAPLACIANO = 180.0 # sopra questo valore i bordi sono "duri" (non fumo)
-PESI_VERIFICA = {               # somma = 1.0
+RITARDO_RIFERIMENTO = 4
+SOGLIA_DESATURAZIONE = 12
+SOGLIA_LUMINANZA = 8
+AREA_MINIMA_FRAZIONE = 0.004
+RIF_VARIANZA_LAPLACIANO = 180.0
+PESI_VERIFICA = {
     "crescita": 0.28,
     "ancoraggio": 0.26,
     "salita": 0.14,
@@ -89,25 +35,18 @@ PESI_VERIFICA = {               # somma = 1.0
     "specificita": 0.20,
 }
 
-# --- Tiling -----------------------------------------------------------------
-TILE_LATO = 512                 # lato del tile in pixel sul frame originale
-TILE_SOVRAPPOSIZIONE = 0.25     # 25% di overlap: un pennacchio a cavallo non si perde
-FASCIA_ORIZZONTE = (0.25, 0.85) # frazione verticale del frame da analizzare
+TILE_LATO = 512
+TILE_SOVRAPPOSIZIONE = 0.25
+FASCIA_ORIZZONTE = (0.25, 0.85)
 
-# --- Geometria --------------------------------------------------------------
-FOV_ORIZZONTALE_GRADI = 60.0    # campo visivo della telecamera (da calibrare!)
-AZIMUT_CENTRO_GRADI = 0.0       # direzione bussola del centro inquadratura
+FOV_ORIZZONTALE_GRADI = 60.0
+AZIMUT_CENTRO_GRADI = 0.0
 
-
-# =============================================================================
-# 2. STRUTTURE DATI
-# =============================================================================
 
 @dataclass
 class Campione:
-    """Un frame al minuto piu' l'esito del Modello A su quel frame."""
     istante: datetime
-    frame: "np.ndarray"                       # copia ridotta, per l'analisi
+    frame: "np.ndarray"
     confidenza: float = 0.0
     bbox: Optional[Tuple[int, int, int, int]] = None
     cella: Optional[Tuple[int, int]] = None
@@ -120,7 +59,6 @@ class Campione:
 
 @dataclass
 class EsitoPersistenza:
-    """Risposta del filtro K-su-N."""
     confermato: bool
     conteggio: int
     richiesti: int
@@ -140,13 +78,11 @@ class EsitoPersistenza:
 
 @dataclass
 class EsitoTemporale:
-    """Risposta del Modello B fisico."""
     punteggio: float
     metriche: Dict[str, float]
     motivo: str = ""
     area_frazione: float = 0.0
 
-    # --- compatibilita' con RisultatoInferenza (vesta/rilevatori.py) --------
     @property
     def confidenza(self) -> float:
         return self.punteggio
@@ -156,25 +92,12 @@ class EsitoTemporale:
         return f"score={self.punteggio:.3f} [{parti}]"
 
 
-# =============================================================================
-# 3. BUFFER TEMPORALE
-# =============================================================================
-
 class BufferTemporale:
-    """
-    Memoria circolare degli ultimi FINESTRA_MINUTI frame al minuto.
-
-    Sostituisce concettualmente il burst a 2 secondi: il contesto utile non e'
-    "tre foto ravvicinate adesso" ma "com'era questa scena dieci minuti fa".
-    Il costo in RAM e' trascurabile perche' salviamo i frame ridimensionati.
-    """
-
     def __init__(self, capienza: int = FINESTRA_MINUTI, lato_analisi: int = 960) -> None:
         self.capienza = capienza
         self.lato_analisi = lato_analisi
         self._campioni: Deque[Campione] = deque(maxlen=capienza)
 
-    # -- inserimento ---------------------------------------------------------
 
     def aggiungi(
         self,
@@ -183,11 +106,6 @@ class BufferTemporale:
         risultato: Any = None,
         soglia_minima: float = 0.0,
     ) -> Campione:
-        """
-        Registra un frame e, se il Modello A ha prodotto un rilevamento sopra
-        soglia_minima, anche la sua posizione. I frame negativi vanno registrati
-        lo stesso: sono il riferimento "scena pulita" del verificatore.
-        """
         piccolo = self._riduci(frame)
         conf, bbox, etichetta = self._estrai(risultato, frame.shape, piccolo.shape)
         if conf < soglia_minima:
@@ -209,7 +127,6 @@ class BufferTemporale:
 
     @staticmethod
     def _estrai(risultato: Any, forma_orig, forma_ridotta) -> Tuple[float, Optional[Tuple[int, int, int, int]], str]:
-        """Legge confidenza e bbox da un RisultatoInferenza, riscalando la bbox."""
         if risultato is None:
             return 0.0, None, ""
         conf = float(getattr(risultato, "confidenza", 0.0) or 0.0)
@@ -225,7 +142,6 @@ class BufferTemporale:
         x1, y1, x2, y2 = (int(round(v * scala)) for v in bbox)
         return conf, (x1, y1, x2, y2), etichetta
 
-    # -- lettura -------------------------------------------------------------
 
     def __len__(self) -> int:
         return len(self._campioni)
@@ -244,10 +160,6 @@ class BufferTemporale:
         return [c for c in self._campioni if c.istante >= limite]
 
     def riferimento(self, ritardo_minuti: int = RITARDO_RIFERIMENTO) -> Optional[Campione]:
-        """
-        Il frame "scena pulita" da usare come sfondo: il piu' vecchio disponibile
-        entro ritardo_minuti, preferendo un campione senza rilevamenti.
-        """
         if len(self._campioni) < 2:
             return None
         adesso = self._campioni[-1].istante
@@ -263,13 +175,11 @@ class BufferTemporale:
         return (puliti or scelta)[0]
 
     def traccia(self, cella: Tuple[int, int], minuti: int = PERSISTENZA_N) -> List[Campione]:
-        """Tutti i campioni positivi nella stessa zona, in ordine cronologico."""
         return [
             c for c in self.in_finestra(minuti)
             if c.cella is not None and _celle_vicine(c.cella, cella, RAGGIO_CELLE)
         ]
 
-    # -- griglia -------------------------------------------------------------
 
     @staticmethod
     def cella_di(bbox: Tuple[int, int, int, int], forma) -> Tuple[int, int]:
@@ -285,29 +195,7 @@ def _celle_vicine(a: Tuple[int, int], b: Tuple[int, int], raggio: int) -> bool:
     return abs(a[0] - b[0]) <= raggio and abs(a[1] - b[1]) <= raggio
 
 
-# =============================================================================
-# 4. FILTRO DI PERSISTENZA  (il vero antidoto ai falsi allarmi)
-# =============================================================================
-
 class FiltroPersistenza:
-    """
-    Regola: allerta solo se ci sono almeno K rilevamenti positivi negli ultimi
-    N minuti E cadono tutti nella stessa zona dell'immagine.
-
-    Perche' e' il pezzo piu' importante del sistema, in numeri:
-        1 frame/minuto = 1440 frame al giorno per telecamera.
-        Con un tasso di falsi positivi dell'1% per frame -> 14 allarmi falsi
-        al giorno. La squadra smette di guardare il telefono in una settimana.
-        Con K=3 su N=10 e ancoraggio spaziale, servono 3 errori indipendenti
-        nella stessa cella entro 10 minuti: la probabilita' crolla di circa
-        tre ordini di grandezza, mentre il fumo vero -- che persiste e cresce
-        -- passa comunque.
-
-    Costo: il ritardo di allerta cresce di (K-1) minuti. Su un incendio
-    boschivo, rilevare a 3 minuti invece che a 1 non cambia nulla di
-    operativo; ricevere 14 falsi allarmi al giorno si'.
-    """
-
     def __init__(self, k: int = PERSISTENZA_K, n: int = PERSISTENZA_N, raggio: int = RAGGIO_CELLE) -> None:
         self.k = k
         self.n = n
@@ -318,7 +206,6 @@ class FiltroPersistenza:
         if not campioni:
             return EsitoPersistenza(False, 0, self.k, None, None, 0.0)
 
-        # raggruppo per zona, tollerando celle adiacenti
         gruppi: List[List[Campione]] = []
         for c in campioni:
             for g in gruppi:
@@ -353,42 +240,15 @@ def _unione_bbox(boxes: Sequence[Tuple[int, int, int, int]]) -> Optional[Tuple[i
     return (x1, y1, x2, y2)
 
 
-# =============================================================================
-# 5. VERIFICATORE TEMPORALE  (Modello B, davvero indipendente)
-# =============================================================================
-
 class VerificatoreTemporale:
-    """
-    Modello B: non e' una seconda rete neurale, e' la fisica del pennacchio.
-
-    Due CNN addestrate sullo stesso dataset sbagliano INSIEME: gli errori sono
-    correlati e la "doppia conferma" vale molto meno di quanto sembri. Un
-    verificatore che guarda una grandezza diversa -- l'evoluzione temporale
-    della regione invece dell'aspetto del singolo frame -- produce errori
-    davvero scorrelati, ed e' li' che la doppia conferma diventa
-    statisticamente significativa (nota gia' presente nel tuo diagramma:
-    questo modulo la rende vera).
-
-    Cinque metriche, tutte in 0-1:
-      crescita     l'area della regione alterata aumenta nel tempo
-      ancoraggio   il bordo inferiore resta fermo (il fumo nasce da un punto
-                   a terra); nuvole e ombre traslano
-      salita       il bordo superiore sale (il pennacchio si alza)
-      morbidezza   bordi sfumati: il fumo non ha contorni netti
-      specificita' la variazione e' locale, non su tutto il fotogramma
-                   (uccide esposizione automatica, nebbia diffusa, camera
-                   mossa, cambio di luce all'alba)
-    """
-
     nome = "Modello B (verifica temporale)"
 
     def __init__(self, pesi: Optional[Dict[str, float]] = None) -> None:
         self.pesi = dict(pesi or PESI_VERIFICA)
 
     def carica(self) -> None:
-        pass  # nessun peso da caricare: e' il vantaggio di questo approccio
+        pass
 
-    # -- API principale ------------------------------------------------------
 
     def verifica(
         self,
@@ -409,7 +269,6 @@ class VerificatoreTemporale:
         h, w = attuale.frame.shape[:2]
         roi = _espandi_roi(roi, w, h, fattore=1.6) if roi else (0, 0, w, h)
 
-        # maschere di variazione: attuale e intermedie, tutte contro lo stesso sfondo
         maschere = [
             self._maschera_variazione(c.frame, riferimento.frame)
             for c in storia[1:]
@@ -445,26 +304,16 @@ class VerificatoreTemporale:
             area_frazione=frazione,
         )
 
-    # -- segmentazione -------------------------------------------------------
 
     @staticmethod
     def _maschera_variazione(frame: "np.ndarray", riferimento: "np.ndarray") -> "np.ndarray":
-        """
-        Pixel che sono diventati piu' grigi rispetto allo sfondo di riferimento.
-
-        Il fumo fa due cose insieme: cambia la luminanza (schiarisce su
-        vegetazione scura, scurisce contro il cielo) e SOPRATTUTTO abbassa la
-        saturazione, perche' e' un velo acromatico sopra la scena. Richiedere
-        entrambe le condizioni scarta le ombre delle nuvole (che scuriscono ma
-        non desaturano) e i cambi di esposizione (che alzano tutto il frame).
-        """
         if frame.shape != riferimento.shape:
             riferimento = cv2.resize(riferimento, (frame.shape[1], frame.shape[0]))
         a = cv2.cvtColor(cv2.GaussianBlur(frame, (5, 5), 0), cv2.COLOR_BGR2HSV).astype(np.int16)
         b = cv2.cvtColor(cv2.GaussianBlur(riferimento, (5, 5), 0), cv2.COLOR_BGR2HSV).astype(np.int16)
 
-        calo_saturazione = b[:, :, 1] - a[:, :, 1]          # positivo = ha perso colore
-        variazione_luce = np.abs(a[:, :, 2] - b[:, :, 2])   # in un verso o nell'altro
+        calo_saturazione = b[:, :, 1] - a[:, :, 1]
+        variazione_luce = np.abs(a[:, :, 2] - b[:, :, 2])
 
         maschera = ((calo_saturazione > SOGLIA_DESATURAZIONE) &
                     (variazione_luce > SOGLIA_LUMINANZA)).astype(np.uint8) * 255
@@ -473,23 +322,19 @@ class VerificatoreTemporale:
         maschera = cv2.morphologyEx(maschera, cv2.MORPH_CLOSE, nucleo, iterations=2)
         return maschera
 
-    # -- metriche ------------------------------------------------------------
 
     @staticmethod
     def _crescita(aree: Sequence[float]) -> float:
-        """L'area cresce nel tempo? Confronto la prima meta' con la seconda."""
         if len(aree) < 2 or aree[-1] <= 0:
             return 0.0
         meta = max(1, len(aree) // 2)
         prima = float(np.mean(aree[:meta])) + 1.0
         dopo = float(np.mean(aree[meta:])) + 1.0
         rapporto = dopo / prima
-        # rapporto 1.0 -> 0 ; rapporto >= 2.0 -> 1
         return float(np.clip((rapporto - 1.0), 0.0, 1.0))
 
     @staticmethod
     def _ancoraggio(riquadri: Sequence[Optional[Tuple[int, int, int, int]]], roi) -> float:
-        """Base ferma e centro orizzontale fermo = colonna ancorata al terreno."""
         validi = [b for b in riquadri if b]
         if len(validi) < 2:
             return 0.0
@@ -499,14 +344,12 @@ class VerificatoreTemporale:
         centri = [(b[0] + b[2]) / 2.0 for b in validi]
         deriva_base = (max(basi) - min(basi)) / altezza
         deriva_oriz = (max(centri) - min(centri)) / larghezza
-        # tolleranza: 20% in verticale, 25% in orizzontale
         p_base = 1.0 - np.clip(deriva_base / 0.20, 0.0, 1.0)
         p_oriz = 1.0 - np.clip(deriva_oriz / 0.25, 0.0, 1.0)
         return float(min(p_base, p_oriz))
 
     @staticmethod
     def _salita(riquadri: Sequence[Optional[Tuple[int, int, int, int]]], roi) -> float:
-        """Il bordo superiore sale (y diminuisce) mentre la base resta."""
         validi = [b for b in riquadri if b]
         if len(validi) < 2:
             return 0.0
@@ -516,7 +359,6 @@ class VerificatoreTemporale:
 
     @staticmethod
     def _morbidezza(frame: "np.ndarray", maschera: "np.ndarray", roi) -> float:
-        """Bordi sfumati -> fumo. Bordi netti -> oggetto solido, ombra, tetto."""
         x1, y1, x2, y2 = roi
         ritaglio = frame[y1:y2, x1:x2]
         sotto = maschera[y1:y2, x1:x2]
@@ -532,11 +374,6 @@ class VerificatoreTemporale:
 
     @staticmethod
     def _specificita(maschera: "np.ndarray", roi) -> float:
-        """
-        La variazione e' locale o ha toccato tutto il fotogramma?
-        Se e' ovunque non e' fumo: e' l'esposizione automatica, la nebbia che
-        entra, la luce che cambia all'alba, o la telecamera che si e' mossa.
-        """
         h, w = maschera.shape[:2]
         x1, y1, x2, y2 = roi
         dentro = float(cv2.countNonZero(maschera[y1:y2, x1:x2]))
@@ -564,7 +401,6 @@ def _espandi_roi(roi, w: int, h: int, fattore: float = 1.5) -> Tuple[int, int, i
 
 
 def _componente_principale(maschera: "np.ndarray", roi) -> Tuple[Optional[Tuple[int, int, int, int]], float]:
-    """Bounding box e area della macchia piu' grande dentro la ROI."""
     x1, y1, x2, y2 = roi
     sotto = maschera[y1:y2, x1:x2]
     if sotto.size == 0:
@@ -577,26 +413,7 @@ def _componente_principale(maschera: "np.ndarray", roi) -> Tuple[Optional[Tuple[
     return (x1 + sx, y1 + sy, x1 + sx + sw, y1 + sy + sh), float(area)
 
 
-# =============================================================================
-# 6. TILING  (perche' un pennacchio a 8 km e' largo 40 pixel)
-# =============================================================================
-
 class RilevatoreATile:
-    """
-    Avvolge un qualsiasi Rilevatore e lo esegue su tile sovrapposti.
-
-    Il problema: a 5-15 km un pennacchio iniziale occupa 30-60 px su un frame
-    1920x1080. Se dai il frame intero a YOLO con imgsz=640, quel pennacchio
-    diventa 15 px e sparisce nel resampling: il modello non e' cieco, e' che
-    l'informazione non arriva mai ai pesi. Ritagliando la fascia dell'orizzonte
-    in tile da 512 px analizzati a piena risoluzione, lo stesso pennacchio
-    occupa 60 px sull'input della rete.
-
-    Con 1 frame al minuto puoi permetterti 15-30 inferenze per ciclo anche su
-    CPU: hai 60 secondi di budget. E' il modo piu' economico per guadagnare
-    sensibilita' senza toccare il modello.
-    """
-
     def __init__(
         self,
         rilevatore: Any,
@@ -635,17 +452,6 @@ class RilevatoreATile:
         return riquadri
 
     def analizza(self, frame: "np.ndarray") -> Any:
-        """
-        Ritorna il risultato del tile migliore, con le bbox rimappate.
-
-        `millisecondi` viene rimesso a mano con la somma di TUTTI i tile.
-        L'oggetto ritornato e' quello di un tile solo, e portava con se' il
-        tempo di quel tile: l'interfaccia mostrava circa un quindicesimo del
-        costo vero del fotogramma (0,04 s mostrati contro 0,61 s misurati). Non
-        e' un dettaglio estetico -- quel numero e' l'unico modo che ha chi
-        installa VESTA per accorgersi che una 4K sta consumando cinque secondi
-        per ciclo invece di mezzo.
-        """
         migliore, tutti, totale_ms = None, [], 0.0
         for (x1, y1, x2, y2) in self.tile(frame.shape):
             ritaglio = frame[y1:y2, x1:x2]
@@ -670,18 +476,7 @@ class RilevatoreATile:
         return migliore
 
 
-# =============================================================================
-# 7. MASCHERA STATICA E GEOMETRIA
-# =============================================================================
-
 class MascheraStatica:
-    """
-    Zone dell'inquadratura da ignorare sempre: camini, case, strade bianche,
-    parcheggi, la sede stessa. Si disegnano una volta e si risparmiano mesi
-    di falsi positivi. Poligoni in coordinate normalizzate 0-1, cosi' la
-    maschera resta valida anche se cambi risoluzione.
-    """
-
     def __init__(self, poligoni: Optional[Sequence[Sequence[Tuple[float, float]]]] = None) -> None:
         self.poligoni = [list(p) for p in (poligoni or [])]
 
@@ -705,39 +500,11 @@ def azimut_da_x(
     fov_gradi: float = FOV_ORIZZONTALE_GRADI,
     azimut_centro: float = AZIMUT_CENTRO_GRADI,
 ) -> float:
-    """
-    Direzione bussola della colonna di fumo, da calibrare una volta sola
-    puntando due riferimenti noti sull'orizzonte.
-
-    Per la squadra "fumo a 212 gradi dalla sede, circa 6 km" vale dieci volte
-    piu' di una foto senza contesto. E con una seconda telecamera in un altro
-    punto, l'intersezione dei due azimut ti da' la POSIZIONE dell'incendio --
-    e la conferma piu' solida che esista, perche' due telecamere diverse non
-    condividono ne' l'ottica ne' gli artefatti.
-    """
     frazione = (x / float(max(1, larghezza))) - 0.5
     return (azimut_centro + frazione * fov_gradi) % 360.0
 
 
-# =============================================================================
-# 8. PIPELINE v3.0  --  come si incastra col flusso esistente
-# =============================================================================
-
 def _riporta_bbox(bbox, da_larghezza: int, a_larghezza: int):
-    """L'inversa di `BufferTemporale._estrai`: dal buffer ridotto al fotogramma.
-
-    Si scala sulla sola larghezza perche' l'andata fa esattamente lo stesso:
-    `_estrai` calcola `scala` dal rapporto fra le larghezze e lo applica anche
-    alle y. L'inversa e' quindi corretta per costruzione -- non perche'
-    `_riduci` mantenga le proporzioni. La differenza conta: se un giorno la
-    riduzione smettesse di essere proporzionale, questa funzione resterebbe
-    giusta e sarebbe `_estrai` da guardare. Legarla alle proporzioni manda il
-    prossimo lettore a controllare il posto sbagliato.
-
-    L'andata e il ritorno arrotondano una volta ciascuno: su 2048 contro 960 lo
-    scarto massimo e' di un pixel, e non si accumula perche' la conversione
-    avviene una sola volta, su un valore locale.
-    """
     if not bbox or not da_larghezza or da_larghezza == a_larghezza:
         return bbox
     k = a_larghezza / float(da_larghezza)
@@ -745,19 +512,6 @@ def _riporta_bbox(bbox, da_larghezza: int, a_larghezza: int):
 
 
 class PipelineTemporale:
-    """
-    Sostituisce i blocchi 03 (burst) e 04 (doppia verifica) del diagramma v2.2.
-
-    Uso dentro il ciclo di VestaCore, una volta al minuto:
-
-        esito = pipeline.passo(istante, frame, risultato_modello_a)
-        if esito["allerta"]:
-            invia_telegram(...)
-
-    Il frame va passato SEMPRE, anche quando il Modello A non vede niente:
-    i negativi sono lo sfondo di riferimento del verificatore.
-    """
-
     def __init__(
         self,
         soglia_modello_a: float = 0.45,
@@ -783,7 +537,6 @@ class PipelineTemporale:
         campione = self.buffer.aggiungi(istante, frame, risultato_a, self.soglia_modello_a)
         forma = frame.shape
 
-        # zona in lista nera -> registro ma non conta come positivo
         if campione.bbox and self.maschera.contiene(campione.bbox, campione.frame.shape):
             campione.bbox, campione.cella = None, None
             return self._esito("mascherato", campione, forma_piena=forma)
@@ -803,18 +556,6 @@ class PipelineTemporale:
 
     def _esito(self, stato, campione, *, forma_piena, persistenza=None,
                temporale=None, allerta=False) -> Dict[str, Any]:
-        """
-        L'esito parla nelle coordinate del fotogramma che ci e' stato dato.
-
-        Dentro la pipeline le bbox stanno nello spazio del buffer ridotto
-        (`lato_analisi`): li' ci lavorano `cella_di`, la maschera e il filtro
-        di persistenza, e li' sono coerenti. Ma fuori di qui la bbox la usa
-        solo chi disegna -- l'anteprima e la foto che parte su Telegram -- e
-        quella gente ha in mano il fotogramma intero. Restituirgliela nello
-        spazio ridotto significa un riquadro rimpicciolito e schiacciato verso
-        l'alto a sinistra: con 2048 px di fotogramma e 960 di analisi, al 47%
-        della posizione vera, cioe' sul cielo vuoto invece che sul fumo.
-        """
         bbox = (persistenza.bbox_unione if persistenza else None) or campione.bbox
         bbox = _riporta_bbox(bbox, campione.frame.shape[1], forma_piena[1])
         larghezza = forma_piena[1]
@@ -838,19 +579,14 @@ class PipelineTemporale:
         }
 
 
-# =============================================================================
-# 9. AUTOTEST  --  scene sintetiche per verificare che il filtro discrimini
-# =============================================================================
-
 def _scena_base(w: int = 960, h: int = 540, seme: int = 7) -> "np.ndarray":
-    """Paesaggio finto: cielo azzurro, crinale verde, un po' di texture."""
     rng = np.random.default_rng(seme)
     img = np.zeros((h, w, 3), np.uint8)
     orizzonte = int(h * 0.55)
-    for y in range(orizzonte):                       # cielo con gradiente
+    for y in range(orizzonte):
         t = y / max(1, orizzonte)
         img[y, :] = (int(200 - 40 * t), int(150 - 30 * t), int(90 - 20 * t))
-    for y in range(orizzonte, h):                    # bosco
+    for y in range(orizzonte, h):
         t = (y - orizzonte) / max(1, h - orizzonte)
         img[y, :] = (int(40 + 20 * t), int(95 - 30 * t), int(35 + 10 * t))
     rumore = rng.integers(-12, 12, (h, w, 3), dtype=np.int16)
@@ -859,7 +595,6 @@ def _scena_base(w: int = 960, h: int = 540, seme: int = 7) -> "np.ndarray":
 
 
 def _disegna_pennacchio(img, cx: int, base_y: int, raggio: int, altezza: int, opacita: float = 0.55):
-    """Colonna grigia ancorata a terra: piu' larga e piu' alta col tempo."""
     velo = img.copy()
     passi = max(3, altezza // 12)
     for i in range(passi):
@@ -873,7 +608,6 @@ def _disegna_pennacchio(img, cx: int, base_y: int, raggio: int, altezza: int, op
 
 
 def _disegna_nuvola(img, cx: int, cy: int, raggio: int, opacita: float = 0.5):
-    """Massa grigia che trasla: stessa dimensione, non ancorata."""
     velo = img.copy()
     for dx, dy, r in ((0, 0, raggio), (-raggio, 6, int(raggio * 0.7)), (raggio, -4, int(raggio * 0.8))):
         cv2.circle(velo, (cx + dx, cy + dy), r, (175, 175, 178), -1)
@@ -888,7 +622,6 @@ class _RisultatoFinto:
 
 
 def _sequenza(tipo: str, minuti: int = 9):
-    """Genera (istante, frame, risultato_finto) per tre scenari realistici."""
     t0 = datetime(2026, 8, 30, 14, 0, 0)
     base = _scena_base()
     h, w = base.shape[:2]
@@ -897,18 +630,18 @@ def _sequenza(tipo: str, minuti: int = 9):
         img = base.copy()
         bbox = None
         if tipo == "incendio":
-            if i >= 2:                                  # ignizione al minuto 2
+            if i >= 2:
                 k = i - 2
                 raggio = 9 + 5 * k
                 altezza = 26 + 22 * k
                 img = _disegna_pennacchio(img, 380, orizzonte + 12, raggio, altezza)
                 bbox = (380 - raggio * 2, orizzonte + 12 - altezza, 380 + raggio * 2, orizzonte + 20)
         elif tipo == "nuvola":
-            cx = 120 + 62 * i                           # trasla di 62 px al minuto
+            cx = 120 + 62 * i
             img = _disegna_nuvola(img, cx, int(h * 0.30), 42)
             bbox = (cx - 60, int(h * 0.30) - 45, cx + 60, int(h * 0.30) + 45)
         elif tipo == "esposizione":
-            delta = 18 if i % 2 else -14                # auto-esposizione ballerina
+            delta = 18 if i % 2 else -14
             img = np.clip(img.astype(np.int16) + delta, 0, 255).astype(np.uint8)
             bbox = (300, orizzonte - 40, 460, orizzonte + 20) if i % 3 == 0 else None
         conf = 0.72 if bbox else 0.11

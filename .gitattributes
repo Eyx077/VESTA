@@ -1,22 +1,9 @@
-# Project VESTA -- regole di fine riga.
-#
-# ATTENZIONE ALL'ORDINE: in questo file vince l'ULTIMA riga che corrisponde.
-# La regola generica sta sopra, l'eccezione sotto. Invertirle disattiva
-# silenziosamente l'eccezione (e' gia' successo).
-
-# Comportamento standard per tutto: normalizzato a LF nel repository.
+# Vince l'ULTIMA riga che corrisponde: la regola generica sopra, l'eccezione sotto
 * text=auto
 
-# ECCEZIONE: i .bat sono marcati -text, cioe' git NON tocca i loro byte:
-# ne' al commit, ne' al checkout, ne' nello ZIP che GitHub genera dal
-# pulsante "Download". Non e' pignoleria. cmd.exe con i fine riga Unix
-# spezza i blocchi fra parentesi ed esegue frammenti di riga come comandi:
-# il menu di VESTA.bat c'e' gia' finito dentro una volta, in loop infinito,
-# e sono servite ore per capire perche'. Senza questa riga il bug torna
-# addosso a chiunque scarichi lo ZIP invece di clonare.
+# -text: git non tocca i byte dei .bat, cmd.exe con fine riga LF esegue frammenti di riga
 *.bat -text
 
-# Roba che non va mai interpretata come testo.
 *.onnx   binary
 *.tar.gz binary
 *.db     binary

@@ -1,39 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- strumenti/benchmark_completo.py
-La baseline: tutte le sequenze in un colpo, una tabella, un file da confrontare.
-
-    python vesta.py benchmark                      tutte le sequenze in figlib/
-    python vesta.py benchmark --csv base.csv       salva la baseline
-    python vesta.py benchmark --confronta base.csv dice se sei peggiorato
-
-PERCHE' NON BASTA 'collauda'
-----------------------------
-'collauda' misura UNA sequenza e stampa un verdetto a parole. Serve per capire
-cosa succede su un incendio. Ma tre sequenze non sono una misura: il nostro
-ritardo medio di 5,7 minuti nasce da 2, 4 e 11, e con tre numeri cosi' sparsi
-la media non dice quasi niente. Per decidere se una modifica al codice migliora
-o peggiora VESTA servono decine di sequenze e un confronto numerico, non un
-aggettivo.
-
-DA DOVE ESCONO LE ORE DI NEGATIVO
----------------------------------
-Ogni sequenza FIgLib comincia 40 minuti PRIMA dell'ignizione. Quei 40 minuti
-sono negativo vero: stessa telecamera, stessa luce, stesso giorno, e nessun
-incendio. Un'allerta li' dentro e' un falso allarme, ed e' esattamente quello
-che 'allerte_premature' conta gia' in collauda.misura().
-
-Quindi: 30 sequenze = 20 ore di negativo, non 100. Per 100 ore servono circa
-150 sequenze. E' un vincolo del materiale, non una scelta.
-
-IL CONFRONTO E' LA PARTE CHE CONTA
-----------------------------------
-La regola del progetto e' 'ogni modifica -> prove + benchmark; se i numeri
-peggiorano, annulla'. --confronta la applica: rimette a fianco le stesse
-sequenze prima e dopo, e dice quali sono peggiorate, di quanto, e se il totale
-regge. Senza questo, 'benchmark' sarebbe solo una tabella piu' lunga.
-"""
 
 from __future__ import annotations
 
@@ -50,15 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from vesta import config as cfgmod
 
-# Colonne del CSV. L'ordine e' quello, e non cambia: un file di baseline
-# scritto oggi deve restare leggibile da una versione futura dello strumento.
 COLONNE = [
     "sequenza", "fotogrammi", "ignizione", "rilevato", "ritardo_minuti",
     "allerte_premature", "minuti_negativi", "minuti_allerta", "secondi_calcolo",
 ]
 
-# Ogni processo figlio si costruisce il rilevatore una volta sola e se lo
-# tiene: caricare il modello ONNX costa piu' che rigiocare una sequenza.
 _RILEVATORE = None
 _CONFIG = None
 
@@ -74,17 +36,14 @@ def _avvia_processo(thread: int) -> None:
     _CONFIG = Config.carica()
     percorso = percorso_pesi_configurati(_CONFIG)
     base = costruisci_rilevatore(_CONFIG, percorso)
-    # Con piu' processi in parallelo, lasciare a ONNX tutti i core significa
-    # 6 processi che se ne contendono 12: piu' lento del sequenziale. Un
-    # numero fisso di thread per processo e' l'unico modo di non litigare.
     if isinstance(base, RilevatoreONNX):
+        # thread ONNX fissi per processo, altrimenti i pool si contendono i core
         base.thread = thread
     base.carica()
     _RILEVATORE = RilevatoreATile(base, lato=_CONFIG.tile_lato) if _CONFIG.tiling else base
 
 
 def _una_sequenza(cartella: str) -> dict:
-    """Gira nel processo figlio. Ritorna una riga della tabella."""
     from strumenti.collauda import ignizione_dal_nome, misura, rigioca
 
     percorso = Path(cartella)
@@ -93,7 +52,7 @@ def _una_sequenza(cartella: str) -> dict:
         ignizione = ignizione_dal_nome(percorso)
         esiti = rigioca(percorso, _RILEVATORE, _CONFIG)
         m = misura(esiti, ignizione)
-    except Exception as exc:                      # una sequenza rotta non ferma le altre
+    except Exception as exc:
         return {"sequenza": percorso.name, "errore": f"{type(exc).__name__}: {exc}"}
 
     riga = {
@@ -104,8 +63,6 @@ def _una_sequenza(cartella: str) -> dict:
         "minuti_allerta": " ".join(str(x) for x in m["minuti_allerta"][:12]),
     }
     if ignizione is None:
-        # Nessuna convenzione FIgLib nel nome: la sequenza vale solo come
-        # negativo, e va detto invece di inventarsi un'ignizione.
         riga.update(rilevato="", ritardo_minuti="", allerte_premature=m["allerte"],
                     minuti_negativi=m["fotogrammi"])
     else:
@@ -222,10 +179,6 @@ def leggi_csv(percorso: Path) -> Dict[str, dict]:
 
 
 def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
-    """
-    Rimette a fianco le stesse sequenze prima e dopo. Ritorna il numero di
-    peggioramenti: zero vuol dire che la modifica si puo' tenere.
-    """
     comuni = [r for r in righe if not r.get("errore") and r["sequenza"] in baseline]
     if not comuni:
         print("\n  Nessuna sequenza in comune con la baseline: confronto impossibile.")
@@ -238,8 +191,6 @@ def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
     for r in comuni:
         b = baseline[r["sequenza"]]
         prima, dopo = _num(b.get("ritardo_minuti")), _num(r.get("ritardo_minuti"))
-        # Perdere del tutto un incendio che prima si vedeva e' il peggio che
-        # possa capitare, e non e' un ritardo piu' grande: e' un'altra cosa.
         if prima is not None and dopo is None:
             peggiorate.append((r["sequenza"], f"{prima} min -> MAI RILEVATO"))
         elif prima is None and dopo is not None:
@@ -309,8 +260,6 @@ def main(argv=None) -> int:
     peggioramenti = 0
     if args.confronta:
         peggioramenti = confronta(righe, leggi_csv(Path(args.confronta)))
-    # Uscita diversa da zero se sei peggiorato: cosi' si puo' usare in uno
-    # script o in una GitHub Action senza dover leggere la tabella a occhio.
     return 2 if peggioramenti else 0
 
 

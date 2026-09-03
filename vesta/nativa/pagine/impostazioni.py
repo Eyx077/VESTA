@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/pagine/impostazioni.py
-Il modulo di configurazione. Porting diretto di caricaConfig()/salvaConfig()/
-applicaLimiti() da app.js e dei fieldset di index.html (meno "Rete", sparita
-con l'accesso via rete). Stessi automatismi del web, per le stesse ragioni:
-
-- il token Telegram non arriva mai precompilato (campo password sempre vuoto,
-  vuoto al salvataggio = "non toccarlo") e qualsiasi campo che torna indietro
-  con "***" dentro (il valore mascherato che mostriamo noi) viene scartato
-  invece di essere rispedito al motore, altrimenti si scriverebbe la stringa
-  "***" sopra un segreto vero;
-- i min/max dei numeri vengono da `Config.pubblica()["limiti"]` a ogni
-  caricamento, mai da una copia locale -- sono gia' divergenti una volta;
-- il modulo si allarga fino al gradino piu' vicino, non si stringe: un limite
-  qui piu' severo di quello del motore blocca un valore che il motore
-  accetterebbe, e il messaggio d'errore scritto per essere capito non si
-  vede mai.
-"""
 
 from __future__ import annotations
 
@@ -36,7 +18,7 @@ from ..stile import MARGINE_OMBRA, S2, S3, S4, S5, Palette, applica_ombra
 from ...config import Config
 from ...motore import MotoreVesta, log
 
-LARGHEZZA_CAMPO = 320      # i campi non si allargano oltre: vedi _riga()
+LARGHEZZA_CAMPO = 320
 
 
 def _crea_avviso(testo: str) -> QFrame:
@@ -56,8 +38,6 @@ class PaginaImpostazioni(QWidget):
         self._motore = motore
         self._palette = palette
         self._campi: Dict[str, QWidget] = {}
-        # Cosa c'era nei campi di testo all'ultimo caricamento: serve a
-        # distinguere un campo non toccato da uno modificato male.
         self._caricato: Dict[str, str] = {}
 
         esterno = QVBoxLayout(self)
@@ -85,8 +65,6 @@ class PaginaImpostazioni(QWidget):
         contenuto = QWidget()
         colonna = QVBoxLayout(contenuto)
         colonna.setSpacing(S4)
-        # Margine a destra e in basso perche' l'ombra delle card non venga
-        # tagliata dal bordo dell'area scorrevole.
         orlo = MARGINE_OMBRA["sm"]
         colonna.setContentsMargins(0, orlo, orlo, orlo)
 
@@ -116,7 +94,6 @@ class PaginaImpostazioni(QWidget):
 
         self._carica()
 
-    # -- costruzione dei gruppi -------------------------------------------------
 
     def _gruppo(self, titolo: str) -> QFrame:
         riquadro = QFrame()
@@ -131,17 +108,12 @@ class PaginaImpostazioni(QWidget):
         return riquadro
 
     def _riga(self, gruppo: QFrame, etichetta: str, campo: QWidget) -> None:
-        # Il campo si ferma a LARGHEZZA_CAMPO e lo spazio che avanza resta
-        # vuoto: uno spinbox da tre cifre largo mezzo schermo era la cosa
-        # piu' sbagliata di questa pagina.
         riga = QHBoxLayout()
         riga.setSpacing(S4)
         nome = QLabel(etichetta, objectName="EtichettaCampo")
         nome.setMinimumWidth(260)
         nome.setWordWrap(True)
-        campo.setFixedWidth(LARGHEZZA_CAMPO)   # fissa, non massima: larghezze
-                                              # diverse fanno un bordo destro
-                                              # a zig-zag lungo il modulo
+        campo.setFixedWidth(LARGHEZZA_CAMPO)
         riga.addWidget(nome)
         riga.addWidget(campo, 0)
         riga.addStretch(1)
@@ -281,7 +253,6 @@ class PaginaImpostazioni(QWidget):
                       "giorno e lascia scritto nel registro quanto ha tolto.")
         return g
 
-    # -- ciclo di vita -----------------------------------------------------------
 
     def showEvent(self, evento) -> None:
         super().showEvent(evento)
@@ -292,7 +263,6 @@ class PaginaImpostazioni(QWidget):
         self._palette = palette
         self._editor_zone.imposta_palette(palette)
 
-    # -- dati -------------------------------------------------------------------
 
     def _aggiorna_fotogramma_zone(self) -> None:
         dati = self._motore.ultimo_jpeg
@@ -315,10 +285,7 @@ class PaginaImpostazioni(QWidget):
             elemento = self._avvisi.takeAt(0)
             widget = elemento.widget()
             if widget:
-                # setParent(None) prima di deleteLater: staccato dal layout ma
-                # ancora figlio della pagina, l'avviso vecchio resta disegnato
-                # dov'era finche' il ciclo eventi non lo elimina, e si vede
-                # sovrapposto a quello nuovo.
+                # setParent(None) prima di deleteLater: staccato subito, distrutto poi
                 widget.setParent(None)
                 widget.deleteLater()
         for testo in elenco or []:
@@ -369,18 +336,8 @@ class PaginaImpostazioni(QWidget):
             elif isinstance(campo, QLineEdit):
                 testo = campo.text()
                 if campo.echoMode() == QLineEdit.Password and testo == "":
-                    continue  # vuoto = non toccare
+                    continue
                 if "***" in testo:
-                    # Il valore mascherato tornato com'era: non e' stato
-                    # cambiato, si scarta ed e' giusto cosi'.
-                    #
-                    # Ma se e' stato cambiato E contiene ancora *** -- il caso
-                    # naturale di chi corregge l'indirizzo della telecamera
-                    # senza riscrivere la password, perche' li' c'e' scritto
-                    # *** e non si tocca -- scartarlo in silenzio significa
-                    # rispondere "salvato e applicato subito" a una modifica
-                    # che non e' avvenuta. Su un impianto che si riconfigura
-                    # una volta l'anno, lo si scopre mesi dopo.
                     if testo != self._caricato.get(nome):
                         scartati.append(nome)
                     continue
@@ -396,11 +353,6 @@ class PaginaImpostazioni(QWidget):
             self._esito.setText(str(errore))
             return
 
-        # `aggiorna` valida, ma applicare e scrivere possono fallire dopo:
-        # disco pieno, file in sola lettura, motore in uno stato strano. Senza
-        # questa rete il motore resta con la configurazione nuova applicata a
-        # caldo e il file su disco con quella vecchia -- cioe' al prossimo
-        # riavvio la modifica sparisce e nessuno sa perche'.
         try:
             pesanti = self._motore.applica_config(nuova)
         except Exception as errore:

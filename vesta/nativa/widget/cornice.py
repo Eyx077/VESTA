@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/widget/cornice.py
-La cornice con l'ultimo fotogramma analizzato. Angoli arrotondati: e'
-l'equivalente nativo del `border-radius` che aveva il riquadro nel web, senza
-CSS a disposizione -- si ritaglia il QPixmap con un QPainterPath una volta,
-non a ogni ridisegno.
-
-Il dimensionamento non passa dal layout ma da `RiquadroProporzionato`, che
-alla cornice assegna la geometria a mano. Il motivo e' misurato, non temuto:
-- con la politica `Preferred` in verticale QBoxLayout scioglie il
-  `minimumSizeHint` e non chiama mai `heightForWidth()` -- la cornice finiva a
-  un pixel di altezza;
-- con `Expanding` la cornice si prende tutta l'altezza della colonna e
-  l'immagine, che le proporzioni le mantiene, resta in mezzo a due bande vuote
-  -- il pozzo, di nuovo, solo del colore della card.
-Un rettangolo con le proporzioni giuste dentro lo spazio disponibile non si
-ottiene negoziando: si calcola e si impone.
-"""
 
 from __future__ import annotations
 
@@ -30,7 +12,7 @@ from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 from ..stile import MARGINE_OMBRA, RAGGIO_MD, S2, Palette
 
 RAGGIO = RAGGIO_MD
-PROPORZIONE_PREDEFINITA = 9 / 16    # finche' non e' arrivato nessun fotogramma
+PROPORZIONE_PREDEFINITA = 9 / 16
 ALTEZZA_MINIMA = 200
 
 
@@ -50,8 +32,6 @@ def pixmap_arrotondato(sorgente: QPixmap, raggio: int = RAGGIO) -> QPixmap:
 
 
 class Cornice(QFrame):
-    """Fotogramma + didascalia sotto. `imposta_jpeg(None)` mostra il vuoto."""
-
     def __init__(self, palette: Palette, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("Card")
@@ -67,10 +47,6 @@ class Cornice(QFrame):
         self._immagine.setObjectName("CardSotto")
         self._immagine.setAlignment(Qt.AlignCenter)
         self._immagine.setScaledContents(False)
-        # `Ignored` in tutt'e due i versi: una QLabel con un pixmap dentro
-        # dichiara come sizeHint la dimensione del pixmap, e siccome il pixmap
-        # lo scaliamo noi sulla dimensione della label si innescherebbe un
-        # anello -- scalo, cresce il suggerimento, il layout allarga, riscalo.
         self._immagine.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         disposizione.addWidget(self._immagine, 1)
 
@@ -81,10 +57,8 @@ class Cornice(QFrame):
 
         self._ultimo: Optional[QPixmap] = None
 
-    # -- proporzioni ----------------------------------------------------------
 
     def _orlo(self) -> tuple:
-        """Quanto della cornice non e' immagine: margini, spaziatura, didascalia."""
         m = self.layout().contentsMargins()
         orizzontale = m.left() + m.right()
         verticale = (m.top() + m.bottom() + self.layout().spacing()
@@ -92,18 +66,15 @@ class Cornice(QFrame):
         return orizzontale, verticale
 
     def altezza_per_larghezza(self, larghezza: int) -> int:
-        """L'altezza totale della cornice se la si fa larga `larghezza`."""
         orizzontale, verticale = self._orlo()
         immagine = max(ALTEZZA_MINIMA, int((larghezza - orizzontale) * self._proporzione))
         return immagine + verticale
 
     def larghezza_per_altezza(self, altezza: int) -> int:
-        """L'inversa: la larghezza che, con queste proporzioni, sta in `altezza`."""
         orizzontale, verticale = self._orlo()
         immagine = max(ALTEZZA_MINIMA, altezza - verticale)
         return int(immagine / self._proporzione) + orizzontale
 
-    # -- contenuto -------------------------------------------------------------
 
     def imposta_jpeg(self, dati: Optional[bytes], didascalia: str = "") -> None:
         if not dati:
@@ -142,25 +113,13 @@ class Cornice(QFrame):
 
 
 class RiquadroProporzionato(QWidget):
-    """
-    Tiene la cornice e le assegna la geometria: il rettangolo piu' grande con
-    le proporzioni del fotogramma che sta nello spazio ricevuto, in alto e
-    centrato in orizzontale.
-
-    Il contenitore si prende tutto -- in larghezza e in altezza -- cosi' a
-    schermo intero il fotogramma cresce con la finestra, che e' il punto: e'
-    la cosa che si guarda. Quello che avanza resta sfondo della pagina, non
-    diventa una lastra di card vuota.
-    """
-
     def __init__(self, cornice: Cornice, parent=None) -> None:
         super().__init__(parent)
         self._cornice = cornice
         cornice.setParent(self)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMinimumHeight(ALTEZZA_MINIMA)
-        # L'ombra della cornice sborda: senza questo orlo il contenitore la
-        # taglia sui quattro lati.
+        # l'ombra sborda dal widget: senza questo orlo il contenitore la taglia
         self._orlo = MARGINE_OMBRA["md"]
 
     def sistema(self) -> None:

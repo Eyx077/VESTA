@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Project VESTA -- vesta/nativa/pagine/storico.py
-Misure, flusso eventi, diagnostica di sistema, registro. Qui il
-`QTableView` legge `motore.storico.ultimi()` in diretta -- e' la ragione
-d'essere di questa pagina secondo il piano: niente JSON in mezzo, niente
-limite dei 40 eventi che arrivavano appesi a `istantanea()` per la fascia.
-"""
 
 from __future__ import annotations
 
@@ -27,10 +20,7 @@ from ...config import FILE_LOG, maschera_credenziali_ovunque
 from ...motore import MotoreVesta
 
 PERIODO_AGGIORNAMENTO_MS = 3000
-LIMITE_RIGHE = 100   # il web si fermava a 60 per un limite incidentale (i 40
-                      # eventi imbarcati su /api/stato): qui non c'e' quel
-                      # limite, ma restare in una tabella scorribile a colpo
-                      # d'occhio conta piu' che mostrare tutto lo storico.
+LIMITE_RIGHE = 100
 
 
 def _diagnostica_completa() -> Dict[str, Any]:
@@ -75,9 +65,6 @@ class PaginaStorico(QWidget):
         self._motore = motore
         self._palette = palette
 
-        # La pagina scorre tutta: quattro pannelli uno sotto l'altro non
-        # stanno in 840 px di altezza, e prima quello del registro veniva
-        # schiacciato fino a sparire quando lo si apriva.
         esterno = QVBoxLayout(self)
         esterno.setContentsMargins(0, 0, 0, 0)
         scorrevole = QScrollArea()
@@ -88,7 +75,6 @@ class PaginaStorico(QWidget):
         scorrevole.setWidget(colonna)
         radice = colonna.disposizione
 
-        # -- misure -----------------------------------------------------------
         pannello_misure = self._pannello("Misure", "ultimi 7 giorni")
         riga_kpi = QHBoxLayout()
         riga_kpi.setSpacing(S3)
@@ -101,7 +87,6 @@ class PaginaStorico(QWidget):
         pannello_misure.layout().addLayout(riga_kpi)
         radice.addWidget(pannello_misure)
 
-        # -- flusso eventi -----------------------------------------------------
         self._solo_allerte = QCheckBox("solo allerte")
         pannello_eventi = self._pannello("Flusso eventi", "", extra=self._solo_allerte)
 
@@ -110,10 +95,6 @@ class PaginaStorico(QWidget):
         self._tabella.setModel(self._modello_eventi)
         self._tabella.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._tabella.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        # "esito" e' l'unica colonna di testo libero e si prende lo spazio che
-        # avanza; le altre sono numeri e ore, che si stringono su quanto
-        # servono. Senza questo la tabella restava rannicchiata a sinistra con
-        # meta' della larghezza vuota accanto.
         intestazione = self._tabella.horizontalHeader()
         for indice in range(len(COLONNE)):
             intestazione.setSectionResizeMode(
@@ -121,33 +102,22 @@ class PaginaStorico(QWidget):
                 QHeaderView.Stretch if COLONNE[indice] == "esito" else QHeaderView.ResizeToContents)
         intestazione.setHighlightSections(False)
         self._tabella.verticalHeader().hide()
-        # L'altezza della riga la chiede il modello (la miniatura dell'evidenza
-        # e' l'unica cosa che non sta in una riga di testo). Senza questo Qt
-        # usa la sua altezza di serie e della foto si vede una fetta.
         self._tabella.verticalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self._tabella.setAlternatingRowColors(True)
         self._tabella.setShowGrid(False)
         self._tabella.setMinimumHeight(400)
         pannello_eventi.layout().addWidget(self._tabella, 1)
-        # Stretch 1 solo qui: quando la finestra e' alta, l'altezza in piu'
-        # va a far vedere piu' righe di eventi invece di allungare il bianco
-        # in fondo alla pagina.
         radice.addWidget(pannello_eventi, 1)
 
-        # -- sistema -----------------------------------------------------------
         pannello_sistema = self._pannello("Sistema", "")
         self._diagnostica_form = QFormLayout()
         self._diagnostica_form.setLabelAlignment(Qt.AlignLeft)
-        # I valori restano larghi quanto il testo che contengono. Senza questo
-        # ogni riga diventa una barra lunga quanto il pannello, con la versione
-        # di Python persa all'estremita' sinistra di mezzo metro di vuoto.
         self._diagnostica_form.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
         self._diagnostica_form.setHorizontalSpacing(S5)
         self._diagnostica_form.setVerticalSpacing(S2)
         pannello_sistema.layout().addLayout(self._diagnostica_form)
         radice.addWidget(pannello_sistema)
 
-        # -- registro -----------------------------------------------------------
         pannello_registro = self._pannello("Registro", "")
         riga_registro = QHBoxLayout()
         riga_registro.addWidget(QLabel(
@@ -175,7 +145,6 @@ class PaginaStorico(QWidget):
 
         self._aggiorna_diagnostica()
 
-    # -- struttura -------------------------------------------------------------
 
     def _pannello(self, titolo: str, nota: str, extra: Optional[QWidget] = None) -> QFrame:
         riquadro = QFrame()
@@ -194,7 +163,6 @@ class PaginaStorico(QWidget):
         disposizione.addLayout(testa)
         return riquadro
 
-    # -- ciclo di vita -----------------------------------------------------------
 
     def showEvent(self, evento) -> None:
         super().showEvent(evento)
@@ -209,7 +177,6 @@ class PaginaStorico(QWidget):
         self._palette = palette
         self._modello_eventi.imposta_palette(palette)
 
-    # -- dati -------------------------------------------------------------------
 
     def _aggiorna_tutto(self) -> None:
         self._aggiorna_kpi()

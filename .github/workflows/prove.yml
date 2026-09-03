@@ -1,16 +1,4 @@
-# Le prove di VESTA, a ogni push.
-#
-# runs-on: windows-latest, e non ubuntu, per un motivo preciso: VESTA gira su
-# un PC Windows in sede e diverse parti del progetto lo danno per scontato --
-# l'avvio automatico via schtasks, pythonw.exe al posto di python.exe, la
-# memoria del processo letta da kernel32, os.replace come scrittura atomica.
-# Su Linux quelle prove passerebbero saltando proprio il codice che conta, e
-# la spia resterebbe verde mentre la macchina vera si rompe.
-#
-# Niente pesi del modello: la suite gira con il rilevatore finto. L'unica
-# prova che vorrebbe un incendio vero (la catena su FIgLib) si salta da sola,
-# e resta a carico di 'vesta.py prove --lento' prima di un rilascio.
-
+# runs-on windows: schtasks, pythonw, kernel32 e os.replace sono codice Windows
 name: prove
 
 on:
@@ -30,11 +18,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          # Senza questa riga setup-python cerca requirements.txt o
-          # pyproject.toml, non li trova (qui il file si chiama
-          # requisiti.txt) e fallisce il job prima ancora di installare
-          # qualcosa: la spia era rossa da otto esecuzioni senza che una
-          # sola prova fosse mai stata eseguita.
+          # senza questa riga setup-python cerca requirements.txt e fallisce il job
           cache-dependency-path: requisiti.txt
 
       - name: Installa le dipendenze
@@ -45,10 +29,7 @@ jobs:
       - name: Prove
         run: python vesta.py prove
 
-      # L'output rediretto su file e' il caso che rompeva davvero: con lo
-      # stdout in una pipe Python su Windows sceglie cp1252, e la prima emoji
-      # di un messaggio Telegram faceva saltare la riga dello storico. Girando
-      # solo in console non si vedrebbe mai.
+      # con lo stdout in una pipe, su Windows Python sceglie cp1252
       - name: Prove con l'output rediretto (cp1252)
         run: python vesta.py prove > prove.txt 2>&1
 
