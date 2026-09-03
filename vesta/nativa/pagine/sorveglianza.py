@@ -10,6 +10,7 @@ diagnostica a una riga sola.
 
 from __future__ import annotations
 
+import html
 from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QThreadPool, Qt, Signal
@@ -270,6 +271,13 @@ class PaginaSorveglianza(QWidget):
         e = s.get("ultimo_evento") or {}
         r7 = s.get("riepilogo") or {}
 
+        # Finche' non si e' trovata nessuna sequenza si riguarda: le
+        # dimostrazioni si scaricano dal menu del .bat a programma aperto, e
+        # prima la tendina restava vuota fino al riavvio senza dire perche'.
+        # Appena la riga compare non si rilegge piu' la cartella.
+        if not self._riga_dimostrazione.isVisible():
+            self._carica_dimostrazioni()
+
         # -- avvisi, stesso ordine del web -----------------------------------
         avvisi: List[Tuple[str, bool]] = []
         if s.get("finto"):
@@ -283,7 +291,7 @@ class PaginaSorveglianza(QWidget):
                            "solo nel registro.", False))
         if (s.get("errori_consecutivi") or 0) >= 3:
             avvisi.append((f"<b>Telecamera muta da {s['errori_consecutivi']} cicli:</b> "
-                           f"{s.get('ultimo_errore') or '?'}", True))
+                           f"{html.escape(str(s.get('ultimo_errore') or '?'))}", True))
         if s.get("dimostrazione"):
             avvisi.insert(0, (f"<b>DIMOSTRAZIONE in corso &mdash; {s['dimostrazione']}.</b> "
                               "Si sta rigiocando un incendio vero registrato: la "
@@ -305,7 +313,10 @@ class PaginaSorveglianza(QWidget):
         self._n_verifica.imposta(
             _num(b) if b_calcolato else "—",
             f"soglia {_num(soglia_b)} — il fumo sale e cresce",
-            "allarme" if (b_calcolato and b >= (soglia_b or 1)) else ("acceso" if b_calcolato else ""))
+            # `or 1` no: LIMITI dichiara legale una soglia 0.0, e con quella
+            # la scheda restava spenta mentre il motore faceva passare tutto.
+            "allarme" if (b_calcolato and b >= (soglia_b if soglia_b is not None else 1))
+            else ("acceso" if b_calcolato else ""))
 
         fino_a = s.get("cooldown_fino")
         adesso = statomod.adesso_motore(s)
@@ -345,7 +356,11 @@ class PaginaSorveglianza(QWidget):
         tg = s.get("telegram") or {}
         fase = s.get("stato") if s.get("attivo") else "fermo"
         voci = [
-            ("telecamera", f'<span style="color:{self._palette.pericolo};">{src["ultimo_errore"]}</span>'
+            # Le due etichette che ricevono questa striscia sono in Qt.RichText:
+            # un messaggio FFmpeg con dentro `<` verrebbe preso per marcatura e
+            # mangiato, e la riga che spiega il GUASTO resterebbe vuota.
+            ("telecamera", f'<span style="color:{self._palette.pericolo};">'
+                           f'{html.escape(str(src["ultimo_errore"]))}</span>'
                 if src.get("ultimo_errore") else f'<span style="color:{self._palette.successo};">regolare</span>'),
             ("cadenza", f"<b>1</b> fotogramma ogni <b>{s.get('intervallo_sec', 60)}</b> s"),
             ("fase", f"{fase} · ciclo <b>{s.get('cicli', 0)}</b>"),

@@ -30,6 +30,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          # Senza questa riga setup-python cerca requirements.txt o
+          # pyproject.toml, non li trova (qui il file si chiama
+          # requisiti.txt) e fallisce il job prima ancora di installare
+          # qualcosa: la spia era rossa da otto esecuzioni senza che una
+          # sola prova fosse mai stata eseguita.
+          cache-dependency-path: requisiti.txt
 
       - name: Installa le dipendenze
         run: |

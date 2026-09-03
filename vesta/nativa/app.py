@@ -40,9 +40,28 @@ _ERROR_ALREADY_EXISTS = 183
 
 
 def _gia_in_esecuzione() -> bool:
+    """
+    Vero solo se il mutex esiste gia', cioe' se un'altra copia e' viva.
+
+    Fuori da Windows non c'e' `ctypes.windll` e la riga esploderebbe prima
+    ancora della finestra: senza mutex si parte e basta, come fa _icona().
+
+    Se invece `CreateMutexW` fallisce (per esempio accesso negato sul
+    namespace globale quando la prima copia gira in un'altra sessione) non
+    si sa dire se c'e' gia' qualcuno. Si parte lo stesso e si scrive nel
+    registro: il guasto da cui questo programma si difende e' il silenzio,
+    e rifiutarsi di partire per un dubbio sarebbe peggio di due motori.
+    """
+    if sys.platform != "win32":
+        return False
     kernel32 = ctypes.windll.kernel32
-    kernel32.CreateMutexW(None, False, NOME_MUTEX)
-    return kernel32.GetLastError() == _ERROR_ALREADY_EXISTS
+    handle = kernel32.CreateMutexW(None, False, NOME_MUTEX)
+    errore = kernel32.GetLastError()
+    if not handle:
+        log.warning("mutex di istanza singola non creato (errore %s): "
+                    "il doppio avvio non e' piu' protetto", errore)
+        return False
+    return errore == _ERROR_ALREADY_EXISTS
 
 
 def _cifre_allineate(applicazione: QApplication) -> None:
@@ -98,9 +117,8 @@ def _icona(applicazione: QApplication) -> None:
     Python -- e, peggio, appiccicata a qualunque altro programma Python aperto.
     L'identificativo deve essere impostato prima che si apra la prima finestra.
 
-    Se l'icona non c'e' (repository appena clonato, `genera_icona.py` mai
-    lanciato) non e' un motivo per non partire: si perde il logo, non la
-    vigilanza.
+    Se l'icona non c'e' non e' un motivo per non partire: si perde il logo,
+    non la vigilanza.
     """
     if sys.platform == "win32":
         try:
@@ -115,7 +133,7 @@ def _icona(applicazione: QApplication) -> None:
     if file_icona.exists():
         applicazione.setWindowIcon(QIcon(str(file_icona)))
     else:
-        log.warning("manca %s: lancia python strumenti/genera_icona.py", file_icona)
+        log.warning("manca %s: la finestra parte senza logo", file_icona)
 
 
 def esegui(config: Optional[Config] = None) -> int:
@@ -145,7 +163,8 @@ def esegui(config: Optional[Config] = None) -> int:
     # "windows11", che disegna i controlli a modo suo e ignora meta' del QSS:
     # si vedevano le frecce native degli spinbox in fondo a campi larghissimi.
     # Fusion e' anche l'unico stile identico su tutte le macchine, quindi e'
-    # l'unico che permette di fidarsi di strumenti/anteprima_ui.py.
+    # l'unico che permette di giudicare l'aspetto della finestra su una
+    # macchina e ritrovarlo uguale su un'altra.
     applicazione.setStyle("Fusion")
 
     tipografia = stile.carica_tipografia()

@@ -257,10 +257,16 @@ def carica_tipografia() -> Tipografia:
                     famiglie.setdefault(chiave, []).append(nome)
 
     def _scegli(chiave: str, ripiego: str) -> str:
+        # Il nome piu' corto, non il primo caricato: Qt registra i pesi non
+        # standard come famiglie a se' ("IBM Plex Sans Medium" accanto a "IBM
+        # Plex Sans"), e i file si leggono in ordine alfabetico, dove Medium
+        # viene prima di Regular. Prendendo nomi[0] tutta l'interfaccia --
+        # non solo i titoli -- finiva disegnata in Medium.
         nomi = famiglie.get(chiave)
         if not nomi:
             return ripiego
-        return f"'{nomi[0]}', {ripiego}"
+        base = min(sorted(nomi), key=len)
+        return f"'{base}', {ripiego}"
 
     return Tipografia(
         serif=_scegli("serif", _RIPIEGO_SERIF),

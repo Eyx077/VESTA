@@ -351,7 +351,7 @@ ETICHETTE: Dict[str, str] = {
 @dataclass
 class Config:
     # --- identita' -----------------------------------------------------------
-    postazione: str = "VAB C.M. - sede"
+    postazione: str = "VAB sez. C.M. - sede"
 
     # --- sorgente video -----------------------------------------------------
     sorgente: str = "0"                 # RTSP, indice USB, cartella, file video

@@ -157,7 +157,7 @@ def scarica(nome_pesi: str = PESI_PREDEFINITI) -> list:
 FIGLIB_BASE = "https://cdn.hpwren.ucsd.edu/HPWREN-FIgLib-Data/"
 FIGLIB_CREDITO = "https://www.hpwren.ucsd.edu/"
 FIGLIB_INTESTAZIONI = {
-    "User-Agent": "Project-VESTA/3.0 (VAB C.M.; antincendio boschivo, volontariato)",
+    "User-Agent": "Project-VESTA/3.0 (antincendio boschivo, volontariato)",
     "Referer": "https://www.hpwren.ucsd.edu/FIgLib/",
 }
 

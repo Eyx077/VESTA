@@ -543,11 +543,11 @@ def _limiti_una_tabella_sola():
 def _notifiche():
     from datetime import datetime
     from vesta.notifiche import NotificatoreTelegram
-    n = NotificatoreTelegram(postazione="C.M.")
+    n = NotificatoreTelegram(postazione="sez. C.M.")
     testo = n.componi({"istante": datetime(2026, 8, 30, 3, 14), "azimut": 212.4,
                        "conteggio": 4, "minuti_persistenza": 6.0,
                        "confidenza_a": 0.68, "punteggio_b": 0.81})
-    for atteso in ("C.M.", "212", "SSO", "4 rilevazioni", "0.68", "0.81"):
+    for atteso in ("sez. C.M.", "212", "SSO", "4 rilevazioni", "0.68", "0.81"):
         assert atteso in testo, f"manca '{atteso}' nel messaggio"
 
 
@@ -565,10 +565,10 @@ def _config_atomica():
     base.mkdir(exist_ok=True)
     f = base / "config.json"
 
-    c = Config(postazione="C.M.", telegram_token="segreto", azimut_centro=212.0)
+    c = Config(postazione="sez. C.M.", telegram_token="segreto", azimut_centro=212.0)
     c.salva(f)
     assert not f.with_name(f.name + ".tmp").exists(), "il file temporaneo e' rimasto li'"
-    c.postazione = "C.M. 2"
+    c.postazione = "sez. C.M. 2"
     c.salva(f)
     riserva = f.with_name(f.name + ".bak")
     assert riserva.exists(), "nessuna copia di riserva dopo il secondo salvataggio"
@@ -623,7 +623,7 @@ def _quattro_intestazioni():
     """
     from datetime import datetime
     from vesta.notifiche import NotificatoreTelegram
-    n = NotificatoreTelegram(postazione="C.M.")
+    n = NotificatoreTelegram(postazione="sez. C.M.")
     base = {"istante": datetime(2026, 8, 30, 3, 14), "confidenza_a": 0.6,
             "punteggio_b": 0.7, "conteggio": 3, "minuti_persistenza": 4.0}
     prime = {
@@ -698,7 +698,7 @@ def _battito():
     m = MotoreVesta.__new__(MotoreVesta)
     m.config = c
     m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-battito.db")
-    m.notificatore = NotificatoreTelegram(postazione="C.M.")
+    m.notificatore = NotificatoreTelegram(postazione="sez. C.M.")
     m.coda = CodaInvio(m.notificatore)
     m.errori_consecutivi = 0
     m.ultimo_errore = None
@@ -1231,7 +1231,7 @@ def _ultimo_errore_mascherato():
     c = Config(battito=True, battito_ora=8)
     m.config = c
     m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-segreto.db")
-    m.notificatore = NotificatoreTelegram(postazione="C.M.")
+    m.notificatore = NotificatoreTelegram(postazione="sez. C.M.")
     m.coda = CodaInvio(m.notificatore)
     m.errori_consecutivi = 5
     m.eventi_recenti = []

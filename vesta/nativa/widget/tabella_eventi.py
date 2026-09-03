@@ -25,6 +25,18 @@ from ..stato import etichetta_evento, bussola, gradi
 from ..stile import FASCIA_STILI, Palette
 
 COLONNE = ["ora", "esito", "rete A", "persistenza", "verifica B", "azimut", ""]
+
+# `etichetta_evento` restituisce tre classi che la fascia di stato non ha --
+# nello storico esistono esiti che non sono mai uno stato del motore. Senza
+# questa tabella cadevano tutte sul ripiego spento di FASCIA_STILI, e
+# un'allerta soppressa dal cooldown si leggeva come un falso positivo
+# buttato via. I colori sono quelli che avevano nel web (.et-cooldown era
+# giallo, .et-scarto e .et-sospeso gia' grigi).
+COLORE_EVENTO = {
+    "cooldown": "attenzione",
+    "scarto":   "testo_terziario",
+    "sospeso":  "testo_terziario",
+}
 LATO_MINIATURA = 64
 
 _CACHE_MINIATURE: Dict[Tuple[str, float], QPixmap] = {}
@@ -174,7 +186,8 @@ class ModelloEventi(QAbstractTableModel):
             _testo, classe = etichetta_evento(e)
             # "colore": il token del testo, non la velatura di sfondo — qui
             # si sta colorando la parola dentro una cella.
-            token = str(FASCIA_STILI.get(classe, FASCIA_STILI["fermo"])["colore"])
+            token = COLORE_EVENTO.get(
+                classe, str(FASCIA_STILI.get(classe, FASCIA_STILI["fermo"])["colore"]))
             return QColor(getattr(self._palette, token))
 
         if ruolo == Qt.TextAlignmentRole and col in (2, 3, 4, 5):
