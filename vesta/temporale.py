@@ -723,6 +723,27 @@ def azimut_da_x(
 # 8. PIPELINE v3.0  --  come si incastra col flusso esistente
 # =============================================================================
 
+def _riporta_bbox(bbox, da_larghezza: int, a_larghezza: int):
+    """L'inversa di `BufferTemporale._estrai`: dal buffer ridotto al fotogramma.
+
+    Si scala sulla sola larghezza perche' l'andata fa esattamente lo stesso:
+    `_estrai` calcola `scala` dal rapporto fra le larghezze e lo applica anche
+    alle y. L'inversa e' quindi corretta per costruzione -- non perche'
+    `_riduci` mantenga le proporzioni. La differenza conta: se un giorno la
+    riduzione smettesse di essere proporzionale, questa funzione resterebbe
+    giusta e sarebbe `_estrai` da guardare. Legarla alle proporzioni manda il
+    prossimo lettore a controllare il posto sbagliato.
+
+    L'andata e il ritorno arrotondano una volta ciascuno: su 2048 contro 960 lo
+    scarto massimo e' di un pixel, e non si accumula perche' la conversione
+    avviene una sola volta, su un valore locale.
+    """
+    if not bbox or not da_larghezza or da_larghezza == a_larghezza:
+        return bbox
+    k = a_larghezza / float(da_larghezza)
+    return tuple(int(round(v * k)) for v in bbox)
+
+
 class PipelineTemporale:
     """
     Sostituisce i blocchi 03 (burst) e 04 (doppia verifica) del diagramma v2.2.
@@ -760,25 +781,43 @@ class PipelineTemporale:
 
     def passo(self, istante: datetime, frame: "np.ndarray", risultato_a: Any = None) -> Dict[str, Any]:
         campione = self.buffer.aggiungi(istante, frame, risultato_a, self.soglia_modello_a)
+        forma = frame.shape
 
         # zona in lista nera -> registro ma non conta come positivo
         if campione.bbox and self.maschera.contiene(campione.bbox, campione.frame.shape):
             campione.bbox, campione.cella = None, None
-            return self._esito("mascherato", campione)
+            return self._esito("mascherato", campione, forma_piena=forma)
 
         persistenza = self.filtro.valuta(self.buffer)
         if not persistenza.confermato:
-            return self._esito("in_osservazione", campione, persistenza=persistenza)
+            return self._esito("in_osservazione", campione, forma_piena=forma,
+                               persistenza=persistenza)
 
         temporale = self.verificatore.verifica(self.buffer, roi=persistenza.bbox_unione)
         if temporale.punteggio < self.soglia_verifica:
-            return self._esito("scartato_da_B", campione, persistenza=persistenza, temporale=temporale)
+            return self._esito("scartato_da_B", campione, forma_piena=forma,
+                               persistenza=persistenza, temporale=temporale)
 
-        return self._esito("allerta", campione, persistenza=persistenza, temporale=temporale, allerta=True)
+        return self._esito("allerta", campione, forma_piena=forma,
+                           persistenza=persistenza, temporale=temporale, allerta=True)
 
-    def _esito(self, stato, campione, persistenza=None, temporale=None, allerta=False) -> Dict[str, Any]:
-        larghezza = campione.frame.shape[1]
+    def _esito(self, stato, campione, *, forma_piena, persistenza=None,
+               temporale=None, allerta=False) -> Dict[str, Any]:
+        """
+        L'esito parla nelle coordinate del fotogramma che ci e' stato dato.
+
+        Dentro la pipeline le bbox stanno nello spazio del buffer ridotto
+        (`lato_analisi`): li' ci lavorano `cella_di`, la maschera e il filtro
+        di persistenza, e li' sono coerenti. Ma fuori di qui la bbox la usa
+        solo chi disegna -- l'anteprima e la foto che parte su Telegram -- e
+        quella gente ha in mano il fotogramma intero. Restituirgliela nello
+        spazio ridotto significa un riquadro rimpicciolito e schiacciato verso
+        l'alto a sinistra: con 2048 px di fotogramma e 960 di analisi, al 47%
+        della posizione vera, cioe' sul cielo vuoto invece che sul fumo.
+        """
         bbox = (persistenza.bbox_unione if persistenza else None) or campione.bbox
+        bbox = _riporta_bbox(bbox, campione.frame.shape[1], forma_piena[1])
+        larghezza = forma_piena[1]
         azimut = azimut_da_x((bbox[0] + bbox[2]) / 2.0, larghezza,
                              self.fov_gradi, self.azimut_centro) if bbox else None
         return {
@@ -795,7 +834,7 @@ class PipelineTemporale:
             "metriche_b": temporale.metriche if temporale else {},
             "motivo_b": temporale.motivo if temporale else "",
             "minuti_persistenza": persistenza.minuti_dal_primo if persistenza else 0.0,
-            "forma": tuple(campione.frame.shape[:2]),
+            "forma": tuple(forma_piena[:2]),
         }
 
 

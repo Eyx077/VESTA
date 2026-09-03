@@ -73,7 +73,7 @@ def _utente() -> str:
     return f"{dominio}\\{nome}" if dominio else nome
 
 
-def xml_compito(senza_interfaccia: bool = False) -> str:
+def xml_compito() -> str:
     """
     L'XML del compito. Si passa da qui e non dagli argomenti di `schtasks`
     perche' dalla riga di comando non si possono impostare ne' il riavvio
@@ -84,8 +84,6 @@ def xml_compito(senza_interfaccia: bool = False) -> str:
     schema, e se si sbaglia il registratore rifiuta il file senza spiegare.
     """
     argomenti = f'"{RADICE / "vesta.py"}" avvia'
-    if senza_interfaccia:
-        argomenti += " --niente-browser"
 
     # Percorsi e nome utente finiscono dentro l'XML: se contengono & o < il file
     # diventa illeggibile e schtasks lo rifiuta parlando d'altro. Non e' un caso
@@ -158,12 +156,12 @@ def _schtasks(*argomenti: str) -> subprocess.CompletedProcess:
                           text=True, encoding="cp850", errors="replace")
 
 
-def installa(senza_interfaccia: bool = False) -> int:
+def installa() -> int:
     # L'XML deve essere UTF-16 con il segno d'ordine: schtasks rifiuta l'UTF-8
     # con un messaggio che parla di file non valido e non dice perche'.
     with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False,
                                      encoding="utf-16") as f:
-        f.write(xml_compito(senza_interfaccia))
+        f.write(xml_compito())
         percorso = f.name
     try:
         esito = _schtasks("/create", "/tn", NOME_COMPITO, "/xml", percorso, "/f")
@@ -182,7 +180,7 @@ def installa(senza_interfaccia: bool = False) -> int:
     print()
     print(f"    parte      trenta secondi dopo l'accesso di {_utente()}")
     print("    riprova    ogni minuto se il processo muore, fino a 999 volte")
-    print("    finestra   nessuna: il registro va nel file di log")
+    print("    finestra   si apre da sola, come un avvio a mano")
     print()
     print("  Perche' funzioni davvero, il PC della sede deve fare l'accesso da")
     print("  solo dopo un blackout: senza, il compito aspetta che qualcuno")
@@ -245,8 +243,6 @@ def main(resto: list) -> int:
         description="Fa ripartire VESTA da sola dopo un riavvio o un blackout")
     p.add_argument("--installa", action="store_true")
     p.add_argument("--rimuovi", action="store_true")
-    p.add_argument("--senza-interfaccia", action="store_true",
-                   help="per un PC senza monitor: non apre il browser all'avvio")
     args = p.parse_args(resto)
 
     if os.name != "nt":
@@ -260,7 +256,7 @@ def main(resto: list) -> int:
         print("\n  --installa e --rimuovi insieme non vogliono dire niente.\n")
         return 2
     if args.installa:
-        return installa(args.senza_interfaccia)
+        return installa()
     if args.rimuovi:
         return rimuovi()
     return stato()

@@ -68,7 +68,7 @@ La prima volta si sceglie **3**, poi **1**. Si apre una finestra sua — non una
 scheda del browser. Impostazioni → indirizzo RTSP della telecamera, token del
 bot Telegram, salva.
 
-Da terminale c'e' un comando solo, con dieci sottocomandi:
+Da terminale c'e' un comando solo, con i suoi sottocomandi:
 
 ```
 python vesta.py                    avvia la sorveglianza
@@ -81,6 +81,7 @@ python vesta.py benchmark          rigioca tutte le sequenze, confronta con la b
 python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
 python vesta.py scatola --apri     registratore di bordo: cosa e' stato detto e fatto
 python vesta.py prove              esegue le prove automatiche
+python vesta.py diagnostica        cosa c'e' sulla macchina e cosa manca
 ```
 
 ---
@@ -253,14 +254,16 @@ vesta/
   temporale.py   buffer, filtro di persistenza, Modello B
   motore.py      il ciclo, storico SQLite, evidenze
   notifiche.py   Telegram
-  server.py      API locale, interfaccia, finestra desktop
-  web/           interfaccia (Google Fonts da CDN, il resto locale)
+  nativa/        l'interfaccia PySide6: finestra, pagine, widget, risorse
 strumenti/
   setup.py               verifica ambiente, scarica i pesi e le sequenze FIgLib
   collauda.py            ritardo di rilevazione e falsi allarmi, una sequenza
   benchmark_completo.py  tutte le sequenze, la baseline, il confronto
   avvio_automatico.py    fa ripartire VESTA da sola dopo un blackout
   scatola_nera.py        registratore di bordo: cosa e' stato detto e fatto
+  anteprima_ui.py        rende le pagine dell'interfaccia in PNG, senza aprire finestre
+  genera_icona.py        ricostruisce icona.ico dal logo
+  genera_frecce.py       le due frecce degli elenchi a discesa
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 misure/
@@ -292,7 +295,7 @@ Il log ruota da solo: 2 MB per file, 3 di scorta, **8 MB al massimo**.
 
 ## La scatola nera
 
-`VESTA.bat` &rarr; 10, oppure `python vesta.py scatola --apri`. Genera
+`python vesta.py scatola --apri`. Genera
 `scatola-nera/scatola-nera.html`: tutto quello che e' stato detto e tutto quello
 che e' stato fatto per costruire VESTA, in ordine di tempo, in una pagina sola
 che si apre **senza internet**.
@@ -324,25 +327,26 @@ stessa ragione per cui c'e' `config.json`.
 
 ## Chi puo' comandare
 
-`ascolta_lan` fa uscire l'interfaccia da `127.0.0.1`: serve al monitor appeso
-in sede e al telefono del caposquadra. Da quel momento pero' **leggere e
-comandare non sono piu' la stessa cosa**:
+Chi ha davanti la macchina. Nessun altro, e non per distrazione.
 
-- le `GET` restano aperte -- un monitor che chiede una password non lo guarda
-  nessuno;
-- `POST /api/comando` e `POST /api/config` passano da `_autorizza()`
-  (`vesta/server.py`), che da un indirizzo diverso da `127.0.0.1` pretende
-  l'intestazione `X-Vesta-Chiave` uguale a `config.chiave_accesso`, confrontata
-  con `hmac.compare_digest`;
-- senza chiave impostata quei due endpoint rispondono **403 a tutti** tranne che
-  alla consolle. Meglio inutilizzabili dalla rete che aperti.
+Fino alla versione 2 l'interfaccia era una pagina web servita da VESTA stessa, e
+si poteva farla uscire da `127.0.0.1` per il monitor in sede o per il telefono
+del caposquadra. Quella comodita' costava una porta aperta, una chiave da
+inventare, una distinzione fra chi puo' leggere e chi puo' comandare, e il
+codice che la teneva in piedi. La versione 3 e' una finestra vera: la porta non
+c'e' piu' e con lei tutto il resto.
 
-Dalla consolle non si chiede niente, ed e' voluto: chi e' seduto davanti alla
-macchina apre comunque `config.json` con un editor.
+Chi vuole cambiare qualcosa siede davanti allo schermo -- e chi siede davanti
+allo schermo apre comunque `config.json` con un editor, quindi non ha senso
+chiedergli una password. **E' una semplificazione voluta, non una dimenticanza:
+si e' tolta una superficie che serviva a poche persone e poteva sbagliare per
+tutte.**
 
-Il guasto da cui difende non e' il furto di dati, e' **il silenzio**: senza
-questo controllo chiunque sulla rete poteva togliere `invio_reale` e lasciare
-VESTA verde, apparentemente sana, con le allerte che non partono piu'.
+Il guasto da cui ci si difende non e' il furto di dati, e' **il silenzio**: il
+danno vero e' qualcuno che toglie `invio_reale` e lascia VESTA verde,
+apparentemente sana, con le allerte che non partono piu'. Adesso per farlo
+bisogna essere in sede. Se un giorno il monitor remoto tornera' a servire, il
+conto da rifare e' questo, non la porta.
 
 ## Una sola tabella di limiti
 
@@ -351,16 +355,17 @@ quali valori una configurazione ha senso. Da li' discendono tre cose:
 
 - `Config.errori()`, che `aggiorna()` consulta **prima** di toccare qualsiasi
   campo: o si applica tutto, o non si applica niente e si solleva `ValueError`
-  con una frase leggibile, che il server rigira come 400;
+  con una frase leggibile, che le Impostazioni mostrano com'e';
 - `Config.ripara()`, chiamata da `carica()`: un `config.json` scritto a mano con
   `persistenza_k=1` spegneva il filtro temporale in silenzio, adesso viene
   riportato dentro i limiti e la correzione viene stampata;
-- i `min`/`max` dei campi numerici dell'interfaccia, che arrivano dal motore via
-  `/api/config` (`applicaLimiti()` in `web/app.js`). Erano scritti a mano
-  nell'HTML e avevano gia' preso strade diverse.
+- i `min`/`max` dei campi numerici dell'interfaccia, che arrivano dal motore
+  (`_applica_limiti()` in `vesta/nativa/pagine/impostazioni.py`). Erano scritti
+  a mano nella pagina e avevano gia' preso strade diverse: una prova legge il
+  sorgente e non lascia che ricapiti.
 
 `Config.avvertenze()` e' l'altra meta': quello che e' legale ma probabilmente
-non e' voluto (invio spento, soglia fuori banda, K basso, LAN senza chiave). Non
+non e' voluto (invio spento, soglia fuori banda, K basso, cooldown a zero). Non
 blocca niente, si legge nelle Impostazioni e nella schermata d'avvio.
 
 ---
@@ -390,11 +395,19 @@ blocca niente, si legge nelle Impostazioni e nella schermata d'avvio.
 
 Codice VESTA: usalo come vuoi.
 Pesi e dataset Pyronear: Apache-2.0.
-OpenCV: BSD. ONNX Runtime: MIT. FastAPI: MIT.
+OpenCV: BSD. ONNX Runtime: MIT. **PySide6/Qt: LGPL-3.0.**
 
-**Nessuna dipendenza copyleft.** Ultralytics e' AGPL-3.0 ed e' uscito insieme
-al profilo GPU: e' uno dei motivi per cui e' stato tolto. Se un giorno VESTA
-passa a un'altra sezione VAB, non si porta dietro obblighi di licenza.
+La LGPL c'e' dalla versione 3, da quando l'interfaccia e' una finestra Qt e non
+piu' una pagina web. E' copyleft debole, e la differenza conta: chiede che chi
+riceve VESTA possa sostituire Qt con una sua versione, non che il codice di
+VESTA diventi LGPL. Il pacchetto lo permette per costruzione, perche' le
+librerie di Qt restano file separati accanto all'eseguibile invece di essere
+cucite dentro.
+
+**Ultralytics, invece, e' AGPL-3.0** -- copyleft forte, che si estende a chi
+offre il programma in rete -- ed e' uno dei motivi per cui e' uscito insieme al
+profilo GPU. Se un giorno VESTA passa a un'altra sezione VAB, l'unico obbligo
+che si porta dietro e' quello di Qt, ed e' gia' soddisfatto.
 
 ---
 
@@ -402,3 +415,4 @@ passa a un'altra sezione VAB, non si porta dietro obblighi di licenza.
 
 [`TELECAMERA.md`](TELECAMERA.md) — quale telecamera comprare, con i prezzi.
 [`SITREP.md`](SITREP.md) — stato del progetto, per chi riprende il lavoro.
+[`CLAUDE.md`](CLAUDE.md) — comandi, trappole e regole per chi ci lavora dentro.

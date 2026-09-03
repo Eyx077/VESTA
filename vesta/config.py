@@ -287,7 +287,7 @@ def diagnostica() -> Dict[str, Any]:
             "opencv": _versione("cv2"),
             "numpy": _versione("numpy"),
             "onnxruntime": _versione("onnxruntime"),
-            "fastapi": _versione("fastapi"),
+            "PySide6": _versione("PySide6"),
         },
         "lato_analisi_consigliato": lato_analisi_consigliato(),
     }
@@ -322,7 +322,6 @@ LIMITI: Dict[str, Tuple[float, float]] = {
     "cooldown_minuti":   (0, 720),
     "fov_gradi":         (1.0, 180.0),
     "azimut_centro":     (0.0, 360.0),
-    "porta":             (1024, 65535),
     "giorni_diagnostica": (7, 3650),
     "battito_ora":       (0, 23),
 }
@@ -342,9 +341,7 @@ ETICHETTE: Dict[str, str] = {
     "cooldown_minuti":   "Pausa dopo un'allerta (minuti)",
     "fov_gradi":         "Campo visivo (gradi)",
     "azimut_centro":     "Direzione del centro inquadratura",
-    "porta":             "Porta dell'interfaccia",
     "lato_analisi":      "Lato del buffer di analisi",
-    "chiave_accesso":    "Chiave di accesso",
     "giorni_diagnostica": "Giorni di diagnostica da conservare",
     "battito_ora":       "Ora del battito quotidiano",
     "battito":           "Battito quotidiano",
@@ -406,12 +403,6 @@ class Config:
     # di un intervento. Questo numero riguarda solo il resto -- i minuti in cui
     # non c'era niente -- che a 1440 fotogrammi al giorno cresce per sempre.
     giorni_diagnostica: int = 60
-
-    # --- interfaccia --------------------------------------------------------
-    porta: int = 8321
-    apri_browser: bool = True
-    ascolta_lan: bool = False           # True = raggiungibile dagli altri PC
-    chiave_accesso: str = ""            # serve per comandare VESTA dalla rete
 
     # ------------------------------------------------------------------------
 
@@ -583,9 +574,6 @@ class Config:
         if not self.tiling:
             a.append("Tiling spento: il fumo lontano, che e' quello che interessa, "
                      "diventa pochi pixel e sfugge.")
-        if self.ascolta_lan and not self.chiave_accesso:
-            a.append("VESTA e' in rete senza chiave d'accesso: dagli altri computer si "
-                     "vede lo stato, ma i comandi e le impostazioni sono bloccati.")
         return a
 
     def ripara(self) -> List[str]:
@@ -660,7 +648,6 @@ class Config:
         """Come sopra ma senza segreti: e' cio' che finisce nell'interfaccia."""
         d = asdict(self)
         d["telegram_token"] = "***" if self.telegram_token else ""
-        d["chiave_accesso"] = "***" if self.chiave_accesso else ""
         d["sorgente"] = maschera_credenziali(self.sorgente)
         d["avvertenze"] = self.avvertenze()
         # I limiti viaggiano insieme alla configurazione: l'interfaccia ci

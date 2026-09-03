@@ -22,7 +22,7 @@ file sotto per chi preferisce il terminale.
 
 UNA REGOLA CHE VALE PIU' DI TUTTE
 ---------------------------------
-Gli import pesanti (cv2, onnxruntime, fastapi) stanno DENTRO le funzioni dei
+Gli import pesanti (cv2, onnxruntime, PySide6) stanno DENTRO le funzioni dei
 sottocomandi, mai in cima. Cosi' 'vesta.py installa' funziona anche su una
 macchina dove non c'e' ancora niente installato -- che e' esattamente il
 momento in cui serve. Se qualcuno sposta un import qui sopra, l'installatore
@@ -90,8 +90,6 @@ def _dimostra(resto: list) -> int:
         description="Rigioca un incendio vero (FIgLib) dentro l'interfaccia")
     p.add_argument("--sequenza", help="cartella della sequenza; senza, usa la prima disponibile")
     p.add_argument("--elenco", action="store_true", help="mostra le sequenze gia' scaricate")
-    p.add_argument("--porta", type=int)
-    p.add_argument("--lan", action="store_true", help="visibile dagli altri PC e dal telefono")
     args = p.parse_args(resto)
 
     radice = CARTELLA_DATI / "figlib"
@@ -136,12 +134,7 @@ def _dimostra(resto: list) -> int:
     print("  Fonte: FIgLib, HPWREN / UC San Diego -- https://www.hpwren.ucsd.edu/")
     print()
 
-    resto_avvio = ["--sorgente", str(cartella)]
-    if args.porta:
-        resto_avvio += ["--porta", str(args.porta)]
-    if args.lan:
-        resto_avvio += ["--lan"]
-    return _avvia(resto_avvio)
+    return _avvia(["--sorgente", str(cartella)])
 
 
 

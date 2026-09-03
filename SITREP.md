@@ -1,4 +1,4 @@
-# SITREP -- Project VESTA (aggiornato 02/09/2026)
+# SITREP -- Project VESTA (aggiornato 03/09/2026)
 
 Incolla tutto quello che segue come primo messaggio in Claude Code, aperto
 sulla cartella `C:\Users\Tommaso Pieri\Desktop\VESTA`. Rispondimi in italiano.
@@ -14,76 +14,42 @@ le ragioni delle scelte. Il progetto **e' sotto git** (`master`).
 
 ## Dove siamo
 
-VESTA ha **visto incendi veri e ha misurato quanto ci mette a riconoscerli.**
-Fino al 30/08 non era mai successo: girava su scena sintetica, l'invio Telegram
-era a vuoto e la prova della catena completa era rossa.
+VESTA ha **visto incendi veri e ha misurato quanto ci mette a riconoscerli**, e
+dalla versione 3 **e' un programma con una finestra sua**, non piu' una pagina
+web servita da se stessa.
 
 ### Il numero, che e' la diapositiva per il consiglio
 
-Su **3 sequenze FIgLib** (incendi veri, telecamera fissa, un fotogramma al
-minuto -- la nostra identica cadenza), con i pesi Pyronear veri su CPU:
-
-| sequenza | ritardo | allerte premature |
-|---|---:|---:|
-| `20160604_FIRE_rm-n-mobo-c` | 2 min | 0 |
-| `20170520_FIRE_lp-s-iqeye`  | 4 min | 0 |
-| `20190610_FIRE_bh-w-mobo-c` | 11 min | 0 |
-| **media** | **5,7 min** | **0 su 120 min pre-ignizione** |
-
-Riferimento: **SmokeyNet, 3,12 minuti** sullo stesso banco. **VESTA e' piu'
-lenta, e va detto.** In cambio, zero falsi allarmi su due ore di cielo pulito
-ripreso dalle stesse telecamere -- che e' la cosa che decide se un sistema del
-genere resta acceso o viene spento dopo una settimana.
+Su **30 sequenze FIgLib** (incendi veri, telecamera fissa, un fotogramma al
+minuto -- la nostra identica cadenza), con i pesi Pyronear veri su CPU. La
+tabella completa e' in `misure/baseline_30.csv`, i numeri e le riserve stanno
+nel README, sezione *Limiti dichiarati*: **12 sequenze su 30 non fanno scattare
+nessuna allerta**, e questo va detto per primo.
 
 Si rimisura con:
 
 ```
 python vesta.py collauda --incendio <sequenza> --ignizione auto
+python vesta.py benchmark                       # tutte, contro la baseline
 ```
 
-### Cosa e' stato fatto (commit `6cf3e82` e `b0bca85`)
+### Le prove
 
-1. **La catena era rotta davvero, non solo nella prova.** Il messaggio Telegram
-   comincia con l'emoji fiamma; con `invio_reale=False` viene stampato; con
-   l'output rediretto su file Windows usa cp1252 e `print` esplodeva.
-   `self._registra(esito)` stava **dopo** quella chiamata: **ogni allerta
-   spariva dallo storico e il cooldown non veniva mai impostato** ogni volta che
-   VESTA girava come servizio o con un log. Corretto alla radice
-   (`sys.stdout.reconfigure(encoding="utf-8")` in `vesta.py`) e per robustezza
-   (la notifica non puo' piu' far perdere il record).
-   *Nota: l'ipotesi scritta nella versione precedente di questo SITREP -- il
-   pennacchio sintetico che scivola fuori dalla cella di ancoraggio -- era
-   sbagliata. Verificata e scartata.*
-2. **Tre intestazioni Telegram distinte** (allerta / prova / avviso tecnico).
-   Prima il bottone "Prova Telegram" e il watchdog "telecamera muta" arrivavano
-   ai volontari **identici a un incendio vero**.
-3. **Password della telecamera mascherata** in `/api/config` e `/api/stato`
-   (`rtsp://utente:password@...` usciva in chiaro), senza distruggere il valore
-   vero quando si risalva la configurazione.
-4. **Scaricatore FIgLib**: `python vesta.py dati --figlib`. Attribuzione
-   obbligatoria a `https://www.hpwren.ucsd.edu/`, scritta in
-   `VESTA-dati\figlib\FONTE.txt`.
-5. **`--ignizione auto`**: `collauda.py` adesso legge `_+00000` dal nome del
-   file (e' uno scarto **in secondi**, non in minuti).
-6. **Modalita' dimostrazione**: `python vesta.py dimostra --elenco` /
-   `--sequenza <nome>`, e la voce 2 nel menu di `VESTA.bat`. Il motore rigioca
-   un incendio vero a **0,35 s per minuto simulato**: ottanta fotogrammi in poco
-   piu' di un minuto reale, sta dentro una riunione. Le notifiche **non** sono
-   bloccate: il telefono squilla davvero in sala.
-7. **Interfaccia rifatta** (la richiesta A). Una fascia di stato a piena
-   larghezza che dice una cosa sola -- CALMO / IN OSSERVAZIONE / ALLERTA /
-   GUASTO / FERMO -- l'immagine grande col riquadro sul fumo, tre numeri a lato,
-   una striscia sottile di diagnostica. Storico, Guida e Impostazioni sono
-   diventate viste separate. Tema chiaro istituzionale, scuro se il sistema lo
-   chiede.
-8. **La wiki e' dentro l'applicazione** (la richiesta C): vista "Guida",
-   funziona **offline**, con dentro la scelta della telecamera e i numeri
-   misurati qui sopra. I capitoli oggi sono tredici.
-9. **`TELECAMERA.md`** (la richiesta B): cosa comprare e quanto costa.
+`python vesta.py prove`: **35 superate, 0 fallite, 1 saltata**. La saltata e' la
+catena completa su un incendio vero -- costa minuti perche' fa inferenza vera --
+e si lancia con `python vesta.py prove --lento`. Sono l'unica verifica che
+conta: non dichiarare fatto niente senza il loro output vero.
 
-**Prove a quel commit: 18 superate, 0 fallite, 1 saltata** (il numero di oggi e'
-piu' in basso). La saltata e' la catena end-to-end su un incendio vero: costa minuti perche' fa inferenza vera, si lancia con
-`python vesta.py prove --lento`.
+### L'interfaccia e' cambiata: nessuna rete, nessuna porta
+
+Fino alla versione 2 l'interfaccia era HTML servito da FastAPI su `127.0.0.1`,
+con l'opzione di uscire in LAN e una chiave d'accesso per proteggere i comandi.
+**Adesso e' PySide6** (`vesta/nativa/`): una finestra vera, quattro pagine
+-- Sorveglianza, Storico, Guida, Impostazioni -- e nessun socket in ascolto.
+
+Con la porta sono spariti `ascolta_lan`, `chiave_accesso`, `X-Vesta-Chiave` e
+tutti gli endpoint `/api/...`. **Nelle sezioni piu' in basso quei nomi compaiono
+ancora: sono il resoconto di come ci si e' arrivati, non lo stato di oggi.**
 
 ## Regole da non violare
 
@@ -94,10 +60,15 @@ piu' in basso). La saltata e' la catena end-to-end su un incendio vero: costa mi
 - **Gli import pesanti stanno DENTRO i sottocomandi di `vesta.py`**, mai in
   cima: altrimenti `vesta.py installa` non parte su una macchina pulita, che e'
   esattamente quando serve. C'e' una prova apposta.
-- **`vesta/web/` puo' usare Google Fonts da CDN** (IBM Plex, caricato in
-  `index.html`), scelta ribaltata rispetto alla regola precedente: la sede ha
-  connessione. Ogni font ha pero' un fallback di sistema dichiarato in
-  `stile.css`, quindi la pagina resta leggibile anche nei giorni senza rete.
+- **Niente risorse da internet a tempo di esecuzione.** Con l'interfaccia web i
+  font arrivavano da Google Fonts, e si era accettato perche' la sede ha
+  connessione; con la finestra Qt non ha piu' senso. `carica_tipografia()`
+  (`vesta/nativa/stile.py`) legge i file in `vesta/nativa/risorse/font/` e, se
+  non ci sono, ripiega sui font di sistema: VESTA parte lo stesso, con un
+  aspetto meno curato e nessun errore.
+- **Qt va lanciato con la sandbox disattivata** (`anteprima_ui.py`,
+  `vesta.py avvia`), altrimenti il processo grafico viene ucciso senza
+  spiegazioni.
 - Niente burst di frame ravvicinati: la conferma e' dal buffer al minuto +
   filtro di persistenza (K=3/N=10) con ancoraggio spaziale.
 - Non alzare la soglia del singolo fotogramma (conf 0.20-0.30, imgsz 1024) per
@@ -148,11 +119,68 @@ di opzioni.
    il 40% alla prevenzione e l'82% degli eventi entro l'ettaro a pagina 3.
    Validita' del Piano **prorogata al 31/12/2026** (DGR 1702 del 15/12/2025).
    Resta da fare la dimostrazione dal vivo in sala.
-4. **Piu' sequenze FIgLib** per stringere la media: 3 incendi sono pochi e il
-   caso a 11 minuti pesa troppo. Il modo di misurare c'e' gia' ed e'
-   automatico.
+4. **Piu' sequenze FIgLib: fatto.** La baseline e' passata da 3 a 30 incendi
+   (`misure/baseline_30.csv`), e con i numeri e' arrivata la riserva onesta:
+   12 su 30 non fanno scattare niente. Il passo successivo non e' misurare di
+   piu', e' capire quali 12 e perche'.
+5. **L'impacchettamento.** Oggi VESTA si avvia da un repository con Python
+   installato. Perche' resti accesa in sede per mesi serve un eseguibile
+   `onedir` con dentro i pesi e una sequenza dimostrativa, che parta su una
+   macchina senza Python e senza rete. E' il pezzo che manca fra "funziona" e
+   "e' installata".
 
-## Robustezza per la lunga durata (commit `2da7011`, `0f3c7b6`, `5dd30dd`)
+## Come ci si e' arrivati
+
+> **Da qui in giu' e' resoconto, non stato.** Sono i commit dell'epoca
+> dell'interfaccia web: `/api/...`, la chiave d'accesso, `ascolta_lan`, uvicorn
+> e la porta 8321 non esistono piu' dalla versione 3. Le decisioni raccontate
+> qui restano vere, il posto dove vivono no.
+
+### Cosa e' stato fatto (commit `6cf3e82` e `b0bca85`)
+
+1. **La catena era rotta davvero, non solo nella prova.** Il messaggio Telegram
+   comincia con l'emoji fiamma; con `invio_reale=False` viene stampato; con
+   l'output rediretto su file Windows usa cp1252 e `print` esplodeva.
+   `self._registra(esito)` stava **dopo** quella chiamata: **ogni allerta
+   spariva dallo storico e il cooldown non veniva mai impostato** ogni volta che
+   VESTA girava come servizio o con un log. Corretto alla radice
+   (`sys.stdout.reconfigure(encoding="utf-8")` in `vesta.py`) e per robustezza
+   (la notifica non puo' piu' far perdere il record).
+   *Nota: l'ipotesi scritta nella versione precedente di questo SITREP -- il
+   pennacchio sintetico che scivola fuori dalla cella di ancoraggio -- era
+   sbagliata. Verificata e scartata.*
+2. **Tre intestazioni Telegram distinte** (allerta / prova / avviso tecnico).
+   Prima il bottone "Prova Telegram" e il watchdog "telecamera muta" arrivavano
+   ai volontari **identici a un incendio vero**.
+3. **Password della telecamera mascherata** in `/api/config` e `/api/stato`
+   (`rtsp://utente:password@...` usciva in chiaro), senza distruggere il valore
+   vero quando si risalva la configurazione.
+4. **Scaricatore FIgLib**: `python vesta.py dati --figlib`. Attribuzione
+   obbligatoria a `https://www.hpwren.ucsd.edu/`, scritta in
+   `VESTA-dati\figlib\FONTE.txt`.
+5. **`--ignizione auto`**: `collauda.py` adesso legge `_+00000` dal nome del
+   file (e' uno scarto **in secondi**, non in minuti).
+6. **Modalita' dimostrazione**: `python vesta.py dimostra --elenco` /
+   `--sequenza <nome>`, e la voce 2 nel menu di `VESTA.bat`. Il motore rigioca
+   un incendio vero a **0,35 s per minuto simulato**: ottanta fotogrammi in poco
+   piu' di un minuto reale, sta dentro una riunione. Le notifiche **non** sono
+   bloccate: il telefono squilla davvero in sala.
+7. **Interfaccia rifatta** (la richiesta A). Una fascia di stato a piena
+   larghezza che dice una cosa sola -- CALMO / IN OSSERVAZIONE / ALLERTA /
+   GUASTO / FERMO -- l'immagine grande col riquadro sul fumo, tre numeri a lato,
+   una striscia sottile di diagnostica. Storico, Guida e Impostazioni sono
+   diventate viste separate. Tema chiaro istituzionale, scuro se il sistema lo
+   chiede.
+8. **La wiki e' dentro l'applicazione** (la richiesta C): vista "Guida",
+   funziona **offline**, con dentro la scelta della telecamera e i numeri
+   misurati qui sopra. I capitoli oggi sono tredici.
+9. **`TELECAMERA.md`** (la richiesta B): cosa comprare e quanto costa.
+
+**Prove a quel commit: 18 superate, 0 fallite, 1 saltata** (il numero di oggi e'
+piu' in basso). La saltata e' la catena end-to-end su un incendio vero: costa minuti perche' fa inferenza vera, si lancia con
+`python vesta.py prove --lento`.
+
+### Robustezza per la lunga durata (commit `2da7011`, `0f3c7b6`, `5dd30dd`)
 
 I quattro difetti che erano elencati qui sotto come "non ancora corretti" sono
 stati fatti. Nessuno serviva alla riunione; servono tutti al giorno in cui VESTA
@@ -338,7 +366,7 @@ cancellati a contenuto agito.
 ```
 Python        3.12.10 (C:\Users\Tommaso Pieri\AppData\Local\Programs\Python\Python312)
 pesi          C:\Users\Tommaso Pieri\VESTA-dati\pesi\rapid-raccoon\onnx_cpu.tar.gz
-FIgLib        C:\Users\Tommaso Pieri\VESTA-dati\figlib\  (3 sequenze + FONTE.txt)
+FIgLib        C:\Users\Tommaso Pieri\VESTA-dati\figlib\  (30 sequenze + FONTE.txt)
 collaudo      C:\Users\Tommaso Pieri\VESTA-dati\collaudo\
 database      C:\Users\Tommaso Pieri\VESTA-dati\vesta.db
 costo CPU     a 1280x720: 0,20 s senza tiling, 0,61 s con tiling

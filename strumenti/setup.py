@@ -57,8 +57,8 @@ def verifica() -> dict:
         mancanti.append("onnxruntime (pip install onnxruntime)")
     if not d["moduli"]["opencv"]:
         mancanti.append("opencv-python (pip install opencv-python)")
-    if not d["moduli"]["fastapi"]:
-        mancanti.append("fastapi e uvicorn (pip install fastapi uvicorn)")
+    if not d["moduli"]["PySide6"]:
+        mancanti.append("PySide6 (pip install PySide6)")
 
     pesi = pesi_presenti()
     print(f"\n  PESI IN {CARTELLA_PESI}")

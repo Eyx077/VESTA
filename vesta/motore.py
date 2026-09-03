@@ -39,7 +39,8 @@ import numpy as np
 
 from . import config as cfgmod
 from .config import (Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
-                     maschera_credenziali, memoria_processo_mb)
+                     maschera_credenziali, maschera_credenziali_ovunque,
+                     memoria_processo_mb)
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
@@ -333,7 +334,7 @@ class MotoreVesta:
         self._sorgente_dimostrazione: Optional[str] = None
         self._giorno_memoria: Optional[date] = None
         self.errori_consecutivi = 0
-        self.ultimo_errore: Optional[str] = None
+        self.ultimo_errore = None
         self.ultimo_evento: Optional[Dict[str, Any]] = None
         self.eventi_recenti: List[Dict[str, Any]] = []
         self.cooldown_fino: Optional[datetime] = None
@@ -348,6 +349,21 @@ class MotoreVesta:
         self.ultimo_jpeg_ora: Optional[datetime] = None
         self.millisecondi_inferenza = 0.0
         self.allerta_in_corso = False
+
+    # `ultimo_errore` e' una proprieta' e non un attributo per una ragione
+    # sola: dentro ci finisce `str(exc)`, e un errore di OpenCV o FFmpeg si
+    # porta dietro l'indirizzo che stava aprendo -- password RTSP compresa. Da
+    # qui quel testo esce in tre etichette dell'interfaccia e nel battito
+    # Telegram, che lascia la macchina. Mascherare in scrittura invece che nei
+    # punti di lettura vuol dire che il percorso nuovo scritto fra un anno non
+    # puo' dimenticarsene: non c'e' niente da ricordarsi.
+    @property
+    def ultimo_errore(self) -> Optional[str]:
+        return self._ultimo_errore
+
+    @ultimo_errore.setter
+    def ultimo_errore(self, valore: Optional[str]) -> None:
+        self._ultimo_errore = maschera_credenziali_ovunque(valore) if valore else valore
 
     # -- preparazione --------------------------------------------------------
 
@@ -898,13 +914,22 @@ def percorso_pesi_configurati(config: Config) -> Optional[Path]:
 
 
 def _disegna(frame, esito: Dict[str, Any]):
-    """Riquadro ambra sul fotogramma: e' cio' che arriva su Telegram."""
+    """Riquadro ambra sul fotogramma: e' cio' che arriva su Telegram.
+
+    Tratto e testo si scalano con la larghezza del fotogramma. Le evidenze si
+    salvano a piena risoluzione -- 2048 px e oltre -- e un filo di due pixel
+    la', guardato su un telefono che lo rimpicciolisce a un quinto, non si
+    vede: chi riceve l'allerta alle tre di notte deve capire dove guardare
+    senza ingrandire la foto.
+    """
     fuori = frame.copy()
     bbox = esito.get("bbox")
     if not bbox:
         return fuori
+    k = max(1.0, frame.shape[1] / 1024.0)
+    tratto = max(2, int(round(2 * k)))
     x1, y1, x2, y2 = (int(v) for v in bbox)
-    cv2.rectangle(fuori, (x1, y1), (x2, y2), (40, 160, 220), 2)
+    cv2.rectangle(fuori, (x1, y1), (x2, y2), (40, 160, 220), tratto)
     etichetta = []
     if esito.get("confidenza_a"):
         etichetta.append(f"A {esito['confidenza_a']:.2f}")
@@ -914,10 +939,24 @@ def _disegna(frame, esito: Dict[str, Any]):
         etichetta.append(f"{esito['azimut']:.0f}°")
     if etichetta:
         testo = "  ".join(etichetta)
-        (tw, th), _ = cv2.getTextSize(testo, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)
-        cv2.rectangle(fuori, (x1, max(0, y1 - th - 10)), (x1 + tw + 10, y1), (40, 160, 220), -1)
-        cv2.putText(fuori, testo, (x1 + 5, max(12, y1 - 6)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (20, 20, 20), 1, cv2.LINE_AA)
+        corpo = 0.55 * k
+        spessore = max(1, int(round(k)))
+        orlo = int(round(5 * k))
+        (tw, th), _ = cv2.getTextSize(testo, cv2.FONT_HERSHEY_SIMPLEX, corpo, spessore)
+        alta, larga = fuori.shape[:2]
+        cartello_w, cartello_h = tw + 2 * orlo, th + 2 * orlo
+        # Il pennacchio spesso e' contro un bordo -- in questa sequenza sta
+        # attaccato al lato destro -- e un cartello ancorato all'angolo del
+        # riquadro esce dal fotogramma portandosi via proprio l'azimut, che e'
+        # il numero per cui la foto viene guardata. Rientra dentro: sotto il
+        # riquadro se sopra non c'e' posto, spinto a sinistra se sfora.
+        cx = max(0, min(x1, larga - cartello_w))
+        cy = y1 - cartello_h if y1 - cartello_h >= 0 else min(y2, alta - cartello_h)
+        cy = max(0, cy)
+        cv2.rectangle(fuori, (cx, cy), (cx + cartello_w, cy + cartello_h),
+                      (40, 160, 220), -1)
+        cv2.putText(fuori, testo, (cx + orlo, cy + cartello_h - orlo),
+                    cv2.FONT_HERSHEY_SIMPLEX, corpo, (20, 20, 20), spessore, cv2.LINE_AA)
     return fuori
 
 

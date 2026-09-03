@@ -127,6 +127,60 @@ def _persistenza():
     assert filtro.valuta(buffer2).confermato, "non ha allertato su una zona persistente"
 
 
+@prova("bbox: esce nelle coordinate del fotogramma, non del buffer di analisi")
+def _bbox_coordinate():
+    """
+    Il riquadro disegnato deve stare SUL fumo.
+
+    Dentro la pipeline la bbox vive nelle coordinate del buffer ridotto
+    (`lato_analisi`), perche' li' ci lavorano la maschera, le celle e il
+    filtro di persistenza. Fuori deve uscire nelle coordinate del fotogramma
+    che le e' stato dato, perche' fuori c'e' solo chi disegna: l'anteprima
+    dell'interfaccia e la foto che parte su Telegram.
+
+    Quando i due spazi si confondono il riquadro finisce piccolo e in alto a
+    sinistra -- con 2048 px di fotogramma e 960 di analisi, al 47% della
+    posizione vera -- cioe' sul cielo vuoto mentre il pennacchio e' altrove.
+    Nessuna prova copriva questo tragitto: e' come il difetto e' arrivato
+    fino allo schermo.
+    """
+    from datetime import datetime
+    from vesta.motore import _disegna
+    from vesta.temporale import PipelineTemporale
+
+    class _R:
+        def __init__(s, c, b):
+            s.confidenza = c
+            s.rilevamenti = [type("D", (), {"confidenza": c, "bbox": b, "classe": "smoke"})()]
+
+    LATO = 960
+    frame = np.zeros((1536, 2048, 3), np.uint8)
+    atteso = (1400, 300, 1700, 700)          # a destra, ben lontano dall'origine
+
+    pipeline = PipelineTemporale(lato_analisi=LATO, soglia_modello_a=0.3)
+    esito = pipeline.passo(datetime(2026, 1, 1, 12, 0), frame, _R(0.9, atteso))
+
+    ottenuta = esito["bbox"]
+    assert ottenuta is not None, "la pipeline non ha restituito nessuna bbox"
+    # tolleranza: due arrotondamenti a interi, andata e ritorno su 0.469
+    scarto = max(abs(a - b) for a, b in zip(ottenuta, atteso))
+    assert scarto <= 3, (
+        f"bbox nello spazio sbagliato: {ottenuta} invece di ~{atteso} "
+        f"(scarto {scarto} px; col difetto usciva "
+        f"{tuple(round(v * LATO / 2048) for v in atteso)})")
+
+    assert tuple(esito["forma"]) == frame.shape[:2], (
+        f"'forma' non descrive il fotogramma restituito: {esito['forma']}")
+
+    # e il riquadro disegnato ci finisce davvero sopra
+    disegnato = _disegna(frame, esito)
+    x1, y1, x2, y2 = atteso
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    assert disegnato[y1, cx].any(), "il lato superiore non e' dove doveva essere"
+    assert disegnato[cy, x2].any(), "il lato destro non e' dove doveva essere"
+    assert not disegnato[cy // 4, cx // 4].any(),         "c'e' del disegno in alto a sinistra: il riquadro e' rimasto rimpicciolito"
+
+
 @prova("catena completa: cattura -> allerta -> cooldown -> storico")
 def _catena():
     """
@@ -275,7 +329,6 @@ def _config_valida():
 
     for impossibile in ({"persistenza_k": 1},
                         {"soglia_modello_a": 5.0},
-                        {"porta": 80},
                         {"intervallo_sec": 0}):
         try:
             c.aggiorna(impossibile)
@@ -305,12 +358,11 @@ def _config_ripara():
     from vesta.config import Config
     percorso = Path(os.environ["VESTA_DATI"]) / "config-storto.json"
     percorso.write_text(
-        '{"persistenza_k": 1, "soglia_modello_a": 5.0, "porta": 80}',
+        '{"persistenza_k": 1, "soglia_modello_a": 5.0}',
         encoding="utf-8")
     c = Config.carica(percorso)
     assert c.persistenza_k >= 2, "K=1 e' passato: il filtro temporale era spento"
     assert 0.0 < c.soglia_modello_a <= 0.99, c.soglia_modello_a
-    assert c.porta >= 1024, c.porta
     assert not c.errori(), c.errori()
 
 
@@ -319,10 +371,6 @@ def _config_avvertenze():
     from vesta.config import Config
     testo = " ".join(Config(invio_reale=True, telegram_token="", telegram_chat_id="").avvertenze())
     assert "token" in testo, testo
-    testo = " ".join(Config(ascolta_lan=True, chiave_accesso="").avvertenze())
-    assert "chiave" in testo, testo
-    assert "***" == Config(chiave_accesso="abc").pubblica()["chiave_accesso"], \
-        "la chiave di accesso esce dall'API!"
 
 
 @prova("storico: l'evidenza si trova per id anche oltre i mille eventi")
@@ -432,90 +480,63 @@ def _sorgenti():
         "una sorgente 'remota' stantia non deve far morire l'avvio"
 
 
-@prova("server: dalla rete si guarda, per comandare serve la chiave")
-def _server_chiave():
-    """
-    Il guasto peggiore che possa avere un sistema di sicurezza e' tacere
-    sembrando sano. Senza questo controllo, con `ascolta_lan` acceso chiunque
-    sulla rete della sede poteva mettere `invio_reale=False`, o spostare
-    `telegram_chat_id` su un altro gruppo, e VESTA continuava a mostrare
-    CALMO come se vigilasse.
-
-    Le GET restano aperte: e' quello che rende utile un monitor in parete.
-    """
-    from fastapi.testclient import TestClient
-    from vesta.config import Config
-    from vesta.server import ApplicazioneVesta
-
-    def client(config, indirizzo="192.168.1.50"):
-        return TestClient(ApplicazioneVesta(config).app, client=(indirizzo, 50000))
-
-    # -- in rete, nessuna chiave impostata: si guarda e basta
-    c = client(Config(ascolta_lan=True, chiave_accesso=""))
-    assert c.get("/api/stato").status_code == 200, "il monitor in parete e' rimasto cieco"
-    r = c.post("/api/comando", json={"azione": "ferma"})
-    assert r.status_code == 403, r.status_code
-    assert "chiave" in r.json().get("detail", ""), r.json()
-
-    # -- in rete con la chiave: senza intestazione e con quella sbagliata, no
-    c = client(Config(ascolta_lan=True, chiave_accesso="parolina"))
-    assert c.post("/api/comando", json={"azione": "ferma"}).status_code == 401
-    assert c.post("/api/comando", json={"azione": "ferma"},
-                  headers={"X-Vesta-Chiave": "parolin"}).status_code == 401
-    # 400 'azione sconosciuta' = la porta si e' aperta, senza toccare il motore
-    r = c.post("/api/comando", json={"azione": "azione-che-non-esiste"},
-               headers={"X-Vesta-Chiave": "parolina"})
-    assert r.status_code == 400 and "sconosciuta" in r.json()["detail"], r.json()
-
-    # -- dalla consolle non si chiede niente: chi e' li' apre comunque il file
-    c = client(Config(ascolta_lan=True, chiave_accesso="parolina"), "127.0.0.1")
-    assert c.post("/api/comando", json={"azione": "azione-che-non-esiste"}).status_code == 400
-
-    # -- non in rete: nessuna chiave, e' tutto su questa macchina
-    c = client(Config(ascolta_lan=False))
-    assert c.post("/api/comando", json={"azione": "azione-che-non-esiste"}).status_code == 400
-
-
-@prova("server: una configurazione impossibile torna indietro spiegata, non applicata")
-def _server_config_rifiutata():
-    from fastapi.testclient import TestClient
-    from vesta.config import Config
-    from vesta.server import ApplicazioneVesta
-
-    config = Config(persistenza_k=3, persistenza_n=10)
-    app = ApplicazioneVesta(config)
-    c = TestClient(app.app, client=("127.0.0.1", 50000))
-
-    r = c.post("/api/config", json={"persistenza_k": 1})
-    assert r.status_code == 400, f"accettato K=1: il filtro temporale era spento ({r.status_code})"
-    assert "K" in r.json()["detail"], r.json()
-    assert app.config.persistenza_k == 3, "rifiutata ma applicata lo stesso"
-
-    assert c.get("/api/config").json()["chiave_accesso"] == ""
-
-
-@prova("interfaccia: i limiti dei campi li detta il motore, non l'HTML")
+@prova("interfaccia: i limiti dei campi li detta il motore, non la pagina")
 def _limiti_una_tabella_sola():
     """
     I min/max erano scritti due volte -- in `config.LIMITI` e a mano
-    nell'index -- e si erano gia' allontanati: il modulo lasciava mettere K=1,
-    che disattiva il filtro temporale, e vietava cooldown=0, che invece e'
-    legale. Un campo bloccato dal browser non arriva mai al motore, quindi il
-    messaggio scritto per essere capito non si legge mai.
+    nell'interfaccia -- e si erano gia' allontanati: il modulo lasciava mettere
+    K=1, che disattiva il filtro temporale, e vietava cooldown=0, che invece e'
+    legale. Un campo bloccato dall'interfaccia non arriva mai al motore, quindi
+    il messaggio scritto per essere capito non si legge mai.
+
+    Questa prova guardava l'HTML della vecchia interfaccia web. Quei file non
+    cambiano piu', quindi passava per sempre: verde e cieca, che e' peggio di
+    assente. Adesso guarda dove l'invariante vive davvero, cioe'
+    `pagine/impostazioni.py`, e lo fa leggendo il sorgente invece di costruire
+    la finestra: cosi' gira anche dove non c'e' uno schermo.
     """
     import re
-    from vesta.config import LIMITI
-    html = (RADICE / "vesta" / "web" / "index.html").read_text(encoding="utf-8")
-    for campo in LIMITI:
-        for tag in re.findall(rf'<input name="{campo}"[^>]*>', html):
-            assert 'min="' not in tag and 'max="' not in tag, (
-                f"{campo}: i limiti sono scritti anche nell'HTML ({tag}). "
-                f"Si divergera' di nuovo: li applica applicaLimiti() da /api/config.")
-    js = (RADICE / "vesta" / "web" / "app.js").read_text(encoding="utf-8")
-    assert "applicaLimiti" in js, "l'interfaccia non applica piu' i limiti del motore"
+    from vesta.config import LIMITI, Config
 
-    from vesta.config import Config
-    assert "limiti" in Config().pubblica(), "/api/config non pubblica piu' i limiti"
+    sorgente = (RADICE / "vesta" / "nativa" / "pagine" / "impostazioni.py"
+                ).read_text(encoding="utf-8")
+
+    # 1. Nessun intervallo scritto a mano. `_intero` e `_reale` mettono un
+    #    setRange larghissimo apposta -- e' il segnaposto che `_applica_limiti`
+    #    sovrascrive con i valori veri -- e sono gli unici due ammessi.
+    for riga_n, riga in enumerate(sorgente.splitlines(), 1):
+        if "setRange(" in riga:
+            assert re.search(r"setRange\(0(\.0)?, 999999(\.0)?\)", riga), (
+                f"impostazioni.py:{riga_n}: intervallo scritto a mano ({riga.strip()}). "
+                f"Si divergera' di nuovo: li applica _applica_limiti() da "
+                f"Config.pubblica()['limiti'].")
+
+    # 2. setMinimum/setMaximum solo dentro _applica_limiti.
+    corpo = sorgente[sorgente.index("def _applica_limiti"):]
+    corpo = corpo[:corpo.index(chr(10) + "    def ", 1)]
+    fuori = (sorgente.count("setMinimum(") + sorgente.count("setMaximum(")
+             - corpo.count("setMinimum(") - corpo.count("setMaximum("))
+    assert fuori == 0, (
+        f"{fuori} chiamate a setMinimum/setMaximum fuori da _applica_limiti: "
+        f"e' la seconda tabella che non deve esistere.")
+
+    # 3. Ogni campo numerico mostrato deve avere un limite nel motore.
+    #    Senza, `_applica_limiti` non lo tocca e il campo resta col segnaposto
+    #    0-999999: l'utente puo' scriverci dentro qualunque cosa e lo scopre
+    #    solo quando `aggiorna()` la rifiuta a salvataggio gia' premuto.
+    #    (Il contrario -- un limite senza campo -- e' legittimo: conf_rilevatore,
+    #    imgsz, iou e tile_lato sono manopole del rilevatore tenute fuori dalla
+    #    pagina apposta. Il motore le fa comunque rispettare.)
+    numerici = set(re.findall(r"self\._(?:intero|reale)\(\s*[\"']([a-z_]+)[\"']",
+                              sorgente))
+    scoperti = sorted(numerici - set(LIMITI))
+    assert not scoperti, (
+        f"campi numerici senza limite in config.LIMITI: {scoperti}. "
+        f"Restano sul segnaposto 0-999999 e accettano qualunque valore.")
+
+    # 4. E il motore deve continuare a pubblicarli.
+    assert "limiti" in Config().pubblica(), (
+        "Config.pubblica() non espone piu' i limiti: _applica_limiti riceve {}")
 
 
 @prova("notifiche: il messaggio contiene azimut, persistenza e confidenze")
@@ -726,105 +747,20 @@ def _watchdog_ripete():
     assert len(avvisi) <= 8, f"{len(avvisi)} avvisi al giorno sono rumore, non allarme"
 
 
-@prova("salute: un motore vivo ma congelato non deve rispondere 'ok'")
-def _salute_congelata():
+@prova("registro: la password della telecamera non compare mai in una riga di log")
+def _registro_maschera_credenziali():
     """
-    `/api/salute` guardava `is_alive()`, che resta vero per un filo bloccato
-    dentro una lettura RTSP che non ritorna mai. Cioe' rispondeva ok proprio
-    nell'unico caso in cui un guardiano esterno serve: VESTA viva, interfaccia
-    che risponde, e nessun fotogramma analizzato da ore.
+    Il registro nativo (pagina Storico) legge vesta.log e lo mostra cosi'
+    com'e' -- non c'e' piu' una rotta HTTP a farlo. La difesa che conta e'
+    `maschera_credenziali_ovunque`, la stessa funzione che _leggi_registro()
+    in vesta/nativa/pagine/storico.py applica a ogni riga prima di mostrarla.
     """
-    import time
-    from fastapi.testclient import TestClient
-    from vesta.config import Config
-    from vesta.server import ApplicazioneVesta
+    from vesta.config import maschera_credenziali_ovunque
 
-    app = ApplicazioneVesta(Config(intervallo_sec=60))
-    cliente = TestClient(app.app)
-
-    class FiloVivo:
-        def is_alive(self):
-            return True
-
-    app.motore._thread = FiloVivo()
-    app.motore._ultimo_ciclo = time.monotonic()
-    assert cliente.get("/api/salute").json()["ok"] is True, "sano dato per guasto"
-
-    app.motore._ultimo_ciclo = time.monotonic() - 600
-    risposta = cliente.get("/api/salute").json()
-    assert risposta["ok"] is False, f"congelato dato per sano: {risposta}"
-    assert risposta["attivo"] is True, "e' proprio il campo che prima bastava"
-    assert risposta["fermo_da"] >= 600
-
-
-@prova("registro: si legge solo con la chiave, e senza la password della telecamera")
-def _api_log():
-    """
-    E' l'unica GET del progetto dietro autorizzazione. Tutte le altre restano
-    aperte perche' guardare lo stato e' quello che rende utile un monitor
-    appeso al muro; il registro no, perche' contiene percorsi ed eccezioni con
-    dentro i loro argomenti -- materiale con cui si prepara qualcosa, non solo
-    lo si guarda.
-    """
-    from fastapi.testclient import TestClient
-    from vesta.config import Config, FILE_LOG
-    from vesta.server import ApplicazioneVesta
-
-    FILE_LOG.parent.mkdir(parents=True, exist_ok=True)
-    FILE_LOG.write_text(
-        "\n".join(f"riga {i}" for i in range(50)) +
-        "\nINFO sorgente=telecamera rtsp://mario:segretissima@10.0.0.5:554/s1\n",
-        encoding="utf-8")
-
-    app = ApplicazioneVesta(Config(ascolta_lan=True, chiave_accesso="apriti-sesamo"))
-    cliente = TestClient(app.app)
-
-    assert cliente.get("/api/log").status_code == 401, "il registro si legge senza chiave"
-    assert cliente.get("/api/log", headers={"X-Vesta-Chiave": "no"}).status_code == 401
-    assert cliente.get("/api/stato").status_code == 200, \
-        "le altre GET devono restare aperte: e' il monitor appeso in sede"
-
-    r = cliente.get("/api/log?righe=5", headers={"X-Vesta-Chiave": "apriti-sesamo"})
-    assert r.status_code == 200, r.text
-    assert "segretissima" not in r.text, "la password della telecamera esce dal registro!"
-    assert "mario:***@" in r.text, "l'URL non e' stato mascherato, e' stato tolto"
-    assert len(r.json()["righe"]) == 5
-
-
-@prova("avvio: la porta occupata si scopre prima di aprire la telecamera")
-def _porta_occupata():
-    """
-    Prima VESTA caricava il modello, apriva il flusso RTSP e stampava
-    "interfaccia http://... -- Ctrl+C per chiudere", per poi morire su uvicorn
-    dieci righe piu' sotto. Chi guardava lo schermo leggeva che era partita.
-
-    Con l'avvio automatico la cosa peggiora: il compito riprova ogni minuto, e
-    ogni tentativo apriva un flusso contro una telecamera che di flussi
-    contemporanei ne regge pochi.
-    """
-    import socket
-    from vesta.server import _chi_occupa, _porta_occupata as messaggio
-
-    with socket.socket() as libero:
-        libero.bind(("127.0.0.1", 0))
-        porta_libera = libero.getsockname()[1]
-    assert _chi_occupa(porta_libera) is None, "una porta libera data per occupata"
-
-    with socket.socket() as occupata:
-        occupata.bind(("127.0.0.1", 0))
-        occupata.listen(1)
-        porta = occupata.getsockname()[1]
-        # Ascolta ma non parla HTTP: e' un altro programma, non VESTA
-        assert _chi_occupa(porta) == "altro", _chi_occupa(porta)
-
-        testo = messaggio(porta, f"http://127.0.0.1:{porta}", "altro")
-        assert str(porta) in testo and "non e' partita" in testo, testo
-        # Il consiglio deve funzionare al primo tentativo, altrimenti vale meno
-        # di nessun consiglio: la porta suggerita si controlla davvero.
-        suggerita = int(testo.rsplit("--porta", 1)[1].strip())
-        assert suggerita != porta and _chi_occupa(suggerita) is None, suggerita
-
-    assert "gia' in funzione" in messaggio(8321, "http://127.0.0.1:8321", "vesta")
+    riga = "INFO sorgente=telecamera rtsp://mario:segretissima@10.0.0.5:554/s1"
+    mascherata = maschera_credenziali_ovunque(riga)
+    assert "segretissima" not in mascherata, "la password della telecamera esce dal registro!"
+    assert "mario:***@" in mascherata, "l'URL non e' stato mascherato, e' stato tolto"
 
 
 @prova("scatola nera: registra tutto e non ci lascia dentro una password")
@@ -945,8 +881,6 @@ def _avvio_automatico():
     assert radice.find(".//t:ExecutionTimeLimit", NS).text == "PT0S",         "con un limite di durata Windows ferma VESTA dopo tre giorni"
     assert radice.find(".//t:LogonTrigger", NS) is not None, "nessun innesco: non parte mai"
 
-    assert "--niente-browser" in aa.xml_compito(senza_interfaccia=True)
-
     # Una cartella con la e commerciale rendeva l'XML illeggibile. Non e' un
     # caso di scuola: "C:\Users\...\Documenti & Foto" e' un percorso normale.
     vera, aa.RADICE = aa.RADICE, Path("C:/Progetti & Prove/VESTA")
@@ -970,7 +904,7 @@ def _instradatore_leggero():
     sorgente = (Path(__file__).resolve().parent.parent / "vesta.py").read_text(encoding="utf-8")
     testa = sorgente.split("# ====", 1)[0]          # tutto cio' che sta prima dei sottocomandi
     for pesante in ("import cv2", "import numpy", "import onnxruntime",
-                    "import fastapi", "from vesta", "from fastapi"):
+                    "import PySide6", "from vesta", "from PySide6"):
         assert pesante not in testa, (
             f"vesta.py importa '{pesante}' in cima: l'installatore non partira' "
             f"su una macchina senza dipendenze")
@@ -1072,47 +1006,30 @@ def _memoria_processo():
     assert sano is True, "un raddoppio da 40 a 90 MB non e' una perdita"
 
 
-@prova("dimostrazione: si comanda solo con la chiave, e solo dentro figlib")
+@prova("dimostrazione: la sorgente finta vive in RAM, non nella configurazione")
 def _dimostrazione():
     """
     Il pulsante "Dimostrazione" ferma la sorveglianza vera per rigiocare un
-    incendio registrato. Due cose non devono succedere.
+    incendio registrato. Nell'interfaccia nativa la sequenza si sceglie da un
+    menu a tendina popolato solo con le cartelle gia' su disco (vedi
+    _dimostrazioni_disponibili in vesta/nativa/pagine/sorveglianza.py): non
+    c'e' piu' un percorso libero in arrivo dalla rete da validare contro
+    "../../..", la rete e' sparita insieme a server.py.
 
-    Che lo prema chi passa sulla rete della sede: e' un modo silenzioso per
-    spegnere la vigilanza lasciando l'interfaccia in movimento, che e' peggio
-    di fermarla.
-
-    E che il nome della sequenza diventi "apri questa cartella del disco".
-    Con `ascolta_lan` la chiave gira per la rete, e chi ce l'ha potrebbe
-    puntare il motore ovunque; l'unica difesa e' che il percorso risolto stia
-    dentro figlib.
-
-    Che la sorgente di dimostrazione NON finisca in config.json e' l'altra
-    meta' del ragionamento -- provata sotto, senza toccare il motore vero.
+    Resta da provare l'altra meta' del ragionamento: che la sorgente di
+    dimostrazione NON finisca in config.json. Se restasse nella
+    configurazione, un riavvio a meta' riunione lascerebbe VESTA a
+    sorvegliare per sempre una cartella di foto della California, con l'aria
+    di stare bene.
     """
-    from fastapi.testclient import TestClient
     from vesta.config import Config
     from vesta.motore import MotoreVesta
-    from vesta.server import ApplicazioneVesta
 
-    c = TestClient(ApplicazioneVesta(Config(ascolta_lan=True, chiave_accesso="parolina")).app,
-                   client=("192.168.1.50", 50000))
-    assert c.get("/api/dimostrazioni").status_code == 200, "l'elenco e' una GET, resta aperto"
-    assert c.post("/api/dimostrazione", json={"sequenza": ""}).status_code == 401,         "dalla rete si e' potuta fermare la sorveglianza senza chiave"
-
-    with_key = {"X-Vesta-Chiave": "parolina"}
-    for cattiva in ("../../..", r"..\..\Windows", "/etc/passwd",
-                    "una-qualsiasi/../../../"):
-        r = c.post("/api/dimostrazione", json={"sequenza": cattiva}, headers=with_key)
-        assert r.status_code == 400, f"{cattiva!r} accettata come sequenza ({r.status_code})"
-
-    # La sorgente di dimostrazione vive in RAM e nient'altro: se restasse nella
-    # configurazione, un riavvio a meta' riunione lascerebbe VESTA a sorvegliare
-    # per sempre una cartella di foto della California, con l'aria di stare bene.
     m = MotoreVesta.__new__(MotoreVesta)
     m.config = Config(sorgente="rtsp://camera/stream")
     m._sorgente_dimostrazione = "C:/VESTA-dati/figlib/20160604_FIRE_rm-n-mobo-c"
-    assert m.config.sorgente == "rtsp://camera/stream",         "la dimostrazione ha riscritto la sorgente configurata"
+    assert m.config.sorgente == "rtsp://camera/stream", \
+        "la dimostrazione ha riscritto la sorgente configurata"
 
 
 @prova("output: con il registro su file l'avanzamento si vede subito")
@@ -1194,6 +1111,138 @@ def _zone_valide():
     m = MascheraStatica(buona)
     assert m.contiene((100, 100, 140, 140), (1000, 1000)) is True, "zona ignorata non copre"
     assert m.contiene((900, 900, 940, 940), (1000, 1000)) is False, "zona ignorata copre troppo"
+
+
+@prova("fascia: il motore piantato non puo' dire CALMO")
+def _fermo_non_e_calmo():
+    """
+    `attivo` e' `is_alive()` del filo di vigilanza, e un filo bloccato dentro
+    una lettura RTSP che non ritorna resta vivo per sempre: nessuna eccezione,
+    nessun contatore che sale, l'ultimo evento fermo su "niente da segnalare".
+    Senza guardare da quanto non gira un ciclo, la fascia scrive CALMO per ore
+    mentre non viene piu' analizzato niente -- ed e' la bugia peggiore che
+    questo programma possa raccontare, perche' e' quella che tiene la gente a
+    casa.
+
+    Il controllo sta prima del ramo allerta apposta: quando il motore si ferma
+    anche l'orologio degli eventi smette di avanzare, quindi un cooldown in
+    corso non scadrebbe mai e la fascia resterebbe su ALLERTA all'infinito.
+    Anche quel caso e' verificato qui sotto.
+    """
+    from datetime import datetime, timedelta
+    from vesta.nativa.stato import stato_operativo
+
+    base = {"attivo": True, "intervallo_sec": 60,
+            "ultimo_evento": {"esito": "nessun_rilevamento"}, "soglie": {}}
+
+    assert stato_operativo({**base, "fermo_da": 5}).classe == "calmo", (
+        "un giro appena concluso deve restare CALMO")
+    assert stato_operativo({**base, "fermo_da": 120}).classe == "calmo", (
+        "due giri di ritardo sono un giro lento, non un guasto")
+
+    piantato = stato_operativo({**base, "fermo_da": 3600})
+    assert piantato.classe == "guasto", (
+        f"un'ora senza un fotogramma analizzato e la fascia dice "
+        f"{piantato.parola}")
+    assert "60" in piantato.spiega, (
+        "la spiegazione deve dire da quanto, non solo che qualcosa non va")
+
+    # Piantato durante un cooldown: l'allerta non deve coprire il guasto.
+    fra_un_ora = (datetime.now() + timedelta(hours=1)).isoformat()
+    coperto = stato_operativo({**base, "fermo_da": 3600,
+                               "cooldown_fino": fra_un_ora,
+                               "ultimo_evento": {"esito": "allerta"}})
+    assert coperto.classe == "guasto", (
+        f"il cooldown di un motore piantato non scade mai: la fascia resta su "
+        f"{coperto.parola} con nessuno che guarda")
+
+
+@prova("installazione: setup.py non puo' chiedere un modulo che la diagnostica non pubblica")
+def _setup_e_diagnostica_daccordo():
+    """
+    Due elenchi che devono restare d'accordo, e si erano gia' allontanati una
+    volta: `config.diagnostica()` ha smesso di pubblicare "fastapi" quando
+    l'interfaccia web e' uscita, ma `strumenti/setup.py` continuava a leggere
+    quella chiave. Risultato: `verifica()` moriva con KeyError dopo aver
+    stampato mezza pagina, e da li' passano le voci 4 e 5 del menu -- lo
+    scaricamento dei pesi e delle sequenze, cioe' i primi due comandi che si
+    danno su una macchina nuova. Nessuna prova chiamava `verifica()`, quindi
+    la suite restava verde su un installatore che non partiva.
+
+    E' la stessa forma di guasto di `_limiti_una_tabella_sola`, e si controlla
+    allo stesso modo: leggendo il sorgente, cosi' non serve avere i pesi ne'
+    una connessione per accorgersene.
+    """
+    import re
+    from vesta.config import diagnostica
+
+    sorgente = (RADICE / "strumenti" / "setup.py").read_text(encoding="utf-8")
+    chiavi = set(re.findall(r"""d\["moduli"\]\["([^"]+)"\]""", sorgente))
+    assert chiavi, "nessuna chiave letta da setup.py: la regex non trova piu' niente"
+
+    pubblicate = set(diagnostica()["moduli"])
+    orfane = chiavi - pubblicate
+    assert not orfane, (
+        f"setup.py chiede {sorted(orfane)} a diagnostica(), che pubblica "
+        f"{sorted(pubblicate)}: verifica() muore con KeyError e l'installazione "
+        f"si ferma prima di scaricare qualsiasi cosa")
+
+
+@prova("ultimo errore: il motivo del guasto non porta fuori la password")
+def _ultimo_errore_mascherato():
+    """
+    `ultimo_errore` non e' scritto da noi: e' `str(exc)`, e OpenCV e FFmpeg
+    negli errori ci mettono l'indirizzo che stavano aprendo. Su una telecamera
+    RTSP quell'indirizzo contiene la password. Da li' il testo esce in tre
+    etichette dell'interfaccia e -- questo e' il punto -- dentro il battito
+    Telegram, che parte da solo tutte le mattine e lascia la macchina.
+
+    Nessuno lo avrebbe visto arrivare: la password compare solo quando la
+    telecamera si guasta, cioe' nel momento in cui si guarda il telefono e non
+    il codice. Per questo il mascheramento sta sul setter e non sui punti di
+    lettura: un percorso nuovo non ha niente da ricordarsi.
+    """
+    import threading
+    from datetime import datetime
+    from vesta.config import Config
+    from vesta.motore import MotoreVesta, Storico
+    from vesta.notifiche import CodaInvio, NotificatoreTelegram
+    from vesta.sorgenti import SorgenteTelecamera
+
+    url = "rtsp://vigile:Segret0Vero@192.168.1.64:554/Streaming/Channels/101"
+
+    # 1. Il motore.
+    m = MotoreVesta.__new__(MotoreVesta)
+    m.ultimo_errore = f"cv2.error: OpenCV(4.9.0) non riesce ad aprire {url}"
+    assert "Segret0Vero" not in (m.ultimo_errore or ""), (
+        f"la password esce dal motore: {m.ultimo_errore}")
+    assert "192.168.1.64" in m.ultimo_errore, (
+        "mascherato troppo: senza l'indirizzo il messaggio non aiuta piu' "
+        "nessuno a capire quale telecamera e' muta")
+
+    # 2. La sorgente, che ha lo stesso guasto e una diagnostica sua.
+    s = SorgenteTelecamera.__new__(SorgenteTelecamera)
+    s.nome = "telecamera"
+    s.catture_fallite = 3
+    s.ultimo_errore = f"OSError: timeout su {url}"
+    assert "Segret0Vero" not in s.stato()["ultimo_errore"], s.stato()
+
+    # 3. Il battito, che e' il percorso che esce davvero dalla macchina.
+    c = Config(battito=True, battito_ora=8)
+    m.config = c
+    m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-segreto.db")
+    m.notificatore = NotificatoreTelegram(postazione="C.M.")
+    m.coda = CodaInvio(m.notificatore)
+    m.errori_consecutivi = 5
+    m.eventi_recenti = []
+    m.memoria_mb = 0.0
+    m._memoria_avvio = 0.0
+    m._lucchetto = threading.Lock()
+    partiti = []
+    m.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
+    m._battito_se_e_ora(datetime(2026, 9, 1, 8), False)
+    assert partiti, "il battito non e' partito: la prova non sta guardando niente"
+    assert "Segret0Vero" not in partiti[-1]["battito"], partiti[-1]["battito"]
 
 
 def main() -> int:

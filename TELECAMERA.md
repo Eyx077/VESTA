@@ -146,11 +146,13 @@ posizione che funziona meglio.
 correzione. Scrivendo questa pagina avevo trovato che `Config.pubblica()`
 mascherava il token di Telegram ma **non** il campo `sorgente`, che contiene
 `rtsp://utente:password@...`: chiunque aprisse l'interfaccia la leggeva.
-Corretto il 31/08/2026 (commit `6cf3e82`): adesso `/api/config` e `/api/stato`
-restituiscono `rtsp://utente:***@...`, e risalvare le impostazioni non
-sovrascrive il valore vero con la maschera. Resta valido il consiglio di
-tenere `ascolta_lan` spento se non ti serve: le API di comando **non hanno
-ancora autenticazione**.
+Corretto il 31/08/2026 (commit `6cf3e82`): la password esce sempre come
+`rtsp://utente:***@...`, e risalvare le impostazioni non sovrascrive il valore
+vero con la maschera.
+
+Il consiglio che stava qui -- tenere spenta l'interfaccia in LAN -- non serve
+piu': dalla versione 3 VESTA e' una finestra e non apre nessuna porta. Per
+leggere o cambiare qualcosa bisogna essere seduti davanti alla macchina.
 
 ---
 

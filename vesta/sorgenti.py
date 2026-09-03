@@ -37,7 +37,7 @@ from typing import Any, List, Optional
 import cv2
 import numpy as np
 
-from .config import maschera_credenziali
+from .config import maschera_credenziali, maschera_credenziali_ovunque
 
 ESTENSIONI_IMMAGINE = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -86,8 +86,23 @@ class SorgenteTelecamera(SorgenteFrame):
         self.tentativi = tentativi
         self.attesa_sec = attesa_sec
         self.timeout_sec = timeout_sec
-        self.ultimo_errore: Optional[str] = None
+        self.ultimo_errore = None
         self.catture_fallite = 0
+
+    # `ultimo_errore` e' una proprieta' e non un attributo per una ragione
+    # sola: dentro ci finisce `str(exc)`, e un errore di OpenCV o FFmpeg si
+    # porta dietro l'indirizzo che stava aprendo -- password RTSP compresa. Da
+    # qui quel testo esce in tre etichette dell'interfaccia e nel battito
+    # Telegram, che lascia la macchina. Mascherare in scrittura invece che nei
+    # punti di lettura vuol dire che il percorso nuovo scritto fra un anno non
+    # puo' dimenticarsene: non c'e' niente da ricordarsi.
+    @property
+    def ultimo_errore(self) -> Optional[str]:
+        return self._ultimo_errore
+
+    @ultimo_errore.setter
+    def ultimo_errore(self, valore: Optional[str]) -> None:
+        self._ultimo_errore = maschera_credenziali_ovunque(valore) if valore else valore
 
     def _opzioni_ffmpeg(self) -> str:
         """

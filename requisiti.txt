@@ -12,8 +12,7 @@
 opencv-python-headless>=4.8
 numpy>=1.24
 onnxruntime>=1.16
-fastapi>=0.110
-uvicorn>=0.27
+PySide6>=6.6
 requests>=2.31
 huggingface_hub>=0.23
 onnx>=1.16          # solo per le prove: costruisce un ONNX finto in prove/crea_onnx_finto.py
