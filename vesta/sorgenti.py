@@ -89,13 +89,9 @@ class SorgenteTelecamera(SorgenteFrame):
         self.ultimo_errore = None
         self.catture_fallite = 0
 
-    # `ultimo_errore` e' una proprieta' e non un attributo per una ragione
-    # sola: dentro ci finisce `str(exc)`, e un errore di OpenCV o FFmpeg si
-    # porta dietro l'indirizzo che stava aprendo -- password RTSP compresa. Da
-    # qui quel testo esce in tre etichette dell'interfaccia e nel battito
-    # Telegram, che lascia la macchina. Mascherare in scrittura invece che nei
-    # punti di lettura vuol dire che il percorso nuovo scritto fra un anno non
-    # puo' dimenticarsene: non c'e' niente da ricordarsi.
+    # Proprieta' e non attributo: dentro ci finisce `str(exc)`, e un errore di
+    # OpenCV si porta dietro l'URL RTSP con la password. Mascherare qui, in
+    # scrittura, vuol dire che nessun lettore futuro deve ricordarsene.
     @property
     def ultimo_errore(self) -> Optional[str]:
         return self._ultimo_errore

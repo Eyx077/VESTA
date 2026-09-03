@@ -191,8 +191,6 @@ panorama, annotate in formato YOLO, meta' con fumo e meta' senza ma difficili
 altre diecimila immagini generiche — ed e' la prima cosa da provare contro i
 12 incendi persi nella tabella qui sopra.
 
-*(Gli script di addestramento che stavano qui sono in `_archivio/`.)*
-
 ---
 
 ## Misurare (la parte che quasi nessuno fa)
@@ -261,14 +259,12 @@ strumenti/
   benchmark_completo.py  tutte le sequenze, la baseline, il confronto
   avvio_automatico.py    fa ripartire VESTA da sola dopo un blackout
   scatola_nera.py        registratore di bordo: cosa e' stato detto e fatto
-  anteprima_ui.py        rende le pagine dell'interfaccia in PNG, senza aprire finestre
-  genera_icona.py        ricostruisce icona.ico dal logo
-  genera_frecce.py       le due frecce degli elenchi a discesa
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 misure/
-  baseline_30.csv            la tabella del numero qui sopra, sequenza per sequenza
-_archivio/                  roba tolta, tenuta per sicurezza: si puo' cancellare
+  baseline_30.csv           la tabella del numero qui sopra, sequenza per sequenza
+docs/
+  TELECAMERA.md             quale telecamera comprare
 ```
 
 Dati, pesi, storico ed evidenze finiscono in `~/VESTA-dati` (cambiabile con la
@@ -413,6 +409,5 @@ che si porta dietro e' quello di Qt, ed e' gia' soddisfatto.
 
 ## Altri documenti
 
-[`TELECAMERA.md`](TELECAMERA.md) — quale telecamera comprare, con i prezzi.
-[`SITREP.md`](SITREP.md) — stato del progetto, per chi riprende il lavoro.
+[`docs/TELECAMERA.md`](docs/TELECAMERA.md) — quale telecamera comprare, con i prezzi.
 [`CLAUDE.md`](CLAUDE.md) — comandi, trappole e regole per chi ci lavora dentro.

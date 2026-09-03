@@ -14,7 +14,6 @@ messaggi di commit.
 python vesta.py prove             # la suite -- secondi
 python vesta.py prove --lento     # aggiunge la catena su un incendio vero -- minuti
 python vesta.py diagnostica       # cosa c'è sulla macchina e cosa manca
-python strumenti/anteprima_ui.py  # rende le pagine Qt in PNG senza aprire finestre
 ```
 
 Niente pytest, niente lint, niente typecheck. `prove/test_vesta.py` è una
@@ -63,6 +62,5 @@ leggerà alle 3 di notte per decidere se uscire.
 **File .bat.** `VESTA.bat` vuole fine riga CRLF e solo ASCII. Con LF `cmd`
 spezza i blocchi fra parentesi; con gli accenti li taglia a metà.
 
-**Qt e sandbox.** Tutto ciò che apre Qt (`anteprima_ui.py`, `vesta.py avvia`)
-va lanciato con la sandbox disattivata, altrimenti il processo grafico viene
-ucciso senza spiegazioni.
+**Qt e sandbox.** `vesta.py avvia` va lanciato con la sandbox disattivata,
+altrimenti il processo grafico viene ucciso senza spiegazioni.
