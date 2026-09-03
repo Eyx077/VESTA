@@ -1,7 +1,6 @@
 # Project VESTA
 
-Rilevamento precoce di incendi boschivi da telecamera fissa, per la squadra
-VAB di C.M.. Un fotogramma al minuto, verifica temporale
+Rilevamento precoce di incendi boschivi da telecamera fissa. Un fotogramma al minuto, verifica temporale
 su piu' minuti, allerta su Telegram con la foto e la direzione.
 
 Applicazione desktop. Una versione sola, ~70 MB, gira su qualunque PC —
