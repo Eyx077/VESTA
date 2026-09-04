@@ -152,6 +152,39 @@ della regione — quindi i suoi errori sono davvero scorrelati.
 
 ---
 
+## Quando decide una persona
+
+La catena qui sopra e' tarata per **non** gridare al lupo: K rilevazioni su N
+minuti, poi il Modello B, e solo allora Telegram. Costa qualche minuto, ed e'
+un prezzo giusto quando a guardare non c'e' nessuno.
+
+Ma se davanti allo schermo c'e' qualcuno che il fumo lo **vede**, aspettare che
+la macchina si convinca e' assurdo. Il pulsante **Segnala a mano** manda
+l'allerta subito:
+
+1. si conferma in una finestrella -- parte un'allerta vera, non una prova;
+2. si marca la zona trascinando un rettangolo sull'immagine, oppure con le
+   frecce da tastiera (Maiusc per allargarlo, Ctrl per muoverlo piu' piano);
+3. si preme Invia. Prima di allora si puo' rifare il rettangolo o annullare
+   tutto: senza quel passaggio un rilascio di mouse sbagliato manderebbe
+   un'allerta a cui non si puo' piu' rimediare.
+
+**Salta tutto:** Modello A, filtro di persistenza, Modello B. Salta anche la
+**pausa admin** e il **cooldown**, ed e' voluto: quei due esistono perche' il
+sistema automatico non si ripeta da solo, e qui a premere e' una persona. Se le
+notifiche sono sospese la finestrella lo dice prima di far partire l'invio. Il
+cooldown viene impostato *dopo*, cosi' la macchina non ricomincia sopra una
+segnalazione appena fatta.
+
+**Nessuno la puo' scambiare per una rilevazione della rete.** Il riquadro nella
+foto e' giallo invece che azzurro e porta scritto `A MANO`; il messaggio
+Telegram si apre con *ALLERTA FUMO -- SEGNALATA A MANO*, dichiara
+`Origine: operatore`, e non riporta nessuna confidenza -- non c'e' nessuna rete
+che l'abbia prodotta. Nello storico l'evento e' `allerta_manuale`, con la sua
+evidenza su disco come tutti gli altri.
+
+---
+
 ## I pesi
 
 Vengono da [Pyronear](https://pyronear.org), associazione francese che gestisce
