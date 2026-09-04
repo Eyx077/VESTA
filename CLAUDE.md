@@ -23,7 +23,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `42 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `43 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
