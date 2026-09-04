@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (
 
 from ..widget.colonna import Colonna
 from ..widget.editor_zone import EditorZone
-from ..stile import MARGINE_OMBRA, S2, S3, S4, S5, Palette, applica_ombra
+from ..stile import (MARGINE_OMBRA, S2, S3, S4, S5, Palette, applica_ombra,
+                      imposta_movimento_ridotto, movimento_ridotto)
 from ...config import Config
 from ...motore import MotoreVesta, log
 
@@ -74,6 +75,7 @@ class PaginaImpostazioni(QWidget):
         colonna.addWidget(self._costruisci_zone())
         colonna.addWidget(self._costruisci_telegram())
         colonna.addWidget(self._costruisci_archivio())
+        colonna.addWidget(self._costruisci_aspetto())
         colonna.addStretch(1)
 
         scorrevole.setWidget(contenuto)
@@ -253,6 +255,21 @@ class PaginaImpostazioni(QWidget):
                       "giorno e lascia scritto nel registro quanto ha tolto.")
         return g
 
+
+    def _costruisci_aspetto(self) -> QFrame:
+        g = self._gruppo("Aspetto")
+        # NON passa da self._campi: e' una preferenza della finestra, non un campo di Config
+        self._movimento = QCheckBox("ferma il pallino che pulsa")
+        self._movimento.setChecked(movimento_ridotto())
+        self._movimento.setAccessibleDescription(
+            "Toglie l'unica animazione dell'interfaccia; il colore dello stato resta")
+        self._movimento.toggled.connect(imposta_movimento_ridotto)
+        g.layout().addWidget(self._movimento)
+        self._nota(g, "Il pallino della fascia lampeggia finche' c'e' qualcosa da "
+                      "guardare. Su una postazione accesa tutto il giorno puo' "
+                      "dare fastidio: qui si spegne senza perdere il colore, che "
+                      "e' quello che porta l'informazione.")
+        return g
 
     def showEvent(self, evento) -> None:
         super().showEvent(evento)

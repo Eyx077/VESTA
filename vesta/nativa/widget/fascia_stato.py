@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..stato import Operativo
-from ..stile import S4, S5, S6, Palette, colore_fascia, spazia
+from ..stile import S4, S5, S6, Palette, colore_fascia, movimento_ridotto, spazia
 from .colonna import Colonna
 
 LARGHEZZA_SPIEGA_CH = 46
@@ -34,6 +34,8 @@ class _Pallino(QFrame):
         self.setStyleSheet(f"background-color:{colore}; border-radius:6px;")
 
     def pulsa(self, attivo: bool) -> None:
+        if attivo and movimento_ridotto():
+            attivo = False
         if attivo and self._animazione.state() != QPropertyAnimation.Running:
             self._animazione.start()
         elif not attivo:
@@ -77,6 +79,8 @@ class FasciaStato(QFrame):
         self._ora.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         riga.addWidget(self._ora, 0, Qt.AlignVCenter)
 
+        self._ultimo_aspetto: tuple = ()
+
         self._limita_spiegazione()
         self.imposta_palette(palette)
 
@@ -86,16 +90,21 @@ class FasciaStato(QFrame):
 
     def imposta_palette(self, palette: Palette) -> None:
         self._palette = palette
+        self._ultimo_aspetto = ()
         self._limita_spiegazione()
 
     def aggiorna(self, op: Operativo, ora_testo: str = "") -> None:
-        c = colore_fascia(self._palette, op.classe)
-        self.setStyleSheet(
-            f"QFrame#Fascia {{ background-color:{c['sfondo']}; border:none; "
-            f"border-bottom:1px solid {self._palette.bordo_hairline}; }}")
-        self._parola.setStyleSheet(f"color:{c['parola']};")
-        self._pallino.imposta_colore(str(c["parola"]))
-        self._pallino.pulsa(bool(c["pulsa"]))
+        # riscrivere il foglio a ogni tick costringe Qt a riparsarlo: solo se cambia davvero
+        aspetto = (self._palette.nome, op.classe, movimento_ridotto())
+        if aspetto != self._ultimo_aspetto:
+            self._ultimo_aspetto = aspetto
+            c = colore_fascia(self._palette, op.classe)
+            self.setStyleSheet(
+                f"QFrame#Fascia {{ background-color:{c['sfondo']}; border:none; "
+                f"border-bottom:1px solid {self._palette.bordo_hairline}; }}")
+            self._parola.setStyleSheet(f"color:{c['parola']};")
+            self._pallino.imposta_colore(str(c["parola"]))
+            self._pallino.pulsa(bool(c["pulsa"]))
         self._parola.setText(op.parola)
         self._spiega.setText(op.spiega)
         self._ora.setText(ora_testo)

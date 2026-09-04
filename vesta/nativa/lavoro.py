@@ -5,11 +5,16 @@ from __future__ import annotations
 
 import logging
 import traceback
-from typing import Any, Callable
+from typing import Any, Callable, Set
 
-from PySide6.QtCore import QObject, QRunnable, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, QTimer, Signal, Slot
 
 registro = logging.getLogger("vesta.nativa.lavoro")
+
+# QThreadPool possiede il QRunnable e lo distrugge appena run() ritorna. Se il
+# chiamante non lo tiene, muore anche self.segnali e il segnale in coda verso il
+# thread grafico sparisce: chi aspettava finito/fallito resta spento per sempre.
+_in_volo: Set["ComandoWorker"] = set()
 
 
 class _SegnaliComando(QObject):
@@ -24,6 +29,14 @@ class ComandoWorker(QRunnable):
         self._args = args
         self._kwargs = kwargs
         self.segnali = _SegnaliComando()
+        _in_volo.add(self)
+        self.segnali.finito.connect(self._congeda)
+        self.segnali.fallito.connect(self._congeda)
+
+    def _congeda(self, *_: Any) -> None:
+        # non adesso: siamo dentro l'emissione, e togliere l'ultimo riferimento
+        # distruggerebbe self.segnali mentre Qt sta ancora chiamando gli slot
+        QTimer.singleShot(0, lambda: _in_volo.discard(self))
 
     @Slot()
     def run(self) -> None:

@@ -24,7 +24,8 @@ from .config import (Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
-from .temporale import MascheraStatica, PipelineTemporale, RilevatoreATile
+from .temporale import (MascheraStatica, PipelineTemporale, RilevatoreATile,
+                        azimut_da_x)
 
 log = logging.getLogger("vesta")
 
@@ -223,6 +224,8 @@ class MotoreVesta:
         self.prossimo_ciclo: Optional[datetime] = None
         self.ultimo_jpeg: Optional[bytes] = None
         self.ultimo_jpeg_ora: Optional[datetime] = None
+        self.ultimo_jpeg_pulito: Optional[bytes] = None
+        self.anteprima_fallita = 0
         self.millisecondi_inferenza = 0.0
         self.allerta_in_corso = False
 
@@ -428,8 +431,7 @@ class MotoreVesta:
             self._telecamera_muta(adesso, str(exc))
             return
 
-        self.ultimo_jpeg_ora = adesso
-        self._aggiorna_anteprima(frame, None)
+        self._aggiorna_anteprima(frame, None, adesso)
 
         self.stato = "analisi"
         risultato = self.rilevatore.analizza(frame)
@@ -441,7 +443,7 @@ class MotoreVesta:
             log.error("inferenza fallita: %s", risultato.errore)
 
         esito = self.pipeline.passo(adesso, frame, risultato)
-        self._aggiorna_anteprima(frame, esito.get("bbox"))
+        self._aggiorna_anteprima(frame, esito.get("bbox"), adesso)
 
         in_cooldown = bool(self.cooldown_fino and adesso < self.cooldown_fino)
         if esito["allerta"] and in_cooldown:
@@ -553,7 +555,7 @@ class MotoreVesta:
             log.error("evidenza non salvata: %s", exc)
             return None
 
-    def _aggiorna_anteprima(self, frame, bbox) -> None:
+    def _aggiorna_anteprima(self, frame, bbox, adesso: datetime) -> None:
         try:
             piccolo = frame
             if frame.shape[1] > 1024:
@@ -563,11 +565,69 @@ class MotoreVesta:
                     bbox = tuple(int(v * k) for v in bbox)
             disegnato = _disegna(piccolo, {"bbox": bbox}) if bbox else piccolo
             ok, buf = cv2.imencode(".jpg", disegnato, [cv2.IMWRITE_JPEG_QUALITY, 78])
-            if ok:
-                self.ultimo_jpeg = buf.tobytes()
-        except Exception:
-            pass
+            if not ok:
+                raise RuntimeError("imencode ha rifiutato il fotogramma")
+        except Exception as exc:
+            # l'ora NON avanza: altrimenti la finestra data un'immagine vecchia come fresca
+            self.anteprima_fallita += 1
+            log.error("anteprima non aggiornata (%d di fila): %s",
+                      self.anteprima_fallita, maschera_credenziali_ovunque(f"{type(exc).__name__}: {exc}"))
+            return
+        self.ultimo_jpeg = buf.tobytes()
+        self.ultimo_jpeg_ora = adesso
+        self.anteprima_fallita = 0
+        if bbox is None:
+            # la chiamata senza bbox arriva sempre per prima nel ciclo: costa zero
+            # tenersela, e la segnalazione a mano non deve marcare sopra il riquadro
+            # gia' disegnato dalla rete
+            self.ultimo_jpeg_pulito = self.ultimo_jpeg
 
+
+    def segnala_a_mano(self, bbox_normalizzata, jpeg: Optional[bytes] = None,
+                       nota: str = "") -> str:
+        immagine = jpeg or self.ultimo_jpeg_pulito or self.ultimo_jpeg
+        if not immagine:
+            raise RuntimeError("non c'e' ancora nessun fotogramma da segnalare")
+        frame = cv2.imdecode(np.frombuffer(immagine, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            raise RuntimeError("il fotogramma da segnalare non e' leggibile")
+
+        alta, larga = frame.shape[:2]
+        x1, y1, x2, y2 = (float(v) for v in bbox_normalizzata)
+        x1, x2 = sorted((x1, x2))
+        y1, y2 = sorted((y1, y2))
+        riquadro = (int(round(max(0.0, x1) * larga)), int(round(max(0.0, y1) * alta)),
+                    int(round(min(1.0, x2) * larga)), int(round(min(1.0, y2) * alta)))
+        if riquadro[2] - riquadro[0] < 4 or riquadro[3] - riquadro[1] < 4:
+            raise RuntimeError("il rettangolo e' troppo piccolo: rifallo piu' largo")
+
+        adesso = self.orologio or datetime.now()
+        evento: Dict[str, Any] = {
+            "istante": adesso,
+            "stato": "allerta_manuale",
+            "allerta": True,
+            "manuale": True,
+            "bbox": riquadro,
+            "azimut": round(azimut_da_x(
+                (riquadro[0] + riquadro[2]) / 2.0, larga,
+                self.config.fov_gradi, self.config.azimut_centro), 1),
+            "confidenza_a": 0.0,
+            "punteggio_b": 0.0,
+            "conteggio": 0,
+            "minuti_persistenza": 0,
+            "consegnato": False,
+            "dettaglio": (nota or "segnalazione manuale dell'operatore") + " -- in consegna",
+        }
+        evidenza = self._salva_evidenza(frame, evento, adesso)
+        evento["evidenza"] = evidenza
+
+        # pausa e cooldown fermano il sistema AUTOMATICO perche' non si ripeta da
+        # solo; qui a premere e' una persona, ed e' esattamente il caso opposto
+        self.cooldown_fino = adesso + timedelta(minutes=self.config.cooldown_minuti)
+        self.allerta_in_corso = True
+        self._registra(evento)
+        self.coda.accoda(evento, Path(evidenza) if evidenza else None)
+        return "segnalazione manuale inviata"
 
     def istantanea(self) -> Dict[str, Any]:
         with self._lucchetto:
@@ -605,6 +665,7 @@ class MotoreVesta:
             "cooldown_fino": self.cooldown_fino.isoformat() if self.cooldown_fino else None,
             "prossimo_ciclo": self.prossimo_ciclo.isoformat() if self.prossimo_ciclo else None,
             "anteprima_ora": self.ultimo_jpeg_ora.isoformat() if self.ultimo_jpeg_ora else None,
+            "anteprima_fallita": self.anteprima_fallita,
             "ultimo_evento": _serializza(self.ultimo_evento) if self.ultimo_evento else None,
             "eventi": eventi,
             "riepilogo": self.storico.riepilogo(),
@@ -664,8 +725,10 @@ def _disegna(frame, esito: Dict[str, Any]):
     k = max(1.0, frame.shape[1] / 1024.0)
     tratto = max(2, int(round(2 * k)))
     x1, y1, x2, y2 = (int(v) for v in bbox)
-    cv2.rectangle(fuori, (x1, y1), (x2, y2), (40, 160, 220), tratto)
-    etichetta = []
+    # giallo per la mano, azzurro per la rete: nella foto si deve vedere chi ha segnato
+    colore = (40, 210, 250) if esito.get("manuale") else (40, 160, 220)
+    cv2.rectangle(fuori, (x1, y1), (x2, y2), colore, tratto)
+    etichetta = ["A MANO"] if esito.get("manuale") else []
     if esito.get("confidenza_a"):
         etichetta.append(f"A {esito['confidenza_a']:.2f}")
     if esito.get("punteggio_b"):
@@ -684,7 +747,7 @@ def _disegna(frame, esito: Dict[str, Any]):
         cy = y1 - cartello_h if y1 - cartello_h >= 0 else min(y2, alta - cartello_h)
         cy = max(0, cy)
         cv2.rectangle(fuori, (cx, cy), (cx + cartello_w, cy + cartello_h),
-                      (40, 160, 220), -1)
+                      colore, -1)
         cv2.putText(fuori, testo, (cx + orlo, cy + cartello_h - orlo),
                     cv2.FONT_HERSHEY_SIMPLEX, corpo, (20, 20, 20), spessore, cv2.LINE_AA)
     return fuori

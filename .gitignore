@@ -32,3 +32,6 @@ scatola-nera/
 
 # Uscita delle prove rediretta su file
 prove.txt
+
+# Superdesign: esplorazioni di design, non fanno girare VESTA
+.superdesign/

@@ -55,6 +55,18 @@ def stato_operativo(s: Dict[str, Any]) -> Operativo:
                           f"da {int(fermo_da // 60)} minuti. Quello che vedi qui sotto "
                           f"e' vecchio di altrettanto.")
 
+    # il ciclo puo' girare mentre l'anteprima e' ferma: allora la foto qui sotto e' vecchia
+    anteprima_ora = s.get("anteprima_ora")
+    if anteprima_ora:
+        try:
+            vecchia_di = (adesso_motore(s) - datetime.fromisoformat(anteprima_ora)).total_seconds()
+        except ValueError:
+            vecchia_di = 0.0
+        if vecchia_di > 3 * (s.get("intervallo_sec") or 60) + 60:
+            return Operativo("guasto", "GUASTO",
+                              f"la vigilanza gira ma l'immagine non si aggiorna "
+                              f"da {int(vecchia_di // 60)} minuti: quella qui sotto e' vecchia.")
+
     in_cooldown = False
     cooldown_fino = s.get("cooldown_fino")
     if cooldown_fino:

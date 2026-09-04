@@ -921,6 +921,159 @@ def _ultimo_errore_mascherato():
     assert "Segret0Vero" not in partiti[-1]["battito"], partiti[-1]["battito"]
 
 
+@prova("fascia: un'anteprima congelata non puo' passare per fresca")
+def _anteprima_ferma_e_un_guasto():
+    from datetime import datetime, timedelta
+    from vesta.nativa.stato import stato_operativo
+
+    ora = datetime(2026, 9, 1, 8, 0, 0)
+    base = {"attivo": True, "intervallo_sec": 60, "adesso": ora.isoformat(),
+            "fermo_da": 5, "ultimo_evento": {"esito": "nessun_rilevamento"}, "soglie": {}}
+
+    fresca = stato_operativo({**base, "anteprima_ora": (ora - timedelta(seconds=30)).isoformat()})
+    assert fresca.classe == "calmo", (
+        f"un'anteprima di trenta secondi fa e' normale, non {fresca.parola}")
+
+    vecchia = stato_operativo({**base, "anteprima_ora": (ora - timedelta(minutes=30)).isoformat()})
+    assert vecchia.classe == "guasto", (
+        f"il ciclo gira ma la foto e' di mezz'ora fa e la fascia dice {vecchia.parola}")
+    assert "30" in vecchia.spiega, (
+        "la spiegazione deve dire da quanto l'immagine e' ferma")
+
+    assert stato_operativo(base).classe == "calmo", (
+        "senza nessuna anteprima ancora scattata non si puo' gridare al guasto")
+
+
+@prova("anteprima: se la codifica fallisce l'ora non avanza")
+def _anteprima_fallita_non_muove_l_ora():
+    from datetime import datetime
+    from vesta.motore import MotoreVesta
+
+    m = MotoreVesta.__new__(MotoreVesta)
+    m.ultimo_jpeg = b"vecchio"
+    m.ultimo_jpeg_ora = datetime(2026, 9, 1, 8, 0, 0)
+    m.anteprima_fallita = 0
+
+    # frame senza .shape: imencode non ci arriva nemmeno
+    m._aggiorna_anteprima(object(), None, datetime(2026, 9, 1, 9, 0, 0))
+
+    assert m.ultimo_jpeg_ora == datetime(2026, 9, 1, 8, 0, 0), (
+        "l'ora e' avanzata su un'anteprima mai aggiornata: la finestra direbbe "
+        "che la foto e' di adesso")
+    assert m.ultimo_jpeg == b"vecchio", "l'immagine vecchia non va persa, va solo datata bene"
+    assert m.anteprima_fallita == 1, "il fallimento deve restare contato"
+
+    # l'ora si scrive in UN posto solo: un chiamante che la timbra da se' rifa' il difetto
+    righe = (RADICE / "vesta" / "motore.py").read_text(encoding="utf-8").splitlines()
+    scritture = [i for i, r in enumerate(righe)
+                 if r.strip().startswith("self.ultimo_jpeg_ora =")]
+    assert len(scritture) == 1, (
+        f"ultimo_jpeg_ora e' assegnata in {len(scritture)} punti: deve restare uno solo, "
+        f"dentro _aggiorna_anteprima (righe {[i + 1 for i in scritture]})")
+    apre = max(i for i, r in enumerate(righe) if r.startswith("    def ") and i < scritture[0])
+    assert "_aggiorna_anteprima" in righe[apre], (
+        f"ultimo_jpeg_ora viene scritta dentro {righe[apre].strip()}: "
+        f"cosi' l'ora avanza anche quando l'anteprima non si aggiorna")
+
+
+@prova("comandi: il segnale del worker non puo' morire prima di arrivare")
+def _worker_non_si_perde_per_strada():
+    import gc
+    from PySide6.QtCore import QCoreApplication, QThreadPool, QTimer
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    from vesta.nativa.lavoro import ComandoWorker
+
+    arrivati = []
+    worker = ComandoWorker(lambda: "fatto")
+    worker.segnali.finito.connect(arrivati.append)
+    QThreadPool.globalInstance().start(worker)
+    # QThreadPool distrugge il QRunnable a fine run(): se nessuno lo tiene, il
+    # segnale in coda muore con lui e chi lo aspettava resta spento per sempre
+    del worker
+    gc.collect()
+
+    QThreadPool.globalInstance().waitForDone(5000)
+    QTimer.singleShot(300, app.quit)
+    app.exec()
+
+    assert arrivati == ["fatto"], (
+        "il segnale finito non e' arrivato: i bottoni dell'interfaccia restano "
+        "spenti e l'unico rimedio e' riaprire il programma")
+
+
+@prova("segnalazione a mano: parte anche con le notifiche sospese")
+def _segnalazione_manuale():
+    import cv2
+    import numpy as np
+    from vesta.config import Config
+    from vesta.motore import MotoreVesta
+
+    scena = np.full((360, 640, 3), 90, np.uint8)
+    ok, buf = cv2.imencode(".jpg", scena)
+    assert ok
+
+    config = Config()
+    config.pausa_admin = True
+    config.fov_gradi, config.azimut_centro = 90.0, 180.0
+    motore = MotoreVesta(config)
+
+    accodati = []
+    motore.coda.accoda = lambda evento, immagine=None: accodati.append((evento, immagine))
+    registrati = []
+    motore._registra = lambda evento: registrati.append(evento)
+    motore._salva_evidenza = lambda frame, esito, adesso: None
+
+    esito = motore.segnala_a_mano((0.25, 0.30, 0.45, 0.70), buf.tobytes())
+
+    assert accodati, ("la pausa amministrativa ha fermato una segnalazione fatta a "
+                      "mano: la pausa vale per il sistema automatico, non per chi preme")
+    evento = accodati[0][0]
+    assert evento["manuale"] is True and evento["allerta"] is True
+    assert evento["stato"] == "allerta_manuale", evento["stato"]
+    assert evento["bbox"] == (160, 108, 288, 252), evento["bbox"]
+    # centro in x a 224/640 = 0.35, cioe' 0.15 a sinistra del centro: 180 - 13.5
+    assert abs(evento["azimut"] - 166.5) < 0.1, evento["azimut"]
+    assert registrati, "una segnalazione manuale deve restare nello storico"
+    assert motore.cooldown_fino is not None, (
+        "dopo un'allerta manuale il cooldown deve scattare, o la rete ripete subito")
+
+    for storto in ((0.5, 0.5, 0.5, 0.5), (0.2, 0.2, 0.2001, 0.9)):
+        try:
+            motore.segnala_a_mano(storto, buf.tobytes())
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError(f"rettangolo {storto} accettato: e' troppo piccolo")
+
+
+@prova("segnalazione a mano: nessuno la puo' scambiare per una rilevazione della rete")
+def _segnalazione_manuale_si_dichiara():
+    import cv2
+    import numpy as np
+    from datetime import datetime
+    from vesta.motore import _disegna
+    from vesta.notifiche import NotificatoreTelegram
+
+    testo = NotificatoreTelegram(postazione="VAB sez. C.M.").componi({
+        "istante": datetime(2026, 9, 4, 14, 0), "manuale": True, "azimut": 212.4,
+        "confidenza_a": 0.0, "punteggio_b": 0.0, "conteggio": 0})
+    assert "A MANO" in testo.upper(), testo
+    assert "operatore" in testo, testo
+    assert "Confidenza" not in testo, (
+        "una segnalazione manuale non ha punteggi della rete: mostrarli la "
+        "farebbe passare per una rilevazione automatica")
+
+    scena = np.full((200, 400, 3), 0, np.uint8)
+    a_mano = _disegna(scena, {"bbox": (50, 50, 150, 150), "manuale": True})
+    rete = _disegna(scena, {"bbox": (50, 50, 150, 150)})
+    assert tuple(int(v) for v in a_mano[50, 100]) == (40, 210, 250), (
+        f"il riquadro tracciato a mano deve essere giallo, non {a_mano[50, 100]}")
+    assert not np.array_equal(a_mano[50, 100], rete[50, 100]), (
+        "a mano e rete disegnano dello stesso colore: nella foto non si "
+        "distingue chi ha segnato la zona")
+
+
 def main() -> int:
     print("\n  PROVE PROJECT VESTA\n")
     coda = f", {saltate} saltate" if saltate else ""

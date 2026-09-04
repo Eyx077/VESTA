@@ -80,8 +80,10 @@ class NotificatoreTelegram:
                 "_Collaudo del canale Telegram. Non c'e' nessun incendio._",
             ])
         azimut = evento.get("azimut")
+        manuale = bool(evento.get("manuale"))
         righe = [
-            "\U0001F525 *ALLERTA FUMO*",
+            "\U0001F525 *ALLERTA FUMO -- SEGNALATA A MANO*" if manuale
+            else "\U0001F525 *ALLERTA FUMO*",
             f"*Postazione:* {self.postazione}",
             f"*Ora:* {istante}",
         ]
@@ -94,6 +96,14 @@ class NotificatoreTelegram:
         def _con_soglia(valore, soglia):
             v = f"{float(valore or 0):.2f}"
             return f"{v} (min {float(soglia):.2f})" if soglia else v
+
+        if manuale:
+            # nessuno deve poterla scambiare per una rilevazione della rete
+            righe.append("*Origine:* operatore, non il rilevatore automatico")
+            righe.append("")
+            righe.append("_Segnalazione manuale: la zona nel riquadro giallo "
+                         "l'ha marcata una persona guardando l'immagine._")
+            return "\n".join(righe)
 
         righe.append(
             f"*Confidenza:* rete "

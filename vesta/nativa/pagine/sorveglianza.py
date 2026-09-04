@@ -39,6 +39,7 @@ class _Numero(QFrame):
         super().__init__(parent)
         self.setObjectName("Card")
         self._sotto_predefinito = sotto_predefinito
+        self._nome_testo = nome
         applica_ombra(self, palette, "sm")
         disposizione = QVBoxLayout(self)
         disposizione.setContentsMargins(S4, S3, S4, S3)
@@ -56,11 +57,15 @@ class _Numero(QFrame):
         disposizione.addWidget(self._sotto)
 
     def imposta_nome(self, testo: str) -> None:
+        self._nome_testo = testo
         self._nome.setText(testo.upper())
 
     def imposta(self, valore: str, sotto: Optional[str] = None, stato: str = "") -> None:
         self._valore.setText(valore)
         self._sotto.setText(sotto if sotto is not None else self._sotto_predefinito)
+        # tre QLabel sciolte arrivano al lettore di schermo come tre stringhe scollegate
+        self.setAccessibleName(self._nome_testo)
+        self.setAccessibleDescription(f"{valore}: {self._sotto.text()}")
         self._valore.setProperty("stato", stato)
         self._valore.style().unpolish(self._valore)
         self._valore.style().polish(self._valore)
@@ -87,7 +92,8 @@ class PaginaSorveglianza(QWidget):
         self._motore = motore
         self._palette = palette
         self._didascalia_corrente = ""
-        self._in_dimostrazione = False
+        self._dimostrazione_nome = None
+        self._jpeg_segnalazione: Optional[bytes] = None
         self._vigilanza_attiva = True
 
         esterno = QVBoxLayout(self)
@@ -109,6 +115,23 @@ class PaginaSorveglianza(QWidget):
         self._cornice = Cornice(palette)
         applica_ombra(self._cornice, palette, "md")
         colonna_sinistra.addWidget(RiquadroProporzionato(self._cornice), 1)
+        self._barra_marcatura = QWidget()
+        barra = QHBoxLayout(self._barra_marcatura)
+        barra.setContentsMargins(0, 0, 0, 0)
+        barra.setSpacing(S2)
+        self._aiuto_marcatura = QLabel("trascina il rettangolo sulla zona del fumo")
+        self._aiuto_marcatura.setObjectName("CardSotto")
+        self._btn_invia_segnalazione = QPushButton("Invia segnalazione")
+        self._btn_invia_segnalazione.setObjectName("Primario")
+        self._btn_rifai = QPushButton("Rifai")
+        self._btn_annulla_segnalazione = QPushButton("Annulla")
+        barra.addWidget(self._aiuto_marcatura, 1)
+        for b in (self._btn_rifai, self._btn_annulla_segnalazione,
+                  self._btn_invia_segnalazione):
+            barra.addWidget(b, 0)
+        self._barra_marcatura.setVisible(False)
+        colonna_sinistra.addWidget(self._barra_marcatura, 0)
+
         self._striscia = QLabel("")
         self._striscia.setObjectName("Striscia")
         self._striscia.setTextFormat(Qt.RichText)
@@ -137,6 +160,9 @@ class PaginaSorveglianza(QWidget):
         for b in (self._btn_ciclo, self._btn_pausa, self._btn_telegram):
             comandi.addWidget(b, 1)
         colonna_destra.addLayout(comandi)
+
+        self._btn_segnala = QPushButton("Segnala a mano")
+        colonna_destra.addWidget(self._btn_segnala)
 
         self._esito = QLabel("")
         self._esito.setObjectName("CardSotto")
@@ -170,13 +196,46 @@ class PaginaSorveglianza(QWidget):
         self._btn_telegram.clicked.connect(
             lambda: self._comando("prova_telegram", lambda: self._motore.notificatore.prova().dettaglio))
         self._btn_dimostrazione.clicked.connect(self._alterna_dimostrazione)
+        self._scelta_dimostrazione.currentIndexChanged.connect(self._testo_dimostrazione)
+        self._btn_segnala.clicked.connect(self._inizia_segnalazione)
+        self._btn_rifai.clicked.connect(self._rifai_rettangolo)
+        self._btn_annulla_segnalazione.clicked.connect(self._chiudi_marcatura)
+        self._btn_invia_segnalazione.clicked.connect(self._invia_segnalazione)
+        self._cornice.rettangoloTracciato.connect(
+            lambda: self._btn_invia_segnalazione.setEnabled(True))
 
+        self._nomi_accessibili()
         self._carica_dimostrazioni()
 
 
+    def _nomi_accessibili(self) -> None:
+        self._cornice.setAccessibleName("Ultimo fotogramma analizzato")
+        self._striscia.setAccessibleName("Dati del fotogramma")
+        self._esito.setAccessibleName("Esito dell'ultimo comando")
+        self._scelta_dimostrazione.setAccessibleName("Sequenza di incendio da rigiocare")
+        for bottone, aiuto in (
+            (self._btn_vigilanza, "Avvia o ferma il ciclo che analizza i fotogrammi"),
+            (self._btn_ciclo, "Analizza subito un fotogramma senza aspettare il giro"),
+            (self._btn_pausa, "Le rilevazioni continuano ma nessuna notifica parte"),
+            (self._btn_telegram, "Invia un messaggio di prova per controllare Telegram"),
+            (self._btn_dimostrazione, "Rigioca un incendio vero al posto della telecamera"),
+            (self._btn_segnala, "Manda tu un'allerta, marcando la zona sull'immagine"),
+            (self._btn_invia_segnalazione, "Manda l'allerta con il rettangolo che hai tracciato"),
+            (self._btn_rifai, "Cancella il rettangolo e ridisegnalo"),
+            (self._btn_annulla_segnalazione, "Lascia perdere: non parte niente"),
+        ):
+            bottone.setFocusPolicy(Qt.StrongFocus)
+            bottone.setToolTip(aiuto)
+            bottone.setAccessibleDescription(aiuto)
+        ordine = (self._btn_vigilanza, self._btn_ciclo, self._btn_pausa,
+                  self._btn_telegram, self._btn_segnala,
+                  self._scelta_dimostrazione, self._btn_dimostrazione)
+        for prima, dopo in zip(ordine, ordine[1:]):
+            self.setTabOrder(prima, dopo)
+
     def _comando(self, nome: str, funzione, *, bottone: Optional[QPushButton] = None) -> None:
         bottoni = [self._btn_vigilanza, self._btn_ciclo, self._btn_pausa,
-                   self._btn_telegram, self._btn_dimostrazione]
+                   self._btn_telegram, self._btn_dimostrazione, self._btn_segnala]
         for b in bottoni:
             b.setEnabled(False)
         self._esito.setText("…")
@@ -219,29 +278,100 @@ class PaginaSorveglianza(QWidget):
         sequenze = _dimostrazioni_disponibili()
         if not sequenze:
             return
-        self._scelta_dimostrazione.clear()
-        for nome, quante in sequenze:
-            self._scelta_dimostrazione.addItem(f"{nome} · {quante} fotogrammi", nome)
+        # riempirla a ogni giro azzererebbe la voce scelta sotto le dita di chi sceglie
+        dentro = [self._scelta_dimostrazione.itemData(i)
+                  for i in range(self._scelta_dimostrazione.count())]
+        if dentro != [nome for nome, _ in sequenze]:
+            scelto = self._scelta_dimostrazione.currentData()
+            self._scelta_dimostrazione.clear()
+            for nome, quante in sequenze:
+                self._scelta_dimostrazione.addItem(f"{nome} · {quante} fotogrammi", nome)
+            if scelto:
+                self._scelta_dimostrazione.setCurrentIndex(
+                    max(0, self._scelta_dimostrazione.findData(scelto)))
         self._riga_dimostrazione.setVisible(True)
 
-    def _alterna_dimostrazione(self) -> None:
-        if self._in_dimostrazione:
-            self._comando("dimostrazione", lambda: self._motore.dimostrazione(None) or "dimostrazione chiusa, si torna alla telecamera")
+    def _inizia_segnalazione(self) -> None:
+        jpeg = self._motore.ultimo_jpeg_pulito or self._motore.ultimo_jpeg
+        if not jpeg:
+            self._esito.setText("non c'e' ancora nessun fotogramma da segnalare")
             return
+        righe = ["Parte una vera allerta su Telegram, con la foto e la zona che marchi tu.",
+                 "", "Dopo aver accettato, trascina il rettangolo sulla zona del fumo."]
+        if self._motore.config.pausa_admin:
+            righe.insert(1, "Le notifiche sono sospese, ma questa parte lo stesso: "
+                            "l'hai chiesta tu.")
+        if QMessageBox.question(self, "Mandare una segnalazione a mano?",
+                                "\n".join(righe),
+                                QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) != QMessageBox.Yes:
+            return
+        self._jpeg_segnalazione = jpeg
+        self._btn_invia_segnalazione.setEnabled(False)
+        self._btn_segnala.setEnabled(False)
+        self._barra_marcatura.setVisible(True)
+        self._cornice.inizia_marcatura()
+
+    def _rifai_rettangolo(self) -> None:
+        self._cornice.azzera_rettangolo()
+        self._btn_invia_segnalazione.setEnabled(False)
+
+    def _chiudi_marcatura(self) -> None:
+        self._cornice.ferma_marcatura()
+        self._barra_marcatura.setVisible(False)
+        self._btn_segnala.setEnabled(True)
+        self._jpeg_segnalazione = None
+
+    def _invia_segnalazione(self) -> None:
+        rettangolo = self._cornice.rettangolo_normalizzato()
+        jpeg = self._jpeg_segnalazione
+        if not rettangolo or not jpeg:
+            return
+        self._chiudi_marcatura()
+        self._comando("segnala", lambda: self._motore.segnala_a_mano(rettangolo, jpeg))
+
+    def _testo_dimostrazione(self) -> None:
+        in_corso = self._dimostrazione_nome
+        if not in_corso:
+            testo = "Dimostrazione"
+            aiuto = "Rigioca un incendio vero al posto della telecamera"
+        elif self._scelta_dimostrazione.currentData() == in_corso:
+            testo = "Chiudi dimostrazione"
+            aiuto = "Torna alla telecamera"
+        else:
+            testo = "Cambia dimostrazione"
+            aiuto = "Passa direttamente all'altra sequenza, senza chiudere questa"
+        self._btn_dimostrazione.setText(testo)
+        self._btn_dimostrazione.setAccessibleName(testo)
+        self._btn_dimostrazione.setAccessibleDescription(aiuto)
+        self._btn_dimostrazione.setToolTip(aiuto)
+
+    def _alterna_dimostrazione(self) -> None:
         nome = self._scelta_dimostrazione.currentData()
+        in_corso = self._dimostrazione_nome
+        if in_corso and nome == in_corso:
+            self._comando("dimostrazione", lambda: self._motore.dimostrazione(None)
+                          or "dimostrazione chiusa, si torna alla telecamera")
+            return
         if not nome:
             return
-        risposta = QMessageBox.question(
-            self, "Rigiocare un incendio?",
-            f"Rigiocare l'incendio {nome}?\n\nLa sorveglianza della telecamera si "
-            "ferma finche' non chiudi la dimostrazione, e le allerte partono "
-            "davvero su Telegram.",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-        if risposta != QMessageBox.Yes:
+        if in_corso:
+            titolo = "Cambiare incendio?"
+            domanda = (f"Lasciare {in_corso} e passare a {nome}?" + "\n\n"
+                       "La sequenza in corso riparte da capo sulla nuova cartella.")
+        else:
+            titolo = "Rigiocare un incendio?"
+            domanda = (f"Rigiocare l'incendio {nome}?" + "\n\n"
+                       "La sorveglianza della telecamera si ferma finche' non chiudi "
+                       "la dimostrazione, e le allerte partono davvero su Telegram.")
+        if QMessageBox.question(self, titolo, domanda,
+                                QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) != QMessageBox.Yes:
             return
         radice = (CARTELLA_DATI / "figlib").resolve()
         cartella = str((radice / nome).resolve())
-        self._comando("dimostrazione", lambda: self._motore.dimostrazione(cartella) or f"dimostrazione avviata: {nome}")
+        self._comando("dimostrazione", lambda: self._motore.dimostrazione(cartella)
+                      or f"dimostrazione avviata: {nome}")
 
 
     def imposta_palette(self, palette: Palette) -> None:
@@ -347,6 +477,8 @@ class PaginaSorveglianza(QWidget):
             f'<span style="color:{self._palette.testo_terziario};">{et}</span> {v}' for et, v in voci))
 
         self._vigilanza_attiva = bool(s.get("attivo"))
+        self._btn_vigilanza.setAccessibleName(
+            "Ferma vigilanza" if self._vigilanza_attiva else "Avvia vigilanza")
         self._btn_vigilanza.setText(
             "Ferma vigilanza" if self._vigilanza_attiva else "Avvia vigilanza")
         self._btn_vigilanza.setObjectName("" if self._vigilanza_attiva else "Primario")
@@ -354,9 +486,8 @@ class PaginaSorveglianza(QWidget):
         self._btn_vigilanza.style().polish(self._btn_vigilanza)
         self._btn_ciclo.setEnabled(self._vigilanza_attiva)
         self._btn_pausa.setText("Riattiva notifiche" if s.get("pausa_admin") else "Sospendi notifiche")
-        self._in_dimostrazione = bool(s.get("dimostrazione"))
-        self._btn_dimostrazione.setText("Chiudi dimostrazione" if self._in_dimostrazione else "Dimostrazione")
-        self._scelta_dimostrazione.setEnabled(not self._in_dimostrazione)
+        self._dimostrazione_nome = s.get("dimostrazione") or None
+        self._testo_dimostrazione()
 
     def aggiorna_frame(self, jpeg: Optional[bytes]) -> None:
         self._cornice.imposta_jpeg(jpeg, self._didascalia_corrente)

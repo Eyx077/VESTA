@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
@@ -32,10 +32,10 @@ EMBER_400, EMBER_300 = "#FB9344", "#FFC98E"
 EMBER_FORTE_CHIARO = "#7F2400"
 
 AMBRA_500, AMBRA_400 = "#EBB427", "#F4D576"
-ATTENZIONE_CHIARO = "#966800"
+ATTENZIONE_CHIARO = "#7A5400"
 
-VERDE_600, VERDE_500 = "#267C3E", "#3FA058"
-ROSSO_600, ROSSO_500 = "#AE131C", "#D43031"
+VERDE_700, VERDE_600, VERDE_500 = "#1D6531", "#267C3E", "#3FA058"
+ROSSO_600, ROSSO_500, ROSSO_400 = "#AE131C", "#D43031", "#E8595A"
 
 TESTO_SU_ACCENTO = "#FDFCF7"
 
@@ -89,12 +89,12 @@ def _velo(colore: str, alfa: float) -> str:
 
 CHIARA = Palette(
     nome="chiaro",
-    bg=N_50, bg_incassato=N_100, superficie=N_0, superficie_alta=N_0,
-    bordo_hairline="#E3E5E8", bordo="#D5D8DB", bordo_forte="#B5B8BC",
-    testo=N_950, testo_secondario=N_700, testo_terziario=N_500,
+    bg=N_100, bg_incassato=N_200, superficie=N_0, superficie_alta=N_0,
+    bordo_hairline="#D5D8DB", bordo="#C3C7CC", bordo_forte="#9DA2A8",
+    testo=N_950, testo_secondario=N_700, testo_terziario=N_600,
     ember=EMBER_700, ember_forte=EMBER_FORTE_CHIARO, ember_testo=TESTO_SU_ACCENTO,
     pino=PINO_700, pino_forte=PINO_800, pino_testo=N_0,
-    successo=VERDE_600, attenzione=ATTENZIONE_CHIARO, pericolo=ROSSO_600, neutro=N_500,
+    successo=VERDE_700, attenzione=ATTENZIONE_CHIARO, pericolo=ROSSO_600, neutro=N_600,
     ember_velo=_velo(EMBER_600, 0.12),
     pino_velo=_velo(PINO_600, 0.10),
     successo_velo=_velo(VERDE_600, 0.12),
@@ -108,10 +108,10 @@ SCURA = Palette(
     nome="scuro",
     bg=N_950, bg_incassato=N_INCASSATO_SCURO, superficie=N_850, superficie_alta=N_800,
     bordo_hairline="#272F38", bordo="#343C45", bordo_forte="#484F58",
-    testo=N_50, testo_secondario=N_300, testo_terziario=N_500,
+    testo=N_50, testo_secondario=N_300, testo_terziario=N_400,
     ember=EMBER_500, ember_forte=EMBER_600, ember_testo=N_950,
     pino=PINO_500, pino_forte=PINO_600, pino_testo=N_950,
-    successo=VERDE_500, attenzione=AMBRA_500, pericolo=ROSSO_500, neutro=N_400,
+    successo=VERDE_500, attenzione=AMBRA_500, pericolo=ROSSO_400, neutro=N_400,
     ember_velo=_velo(EMBER_500, 0.16),
     pino_velo=_velo(PINO_500, 0.16),
     successo_velo=_velo(VERDE_500, 0.16),
@@ -131,12 +131,34 @@ FASCIA_STILI: Dict[str, Dict[str, object]] = {
 
 NOME_IMPOSTAZIONE_TEMA = "tema"
 NOME_IMPOSTAZIONE_GEOMETRIA = "geometria_finestra"
+NOME_IMPOSTAZIONE_MOVIMENTO = "movimento_ridotto"
 
 
 def palette_preferita() -> Palette:
     from PySide6.QtCore import QSettings
     valore = QSettings("VAB-CM", "VESTA").value(NOME_IMPOSTAZIONE_TEMA)
     return SCURA if valore == "scuro" else CHIARA
+
+
+_movimento_ridotto: Optional[bool] = None
+
+
+def movimento_ridotto() -> bool:
+    # letta a ogni battito della fascia: senza cache sarebbe un accesso al registro ogni 3 secondi
+    global _movimento_ridotto
+    if _movimento_ridotto is None:
+        from PySide6.QtCore import QSettings
+        # QSettings restituisce "false" come stringa, non come bool
+        valore = QSettings("VAB-CM", "VESTA").value(NOME_IMPOSTAZIONE_MOVIMENTO, "false")
+        _movimento_ridotto = str(valore).lower() in ("true", "1")
+    return _movimento_ridotto
+
+
+def imposta_movimento_ridotto(valore: bool) -> None:
+    from PySide6.QtCore import QSettings
+    global _movimento_ridotto
+    _movimento_ridotto = bool(valore)
+    QSettings("VAB-CM", "VESTA").setValue(NOME_IMPOSTAZIONE_MOVIMENTO, "true" if valore else "false")
 
 
 _RIPIEGO_SERIF = "Georgia, 'Times New Roman', serif"
@@ -259,6 +281,10 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         background: {p.bg_incassato};
         color: {p.testo};
     }}
+    QPushButton#NavBottone:focus {{
+        border: 2px solid {p.pino};
+        padding: {S3 - 2}px {S4 - 2}px;
+    }}
     QPushButton#NavBottone:checked {{
         background: {p.pino_velo};
         color: {p.pino};
@@ -364,6 +390,10 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     }}
     QPushButton:hover {{ background: {p.bg_incassato}; border-color: {p.testo_terziario}; }}
     QPushButton:pressed {{ background: {p.bordo}; }}
+    QPushButton:focus {{
+        border: 2px solid {p.pino};
+        padding: {S2 - 1}px {S4 - 1}px;
+    }}
     QPushButton:disabled {{
         background: transparent;
         color: {p.testo_terziario};
@@ -377,12 +407,17 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         padding: {S3}px {S5}px;
     }}
     QPushButton#Primario:hover {{ background: {p.ember_forte}; border-color: {p.ember_forte}; }}
+    QPushButton#Primario:focus {{
+        border: 2px solid {p.ember_testo};
+        padding: {S3 - 1}px {S5 - 1}px;
+    }}
     QPushButton#Primario:disabled {{
         background: transparent;
         color: {p.testo_terziario};
         border-color: {p.bordo_hairline};
     }}
     QPushButton#Piccolo {{ padding: {S1}px {S3}px; font-size: {T_2XS}px; }}
+    QPushButton#Piccolo:focus {{ padding: {S1 - 1}px {S3 - 1}px; }}
 
     /* -- campi -------------------------------------------------------- */
     QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
@@ -430,6 +465,8 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         border: 1px solid {p.bordo};
         selection-background-color: {p.pino_velo};
         selection-color: {p.testo};
+        /* qui il focus E' la voce evidenziata: l'anello sarebbe doppio.
+           Nella tabella e nell'indice invece serve, e infatti li' non c'e'. */
         outline: none;
     }}
     QCheckBox {{ spacing: {S2}px; font-size: {T_XS}px; background: transparent; }}
@@ -452,7 +489,6 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         font-size: {T_XS}px;
         selection-background-color: {p.pino_velo};
         selection-color: {p.testo};
-        outline: none;
     }}
     QTableView::item {{ padding: {S1}px {S2}px; border: none; }}
     QHeaderView {{ background: transparent; }}
@@ -479,7 +515,6 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         background: transparent;
         border: none;
         font-size: {T_XS}px;
-        outline: none;
     }}
     QListWidget#IndiceGuida::item {{
         padding: {S2}px {S3}px;
