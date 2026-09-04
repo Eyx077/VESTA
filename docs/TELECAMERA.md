@@ -151,7 +151,7 @@ Corretto il 31/08/2026 (commit `6cf3e82`): la password esce sempre come
 vero con la maschera.
 
 Il consiglio che stava qui -- tenere spenta l'interfaccia in LAN -- non serve
-piu': dalla versione 3 VESTA e' una finestra e non apre nessuna porta. Per
+piu': dalla 2.0.5 VESTA e' una finestra e non apre nessuna porta. Per
 leggere o cambiare qualcosa bisogna essere seduti davanti alla macchina.
 
 ---

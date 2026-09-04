@@ -357,11 +357,11 @@ stessa ragione per cui c'e' `config.json`.
 
 Chi ha davanti la macchina. Nessun altro, e non per distrazione.
 
-Fino alla versione 2 l'interfaccia era una pagina web servita da VESTA stessa, e
+Fino alla 2.0.4 l'interfaccia era una pagina web servita da VESTA stessa, e
 si poteva farla uscire da `127.0.0.1` per il monitor in sede o per il telefono
 del caposquadra. Quella comodita' costava una porta aperta, una chiave da
 inventare, una distinzione fra chi puo' leggere e chi puo' comandare, e il
-codice che la teneva in piedi. La versione 3 e' una finestra vera: la porta non
+codice che la teneva in piedi. Dalla 2.0.5 e' una finestra vera: la porta non
 c'e' piu' e con lei tutto il resto.
 
 Chi vuole cambiare qualcosa siede davanti allo schermo -- e chi siede davanti
@@ -425,7 +425,7 @@ Codice VESTA: usalo come vuoi.
 Pesi e dataset Pyronear: Apache-2.0.
 OpenCV: BSD. ONNX Runtime: MIT. **PySide6/Qt: LGPL-3.0.**
 
-La LGPL c'e' dalla versione 3, da quando l'interfaccia e' una finestra Qt e non
+La LGPL c'e' dalla 2.0.5, da quando l'interfaccia e' una finestra Qt e non
 piu' una pagina web. E' copyleft debole, e la differenza conta: chiede che chi
 riceve VESTA possa sostituire Qt con una sua versione, non che il codice di
 VESTA diventi LGPL. Il pacchetto lo permette per costruzione, perche' le
