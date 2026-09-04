@@ -1029,6 +1029,19 @@ def _marcatura_da_tastiera():
     cornice.close()
 
 
+@prova("riavvio: le chiavi pesanti devono esistere davvero")
+def _chiavi_pesanti_vive():
+    from vesta.config import Config
+    from vesta.motore import CHIAVI_PESANTI
+
+    campi = set(Config.__dataclass_fields__)
+    morte = sorted(CHIAVI_PESANTI - campi)
+    assert not morte, (
+        f"CHIAVI_PESANTI nomina campi che Config non ha piu': {morte}. "
+        f"Restano li' a far credere che qualcosa imponga un riavvio del motore, "
+        f"e non riavviano niente")
+
+
 @prova("fascia: non cambia altezza mentre la si legge")
 def _fascia_altezza_costante():
     import os

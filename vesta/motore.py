@@ -185,6 +185,14 @@ class Storico:
         return riepilogo
 
 
+# le chiavi che impongono un riavvio del motore: toccano sorgente, pesi o analisi.
+# una prova controlla che siano ancora campi di Config -- una chiave sparita dal
+# dataclass resta qui a far credere che qualcosa faccia riavviare, e non riavvia niente
+CHIAVI_PESANTI = {"sorgente", "pesi", "pesi_personali", "intervallo_sec",
+                  "tiling", "tile_lato", "imgsz", "conf_rilevatore", "iou",
+                  "lato_analisi"}
+
+
 class MotoreVesta:
     def __init__(self, config: Config) -> None:
         self.config = config
@@ -679,9 +687,7 @@ class MotoreVesta:
         }
 
     def applica_config(self, config: Config) -> List[str]:
-        pesanti = {"sorgente", "pesi", "pesi_personali", "intervallo_sec",
-                   "tiling", "tile_lato", "imgsz", "conf_rilevatore", "iou", "lato_analisi",
-                   "ascolta_lan", "porta"}
+        pesanti = CHIAVI_PESANTI
         cambiati = [c for c in config.__dataclass_fields__ if getattr(config, c) != getattr(self.config, c)]
         self.config = config
         self.notificatore.token = config.telegram_token
