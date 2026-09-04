@@ -119,7 +119,7 @@ class PaginaSorveglianza(QWidget):
         barra = QHBoxLayout(self._barra_marcatura)
         barra.setContentsMargins(0, 0, 0, 0)
         barra.setSpacing(S2)
-        self._aiuto_marcatura = QLabel("trascina il rettangolo sulla zona del fumo")
+        self._aiuto_marcatura = QLabel("trascina il rettangolo sulla zona del fumo, o usa le frecce")
         self._aiuto_marcatura.setObjectName("CardSotto")
         self._btn_invia_segnalazione = QPushButton("Invia segnalazione")
         self._btn_invia_segnalazione.setObjectName("Primario")
@@ -297,7 +297,8 @@ class PaginaSorveglianza(QWidget):
             self._esito.setText("non c'e' ancora nessun fotogramma da segnalare")
             return
         righe = ["Parte una vera allerta su Telegram, con la foto e la zona che marchi tu.",
-                 "", "Dopo aver accettato, trascina il rettangolo sulla zona del fumo."]
+                 "", "Dopo aver accettato, trascina il rettangolo sulla zona del fumo "
+                    "(o usa le frecce da tastiera)."]
         if self._motore.config.pausa_admin:
             righe.insert(1, "Le notifiche sono sospese, ma questa parte lo stesso: "
                             "l'hai chiesta tu.")

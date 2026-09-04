@@ -14,6 +14,7 @@ from ..stile import S4, S5, S6, Palette, colore_fascia, movimento_ridotto, spazi
 from .colonna import Colonna
 
 LARGHEZZA_SPIEGA_CH = 46
+RIGHE_SPIEGA = 3
 
 
 class _Pallino(QFrame):
@@ -72,6 +73,7 @@ class FasciaStato(QFrame):
         self._spiega = QLabel("", self)
         self._spiega.setObjectName("FasciaSpiega")
         self._spiega.setWordWrap(True)
+        self._spiega.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         riga.addWidget(self._spiega, 1, Qt.AlignVCenter)
 
         self._ora = QLabel("", self)
@@ -80,13 +82,44 @@ class FasciaStato(QFrame):
         riga.addWidget(self._ora, 0, Qt.AlignVCenter)
 
         self._ultimo_aspetto: tuple = ()
+        self._spiega_intero = ""
 
         self._limita_spiegazione()
         self.imposta_palette(palette)
 
     def _limita_spiegazione(self) -> None:
-        larghezza_cifra = QFontMetrics(self._spiega.font()).horizontalAdvance("0")
-        self._spiega.setMaximumWidth(LARGHEZZA_SPIEGA_CH * max(1, larghezza_cifra))
+        fm = QFontMetrics(self._spiega.font())
+        self._spiega.setMaximumWidth(LARGHEZZA_SPIEGA_CH * max(1, fm.horizontalAdvance("0")))
+        # la fascia deve restare alta uguale in ogni stato: le spiegazioni vanno da
+        # una riga a tre, e farla crescere sposta la foto proprio mentre la si legge
+        self._spiega.setFixedHeight(RIGHE_SPIEGA * fm.lineSpacing())
+
+    def _entra(self, testo: str, fm: QFontMetrics, larghezza: int) -> bool:
+        rettangolo = fm.boundingRect(0, 0, larghezza, 0, Qt.TextWordWrap, testo)
+        return rettangolo.height() <= self._spiega.height()
+
+    def _ridisegna_spiegazione(self) -> None:
+        testo = self._spiega_intero
+        larghezza = self._spiega.width()
+        fm = QFontMetrics(self._spiega.font())
+        if larghezza <= 0 or self._entra(testo, fm, larghezza):
+            self._spiega.setText(testo)
+            self._spiega.setToolTip("")
+            return
+        # l'errore di OpenCV non ha lunghezza massima: senza taglio sfonda la fascia
+        basso, alto = 0, len(testo)
+        while basso < alto:
+            meta = (basso + alto + 1) // 2
+            if self._entra(testo[:meta].rstrip() + "…", fm, larghezza):
+                basso = meta
+            else:
+                alto = meta - 1
+        self._spiega.setText(testo[:basso].rstrip() + "…")
+        self._spiega.setToolTip(testo)
+
+    def resizeEvent(self, evento) -> None:
+        super().resizeEvent(evento)
+        self._ridisegna_spiegazione()
 
     def imposta_palette(self, palette: Palette) -> None:
         self._palette = palette
@@ -106,5 +139,6 @@ class FasciaStato(QFrame):
             self._pallino.imposta_colore(str(c["parola"]))
             self._pallino.pulsa(bool(c["pulsa"]))
         self._parola.setText(op.parola)
-        self._spiega.setText(op.spiega)
+        self._spiega_intero = op.spiega
+        self._ridisegna_spiegazione()
         self._ora.setText(ora_testo)

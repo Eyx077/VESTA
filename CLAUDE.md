@@ -23,7 +23,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `40 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `42 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -76,6 +76,11 @@ girare mentre l'anteprima resta congelata. Per questo `ultimo_jpeg_ora` si scriv
 in un posto solo, dentro `_aggiorna_anteprima`, e solo dopo una codifica riuscita:
 timbrarla dal chiamante la fa avanzare anche quando l'immagine non cambia. Una prova
 lo verifica leggendo il sorgente. Vale per qualunque indicatore nuovo.
+
+**La fascia di stato non cambia altezza.** Le spiegazioni vanno da una riga a tre e
+l'errore della telecamera non ha lunghezza massima: senza l'altezza fissa di
+`RIGHE_SPIEGA` righe (`nativa/widget/fascia_stato.py`) la foto si sposta proprio
+mentre la si legge. Il testo che sfonda viene tagliato e finisce nel tooltip.
 
 **`VESTA.bat` vuole CRLF e solo ASCII.** Con fine riga LF `cmd` spezza i blocchi
 fra parentesi ed esegue frammenti di riga; con caratteri accentati il parser li

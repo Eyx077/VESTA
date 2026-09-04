@@ -976,6 +976,102 @@ def _anteprima_fallita_non_muove_l_ora():
         f"cosi' l'ora avanza anche quando l'anteprima non si aggiorna")
 
 
+@prova("segnalazione a mano: si marca anche senza mouse")
+def _marcatura_da_tastiera():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import cv2
+    import numpy as np
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.nativa.stile import palette_preferita
+    from vesta.nativa.widget.cornice import Cornice
+
+    cornice = Cornice(palette_preferita())
+    cornice.resize(640, 400)
+    cornice.show()
+    app.processEvents()
+    ok, buffer = cv2.imencode(".jpg", np.zeros((360, 640, 3), np.uint8))
+    assert ok
+    cornice.imposta_jpeg(buffer.tobytes(), "")
+    app.processEvents()
+
+    def freccia(tasto, modificatori=Qt.NoModifier):
+        cornice.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, tasto, modificatori))
+
+    cornice.inizia_marcatura()
+    assert cornice.rettangolo_normalizzato() is None, (
+        "il rettangolo compare da solo: Invia si accenderebbe senza che nessuno abbia marcato")
+
+    freccia(Qt.Key_Right)
+    primo = cornice.rettangolo_normalizzato()
+    assert primo is not None, "da tastiera non si riesce a far comparire il rettangolo"
+
+    for _ in range(200):
+        freccia(Qt.Key_Right)
+    x1, y1, x2, y2 = cornice.rettangolo_normalizzato()
+    assert x2 <= 1.0 and x1 >= 0.0, f"il rettangolo esce dall'immagine: {(x1, y1, x2, y2)}"
+    assert round(x2 - x1, 4) == round(primo[2] - primo[0], 4), (
+        "spostandolo contro il bordo il rettangolo si e' deformato")
+
+    largo_prima = cornice.rettangolo_normalizzato()[2] - cornice.rettangolo_normalizzato()[0]
+    freccia(Qt.Key_Left)
+    freccia(Qt.Key_Right, Qt.ShiftModifier)
+    r = cornice.rettangolo_normalizzato()
+    assert r[2] - r[0] > largo_prima, "Maiusc+freccia non allarga il rettangolo"
+    assert r[2] <= 1.0, f"allargandolo il rettangolo esce dall'immagine: {r}"
+
+    cornice.ferma_marcatura()
+    assert cornice.rettangolo_normalizzato() is None
+    cornice.close()
+
+
+@prova("fascia: non cambia altezza mentre la si legge")
+def _fascia_altezza_costante():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.nativa.stato import Operativo
+    from vesta.nativa.stile import palette_preferita
+    from vesta.nativa.widget.fascia_stato import FasciaStato
+
+    fascia = FasciaStato(palette_preferita())
+    fascia.resize(900, 0)
+    fascia.show()
+    app.processEvents()
+
+    casi = [
+        Operativo("calmo", "CALMO", "nessun fumo persistente nel settore sorvegliato"),
+        Operativo("fermo", "FERMO", "la vigilanza non e' in corso — premi Avvia vigilanza"),
+        Operativo("guasto", "GUASTO",
+                  "la vigilanza e' piantata: nessun fotogramma analizzato da 60 minuti. "
+                  "Quello che vedi qui sotto e' vecchio di altrettanto."),
+        Operativo("guasto", "GUASTO", "la telecamera non risponde: " + "errore lunghissimo " * 40),
+    ]
+    altezze = []
+    for op in casi:
+        fascia.aggiorna(op, "12:00")
+        app.processEvents()
+        altezze.append(fascia.sizeHint().height())
+
+    assert len(set(altezze)) == 1, (
+        f"la fascia cambia altezza fra uno stato e l'altro ({altezze}): la foto qui "
+        f"sotto si sposta proprio mentre l'utente legge la spiegazione")
+
+    fascia.aggiorna(casi[-1], "12:00")
+    app.processEvents()
+    assert fascia._spiega.text().endswith("…"), (
+        "un errore senza fine non viene tagliato: sfonda la fascia")
+    assert fascia._spiega.toolTip() == casi[-1].spiega, (
+        "il testo tagliato deve restare leggibile per intero da qualche parte")
+    fascia.close()
+
+
 @prova("comandi: il segnale del worker non puo' morire prima di arrivare")
 def _worker_non_si_perde_per_strada():
     import gc

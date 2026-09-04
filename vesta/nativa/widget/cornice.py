@@ -15,6 +15,9 @@ RAGGIO = RAGGIO_MD
 PROPORZIONE_PREDEFINITA = 9 / 16
 ALTEZZA_MINIMA = 200
 GIALLO_MARCATURA = QColor(250, 210, 40)
+PASSO_TASTIERA = 0.02
+PASSO_TASTIERA_FINE = 0.005
+RETTANGOLO_INIZIALE = (0.40, 0.40, 0.60, 0.60)
 
 
 def pixmap_arrotondato(sorgente: QPixmap, raggio: int = RAGGIO) -> QPixmap:
@@ -88,6 +91,11 @@ class Cornice(QFrame):
         self._angolo = None
         self._rettangolo = None
         self.setCursor(Qt.CrossCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleDescription(
+            "frecce per creare e spostare il rettangolo, Maiusc+frecce per "
+            "ridimensionarlo, Ctrl per muoverlo piu' piano")
+        self.setFocus(Qt.OtherFocusReason)
         self._aggiorna_scala()
 
     def ferma_marcatura(self) -> None:
@@ -95,7 +103,37 @@ class Cornice(QFrame):
         self._angolo = None
         self._rettangolo = None
         self.unsetCursor()
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setAccessibleDescription("")
         self._aggiorna_scala()
+
+    def keyPressEvent(self, evento) -> None:
+        frecce = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0),
+                  Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}
+        if not self._marcatura or evento.key() not in frecce:
+            return super().keyPressEvent(evento)
+        if self._rettangolo is None:
+            # la prima freccia crea il rettangolo: farlo comparire da solo all'apertura
+            # vorrebbe dire che Invia si accende senza che nessuno abbia marcato niente
+            self._rettangolo = RETTANGOLO_INIZIALE
+            self._aggiorna_scala()
+            self.rettangoloTracciato.emit()
+            return
+        dx, dy = frecce[evento.key()]
+        passo = (PASSO_TASTIERA_FINE if evento.modifiers() & Qt.ControlModifier
+                 else PASSO_TASTIERA)
+        x1, y1, x2, y2 = self._ordinato(self._rettangolo)
+        if evento.modifiers() & Qt.ShiftModifier:
+            x2 = min(1.0, max(x1 + PASSO_TASTIERA, x2 + dx * passo))
+            y2 = min(1.0, max(y1 + PASSO_TASTIERA, y2 + dy * passo))
+        else:
+            dx, dy = dx * passo, dy * passo
+            dx = max(-x1, min(dx, 1.0 - x2))
+            dy = max(-y1, min(dy, 1.0 - y2))
+            x1, x2, y1, y2 = x1 + dx, x2 + dx, y1 + dy, y2 + dy
+        self._rettangolo = (x1, y1, x2, y2)
+        self._aggiorna_scala()
+        self.rettangoloTracciato.emit()
 
     def azzera_rettangolo(self) -> None:
         self._angolo = None
