@@ -1,4 +1,4 @@
-# Project VESTA
+# Project VESTA (Alpha)
 
 Rilevamento precoce di incendi boschivi da telecamera fissa. Un fotogramma al minuto, verifica temporale
 su piu' minuti, allerta su Telegram con la foto e la direzione.
