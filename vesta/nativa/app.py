@@ -14,7 +14,7 @@ from . import stile
 from .finestra import MainWindow
 from .. import config as cfgmod
 from ..config import Config, FILE_CONFIG
-from ..motore import MotoreVesta, configura_log, log
+from ..motore import Supervisore, configura_log, log
 
 NOME_MUTEX = "Global\\VESTA-Sorveglianza"
 _ERROR_ALREADY_EXISTS = 183
@@ -102,7 +102,7 @@ def esegui(config: Optional[Config] = None) -> int:
     palette = stile.palette_preferita()
     applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia))
 
-    motore = MotoreVesta(config)
+    motore = Supervisore(config)
     try:
         motore.avvia()
     except SystemExit as errore:

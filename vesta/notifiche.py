@@ -23,6 +23,20 @@ class EsitoInvio:
     simulato: bool = False
 
 
+MAPPA = "https://www.google.com/maps?q={lat:.6f},{lon:.6f}"
+
+
+def _righe_posizione(evento: Dict[str, Any]) -> list:
+    posizione = evento.get("posizione")
+    if not posizione:
+        return []
+    try:
+        lat, lon = float(posizione[0]), float(posizione[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return []
+    return [f"*Punto di vista:* [{lat:.5f}, {lon:.5f}]({MAPPA.format(lat=lat, lon=lon)})"]
+
+
 class NotificatoreTelegram:
     def __init__(self, token: str = "", chat_id: str = "", invio_reale: bool = False,
                  postazione: str = "VESTA") -> None:
@@ -45,6 +59,9 @@ class NotificatoreTelegram:
         istante = evento.get("istante")
         if isinstance(istante, datetime):
             istante = istante.strftime("%d/%m/%Y %H:%M")
+        telecamera = evento.get("telecamera")
+        dove = ([f"*Postazione:* {self.postazione}"]
+                + ([f"*Telecamera:* {telecamera}"] if telecamera else []))
 
         if evento.get("battito"):
             sano = evento.get("battito_ok", True)
@@ -62,7 +79,7 @@ class NotificatoreTelegram:
         if evento.get("avviso_tecnico"):
             return "\n".join([
                 "\u26A0\uFE0F *VESTA -- AVVISO TECNICO*",
-                f"*Postazione:* {self.postazione}",
+                *dove,
                 f"*Ora:* {istante}",
                 "",
                 str(evento["avviso_tecnico"]),
@@ -80,15 +97,20 @@ class NotificatoreTelegram:
                 "_Collaudo del canale Telegram. Non c'e' nessun incendio._",
             ])
         azimut = evento.get("azimut")
+        settore = (evento.get("azimut_min"), evento.get("azimut_max"))
         manuale = bool(evento.get("manuale"))
         righe = [
             "\U0001F525 *ALLERTA FUMO -- SEGNALATA A MANO*" if manuale
             else "\U0001F525 *ALLERTA FUMO*",
-            f"*Postazione:* {self.postazione}",
+            *dove,
             f"*Ora:* {istante}",
         ]
         if azimut is not None:
-            righe.append(f"*Direzione:* {azimut:.0f}° ({_rosa_dei_venti(azimut)})")
+            riga = f"*Direzione:* {azimut:.0f}° ({_rosa_dei_venti(azimut)})"
+            if all(v is not None for v in settore):
+                riga += f" — settore {settore[0]:.0f}°-{settore[1]:.0f}°"
+            righe.append(riga)
+            righe += _righe_posizione(evento)
         conteggio = evento.get("conteggio")
         minuti = evento.get("minuti_persistenza")
         if conteggio:
@@ -111,6 +133,9 @@ class NotificatoreTelegram:
             f"verifica temporale "
             f"{_con_soglia(evento.get('punteggio_b'), evento.get('soglia_b'))}"
         )
+        if evento.get("b_daccordo") is False:
+            righe.append("_La verifica fisica non ha confermato: l'allerta parte "
+                         "per la sola persistenza della rilevazione._")
         if evento.get("ri_allerta"):
             righe.append("_Ri-allerta: il fenomeno e' ancora attivo dopo il cooldown._")
         righe.append("")

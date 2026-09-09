@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 import sys
 import threading
@@ -18,7 +19,7 @@ import cv2
 import numpy as np
 
 from . import config as cfgmod
-from .config import (Config, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
+from .config import (Config, Telecamera, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
                      maschera_credenziali, maschera_credenziali_ovunque,
                      memoria_processo_mb)
 from .notifiche import CodaInvio, NotificatoreTelegram
@@ -66,10 +67,17 @@ class Storico:
                     metriche      TEXT,
                     evidenza      TEXT,
                     consegnato    INTEGER,
-                    dettaglio     TEXT
+                    dettaglio     TEXT,
+                    telecamera    TEXT
                 )""")
+            # un database scritto prima delle piu' telecamere non ha la colonna:
+            # va aggiunta, non ricreata, o si perde lo storico della postazione
+            colonne = {r["name"] for r in c.execute("PRAGMA table_info(eventi)")}
+            if "telecamera" not in colonne:
+                c.execute("ALTER TABLE eventi ADD COLUMN telecamera TEXT")
             c.execute("CREATE INDEX IF NOT EXISTS idx_istante ON eventi(istante)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_allerta ON eventi(allerta)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_telecamera ON eventi(telecamera)")
 
     def registra(self, evento: Dict[str, Any]) -> int:
         istante = evento.get("istante")
@@ -77,8 +85,8 @@ class Storico:
             cur = c.execute(
                 """INSERT INTO eventi (istante, stato, allerta, confidenza_a, punteggio_b,
                                        conteggio, minuti, azimut, bbox, metriche,
-                                       evidenza, consegnato, dettaglio)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                       evidenza, consegnato, dettaglio, telecamera)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     (istante.isoformat() if isinstance(istante, datetime) else str(istante)),
                     evento.get("stato", "?"),
@@ -93,6 +101,7 @@ class Storico:
                     evento.get("evidenza"),
                     (1 if evento.get("consegnato") else 0) if evento.get("allerta") else None,
                     evento.get("dettaglio"),
+                    evento.get("telecamera"),
                 ),
             )
             self._riepilogo_cache = None
@@ -156,13 +165,26 @@ class Storico:
 
         return {"righe": max(0, righe), "file": file_tolti, "byte": byte}
 
-    def ultimi(self, limite: int = 100, solo_allerte: bool = False) -> List[Dict[str, Any]]:
-        dove = "WHERE allerta = 1" if solo_allerte else ""
+    def ultimi(self, limite: int = 100, solo_allerte: bool = False,
+               telecamera: Optional[str] = None) -> List[Dict[str, Any]]:
+        condizioni, valori = [], []
+        if solo_allerte:
+            condizioni.append("allerta = 1")
+        if telecamera:
+            condizioni.append("telecamera = ?")
+            valori.append(telecamera)
+        dove = ("WHERE " + " AND ".join(condizioni)) if condizioni else ""
         with self._lucchetto, self._connetti() as c:
             righe = c.execute(
-                f"SELECT * FROM eventi {dove} ORDER BY id DESC LIMIT ?", (int(limite),)
-            ).fetchall()
+                f"SELECT * FROM eventi {dove} ORDER BY id DESC LIMIT ?",
+                (*valori, int(limite))).fetchall()
         return [dict(r) for r in righe]
+
+    def telecamere_viste(self) -> List[str]:
+        with self._lucchetto, self._connetti() as c:
+            righe = c.execute("SELECT DISTINCT telecamera FROM eventi "
+                              "WHERE telecamera IS NOT NULL ORDER BY telecamera")
+            return [str(r["telecamera"]) for r in righe]
 
     def riepilogo(self, giorni: int = 7) -> Dict[str, Any]:
         cache = self._riepilogo_cache
@@ -188,24 +210,37 @@ class Storico:
 # le chiavi che impongono un riavvio del motore: toccano sorgente, pesi o analisi.
 # una prova controlla che siano ancora campi di Config -- una chiave sparita dal
 # dataclass resta qui a far credere che qualcosa faccia riavviare, e non riavvia niente
-CHIAVI_PESANTI = {"sorgente", "pesi", "pesi_personali", "intervallo_sec",
+CHIAVI_PESANTI = {"telecamere", "pesi", "pesi_personali", "intervallo_sec",
                   "tiling", "tile_lato", "imgsz", "conf_rilevatore", "iou",
                   "lato_analisi"}
 
 
 class MotoreVesta:
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: Config, telecamera: Optional[Telecamera] = None,
+                 storico: Optional[Storico] = None,
+                 coda: Optional[CodaInvio] = None,
+                 notificatore: Optional[NotificatoreTelegram] = None,
+                 rilevatore: Optional[Rilevatore] = None,
+                 lucchetto_rilevatore: Optional[threading.Lock] = None) -> None:
         self.config = config
-        self.storico = Storico()
-        self.notificatore = NotificatoreTelegram(
+        self.telecamera = telecamera or (config.telecamere[0] if config.telecamere
+                                         else Telecamera())
+        self.storico = storico or Storico()
+        self.notificatore = notificatore or NotificatoreTelegram(
             token=config.telegram_token, chat_id=config.telegram_chat_id,
             invio_reale=config.invio_reale, postazione=config.postazione,
         )
-        self.coda = CodaInvio(self.notificatore)
-        self.coda.alla_consegna = self._consegna_conclusa
+        self.coda = coda or CodaInvio(self.notificatore)
+        # con piu' motori la coda e' una sola: chi consegna avvisa tutti, e ognuno
+        # riconosce i propri eventi dall'identificativo
+        self._coda_condivisa = coda is not None
+        if not self._coda_condivisa:
+            self.coda.alla_consegna = self._consegna_conclusa
 
         self.sorgente: Optional[SorgenteFrame] = None
-        self.rilevatore: Optional[Rilevatore] = None
+        self.rilevatore: Optional[Rilevatore] = rilevatore
+        self._rilevatore_condiviso = rilevatore is not None
+        self._lucchetto_rilevatore = lucchetto_rilevatore or threading.Lock()
         self.pipeline: Optional[PipelineTemporale] = None
 
         self._thread: Optional[threading.Thread] = None
@@ -249,30 +284,33 @@ class MotoreVesta:
     def prepara(self) -> None:
         cfgmod.prepara_cartelle()
 
-        quale = self._sorgente_dimostrazione or self.config.sorgente
+        quale = self._sorgente_dimostrazione or self.telecamera.sorgente
         self.sorgente = costruisci_sorgente(quale, self.config.intervallo_sec)
         try:
             self.sorgente.apri()
         except Exception as exc:
             log.warning("sorgente non pronta all'avvio: %s", exc)
 
-        base = costruisci_rilevatore(self.config, percorso_pesi_configurati(self.config))
-        base.carica()
-        self.rilevatore = (RilevatoreATile(base, lato=self.config.tile_lato)
-                           if self.config.tiling else base)
+        if not self._rilevatore_condiviso:
+            base = costruisci_rilevatore(self.config, percorso_pesi_configurati(self.config))
+            base.carica()
+            self.rilevatore = (RilevatoreATile(base, lato=self.config.tile_lato)
+                               if self.config.tiling else base)
 
         self.pipeline = PipelineTemporale(
             soglia_modello_a=self.config.soglia_modello_a,
             soglia_verifica=self.config.soglia_verifica_b,
+            scadenza_verifica=self.config.scadenza_verifica_b,
             k=self.config.persistenza_k,
             n=self.config.persistenza_n,
-            maschera=MascheraStatica(self.config.zone_ignorate),
-            fov_gradi=self.config.fov_gradi,
-            azimut_centro=self.config.azimut_centro,
+            maschera=MascheraStatica(self.telecamera.zone_ignorate),
+            fov_gradi=self.telecamera.fov_gradi,
+            azimut_centro=self.telecamera.azimut_centro,
             lato_analisi=self.config.lato_analisi_effettivo(),
         )
-        log.info("motore pronto: tiling=%s analisi=%dpx sorgente=%s",
-                 self.config.tiling, self.config.lato_analisi_effettivo(), self.sorgente.nome)
+        log.info("motore pronto [%s]: tiling=%s analisi=%dpx sorgente=%s",
+                 self.telecamera.nome, self.config.tiling,
+                 self.config.lato_analisi_effettivo(), self.sorgente.nome)
 
 
     def avvia(self) -> None:
@@ -280,9 +318,12 @@ class MotoreVesta:
             return
         self.prepara()
         self._ferma.clear()
-        self.coda.avvia()
+        if not self._coda_condivisa:
+            self.coda.avvia()
         self.avviato_il = datetime.now()
-        self._thread = threading.Thread(target=self._giro, name="vesta-motore", daemon=True)
+        self._thread = threading.Thread(target=self._giro,
+                                        name=f"vesta-motore-{self.telecamera.nome}",
+                                        daemon=True)
         self._thread.start()
         self.stato = "in vigilanza"
 
@@ -302,7 +343,8 @@ class MotoreVesta:
         self._forza.set()
         if self._thread:
             self._thread.join(timeout=attesa)
-        self.coda.ferma(attesa=min(3.0, attesa))
+        if not self._coda_condivisa:
+            self.coda.ferma(attesa=min(3.0, attesa))
         if self.sorgente:
             self.sorgente.chiudi()
         self.stato = "fermo"
@@ -338,9 +380,6 @@ class MotoreVesta:
             self.cicli += 1
             self._ultimo_ciclo = time.monotonic()
             self.memoria_mb = memoria_processo_mb()
-            self._pota_se_e_ora()
-            self._memoria_se_e_ora()
-            self._battito_se_e_ora(adesso, simulato)
 
             if simulato:
                 tempo_virtuale += timedelta(seconds=self.config.intervallo_sec)
@@ -352,78 +391,6 @@ class MotoreVesta:
             self.stato = "in attesa" if not self._ferma.is_set() else "fermo"
             self._forza.wait(timeout=attesa)
             self._forza.clear()
-
-    def _pota_se_e_ora(self) -> None:
-        adesso = time.monotonic()
-        if self._ultima_potatura is not None and adesso - self._ultima_potatura < 86400:
-            return
-        self._ultima_potatura = adesso
-        try:
-            tolto = self.storico.pota(self.config.giorni_diagnostica)
-        except Exception as exc:
-            log.error("potatura non riuscita: %s", exc)
-            return
-        if tolto["righe"] or tolto["file"]:
-            log.info("potatura: %d righe e %d foto di diagnostica oltre i %d giorni "
-                     "(%.1f MB liberati); le allerte restano",
-                     tolto["righe"], tolto["file"], self.config.giorni_diagnostica,
-                     tolto["byte"] / 1_048_576)
-
-    def _memoria_se_e_ora(self) -> None:
-        oggi = date.today()
-        if self._giorno_memoria == oggi:
-            return
-        self._giorno_memoria = oggi
-        if not self.memoria_mb:
-            return
-        if not self._memoria_avvio:
-            self._memoria_avvio = self.memoria_mb
-        giorni = 0.0
-        if self.avviato_il:
-            giorni = (datetime.now() - self.avviato_il).total_seconds() / 86400
-        log.info("memoria: %.0f MB (al primo giro %.0f MB, accesa da %.1f giorni, "
-                 "%d cicli)", self.memoria_mb, self._memoria_avvio, giorni, self.cicli)
-
-    def _battito_se_e_ora(self, adesso: datetime, simulato: bool) -> None:
-        if not self.config.battito or simulato:
-            return
-        if adesso.hour < int(self.config.battito_ora):
-            return
-        ultimo = self.storico.ultimo_istante("battito")
-        if ultimo and ultimo.date() >= adesso.date():
-            return
-
-        giorno = self.storico.riepilogo(giorni=1)
-        righe = [f"Fotogrammi nelle ultime 24 ore: {giorno['cicli']}",
-                 f"Allerte: {giorno['allerte']}"]
-        sano = True
-        if self.memoria_mb and self._memoria_avvio:
-            righe.append(f"Memoria: {self.memoria_mb:.0f} MB "
-                         f"(al primo giro {self._memoria_avvio:.0f} MB)")
-            if (self.memoria_mb > self._memoria_avvio * 2
-                    and self.memoria_mb - self._memoria_avvio > 300):
-                righe.append("⚠️ La memoria continua a salire: "
-                             "conviene riavviare VESTA e segnalarlo.")
-                sano = False
-        if self.errori_consecutivi:
-            righe.append(f"⚠️ Telecamera muta da {self.errori_consecutivi} cicli "
-                         f"({self.ultimo_errore or 'motivo ignoto'}).")
-            sano = False
-        elif giorno["cicli"] == 0:
-            righe.append("⚠️ Nessun fotogramma analizzato: controlla la sorgente.")
-            sano = False
-
-        evento = {"istante": adesso, "stato": "battito", "allerta": False,
-                  "confidenza_a": 0.0, "punteggio_b": 0.0, "conteggio": 0,
-                  "dettaglio": " ".join(righe)}
-        self._registra(evento)
-        if self.config.pausa_admin:
-            return
-        self.coda.accoda({
-            "istante": adesso, "azimut": None, "conteggio": 0,
-            "minuti_persistenza": 0, "confidenza_a": 0.0, "punteggio_b": 0.0,
-            "battito": "\n".join(righe), "battito_ok": sano,
-        })
 
     def _secondi_al_prossimo_minuto(self) -> float:
         passo = max(5, int(self.config.intervallo_sec))
@@ -442,7 +409,10 @@ class MotoreVesta:
         self._aggiorna_anteprima(frame, None, adesso)
 
         self.stato = "analisi"
-        risultato = self.rilevatore.analizza(frame)
+        # un solo rilevatore ONNX per tutte le telecamere: la sessione non e'
+        # rientrante e la RAM non va moltiplicata per il numero di motori
+        with self._lucchetto_rilevatore:
+            risultato = self.rilevatore.analizza(frame)
         if risultato is None:
             risultato = type("V", (), {"confidenza": 0.0, "rilevamenti": [], "errore": None})()
         self.millisecondi_inferenza = float(getattr(risultato, "millisecondi", 0.0) or 0.0)
@@ -464,7 +434,8 @@ class MotoreVesta:
             self.allerta_in_corso = False
 
         evidenza = None
-        if esito["stato"] in {"allerta", "in_cooldown"} or self._vale_una_foto(esito, adesso):
+        if (esito["stato"] in {"allerta", "allerta_per_scadenza", "in_cooldown"}
+                or self._vale_una_foto(esito, adesso)):
             evidenza = self._salva_evidenza(frame, esito, adesso)
             esito["evidenza"] = evidenza
 
@@ -506,6 +477,7 @@ class MotoreVesta:
                 self.coda.accoda({
                     "istante": adesso, "azimut": None, "conteggio": 0, "minuti_persistenza": 0,
                     "confidenza_a": 0.0, "punteggio_b": 0.0,
+                    "telecamera": self.telecamera.nome,
                     "avviso_tecnico": f"Telecamera non raggiungibile da {self.errori_consecutivi} cicli: {motivo}",
                 })
             evento["stato"] = "watchdog_allerta"
@@ -532,6 +504,10 @@ class MotoreVesta:
             log.error("messaggio Telegram non consegnato: %s", invio.dettaglio)
 
     def _registra(self, evento: Dict[str, Any]) -> None:
+        evento.setdefault("telecamera", self.telecamera.nome)
+        posizione = self.telecamera.posizione()
+        if posizione and evento.get("azimut") is not None:
+            evento.setdefault("posizione", posizione)
         try:
             evento["id"] = self.storico.registra(evento)
         except Exception as exc:
@@ -542,7 +518,7 @@ class MotoreVesta:
             del self.eventi_recenti[MAX_EVENTI_MEMORIA:]
 
     def _vale_una_foto(self, esito: Dict[str, Any], adesso: datetime) -> bool:
-        if esito["stato"] != "scartato_da_B":
+        if esito["stato"] not in ("scartato_da_B", "oggetto_fermo"):
             return False
         ultima = self._ultima_foto_scarto
         if ultima and (adesso - ultima) < timedelta(minutes=SCARTO_FOTO_MINUTI):
@@ -555,7 +531,8 @@ class MotoreVesta:
     def _salva_evidenza(self, frame, esito: Dict[str, Any], adesso: datetime) -> Optional[str]:
         try:
             CARTELLA_EVIDENZE.mkdir(parents=True, exist_ok=True)
-            nome = f"{adesso:%Y%m%d_%H%M%S}_{esito['stato']}.jpg"
+            nome = (f"{adesso:%Y%m%d_%H%M%S}_{_nome_file(self.telecamera.nome)}"
+                    f"_{esito['stato']}.jpg")
             percorso = CARTELLA_EVIDENZE / nome
             cv2.imwrite(str(percorso), _disegna(frame, esito), [cv2.IMWRITE_JPEG_QUALITY, 88])
             return str(percorso)
@@ -618,7 +595,13 @@ class MotoreVesta:
             "bbox": riquadro,
             "azimut": round(azimut_da_x(
                 (riquadro[0] + riquadro[2]) / 2.0, larga,
-                self.config.fov_gradi, self.config.azimut_centro), 1),
+                self.telecamera.fov_gradi, self.telecamera.azimut_centro), 1),
+            "azimut_min": round(azimut_da_x(
+                riquadro[0], larga, self.telecamera.fov_gradi,
+                self.telecamera.azimut_centro), 1),
+            "azimut_max": round(azimut_da_x(
+                riquadro[2], larga, self.telecamera.fov_gradi,
+                self.telecamera.azimut_centro), 1),
             "confidenza_a": 0.0,
             "punteggio_b": 0.0,
             "conteggio": 0,
@@ -648,6 +631,7 @@ class MotoreVesta:
             "attivo": self.attivo,
             "stato": self.stato,
             "postazione": self.config.postazione,
+            "telecamera": self.telecamera.nome,
             "tiling": self.config.tiling,
             "intervallo_sec": self.config.intervallo_sec,
             "lato_analisi": self.config.lato_analisi_effettivo(),
@@ -686,7 +670,8 @@ class MotoreVesta:
             },
         }
 
-    def applica_config(self, config: Config) -> List[str]:
+    def applica_config(self, config: Config,
+                       telecamera: Optional[Telecamera] = None) -> List[str]:
         pesanti = CHIAVI_PESANTI
         cambiati = [c for c in config.__dataclass_fields__ if getattr(config, c) != getattr(self.config, c)]
         self.config = config
@@ -694,15 +679,323 @@ class MotoreVesta:
         self.notificatore.chat_id = config.telegram_chat_id
         self.notificatore.invio_reale = config.invio_reale
         self.notificatore.postazione = config.postazione
+        if telecamera is not None:
+            self.telecamera = telecamera
         if self.pipeline:
             self.pipeline.soglia_modello_a = config.soglia_modello_a
             self.pipeline.soglia_verifica = config.soglia_verifica_b
+            self.pipeline.scadenza_verifica = config.scadenza_verifica_b
             self.pipeline.filtro.k = config.persistenza_k
             self.pipeline.filtro.n = config.persistenza_n
-            self.pipeline.maschera = MascheraStatica(config.zone_ignorate)
-            self.pipeline.fov_gradi = config.fov_gradi
-            self.pipeline.azimut_centro = config.azimut_centro
+            self.pipeline.maschera = MascheraStatica(self.telecamera.zone_ignorate)
+            self.pipeline.fov_gradi = self.telecamera.fov_gradi
+            self.pipeline.azimut_centro = self.telecamera.azimut_centro
         return [c for c in cambiati if c in pesanti]
+
+
+class Supervisore:
+    def __init__(self, config: Config) -> None:
+        self._config = config
+        self.storico = Storico()
+        self.notificatore = NotificatoreTelegram(
+            token=config.telegram_token, chat_id=config.telegram_chat_id,
+            invio_reale=config.invio_reale, postazione=config.postazione,
+        )
+        self.coda = CodaInvio(self.notificatore)
+        self.coda.alla_consegna = self._consegna_conclusa
+
+        self.rilevatore: Optional[Rilevatore] = None
+        self._lucchetto_rilevatore = threading.Lock()
+        self.motori: Dict[str, MotoreVesta] = {}
+        self._corrente: Optional[str] = None
+
+        self.avviato_il: Optional[datetime] = None
+        self.memoria_mb = 0.0
+        self._memoria_avvio = 0.0
+        self._giorno_memoria: Optional[date] = None
+        self._ultima_potatura: Optional[float] = None
+        self._ferma = threading.Event()
+        self._guardiano: Optional[threading.Thread] = None
+
+    @property
+    def config(self) -> Config:
+        return self._config
+
+    @property
+    def corrente(self) -> Optional[str]:
+        if self._corrente in self.motori:
+            return self._corrente
+        return next(iter(self.motori), None)
+
+    @corrente.setter
+    def corrente(self, nome: Optional[str]) -> None:
+        self._corrente = nome
+
+    @property
+    def motore(self) -> Optional[MotoreVesta]:
+        nome = self.corrente
+        return self.motori.get(nome) if nome else None
+
+    @property
+    def attivo(self) -> bool:
+        return any(m.attivo for m in self.motori.values())
+
+    @property
+    def ultimo_jpeg(self) -> Optional[bytes]:
+        m = self.motore
+        return m.ultimo_jpeg if m else None
+
+    @property
+    def ultimo_jpeg_pulito(self) -> Optional[bytes]:
+        m = self.motore
+        return m.ultimo_jpeg_pulito if m else None
+
+    def ultimo_jpeg_di(self, nome: Optional[str]) -> Optional[bytes]:
+        motore = self.motori.get(nome) if nome else None
+        return motore.ultimo_jpeg if motore else None
+
+    def _prepara_rilevatore(self) -> None:
+        if self.rilevatore is not None:
+            return
+        base = costruisci_rilevatore(self._config, percorso_pesi_configurati(self._config))
+        base.carica()
+        self.rilevatore = (RilevatoreATile(base, lato=self._config.tile_lato)
+                           if self._config.tiling else base)
+
+    def avvia(self) -> None:
+        cfgmod.prepara_cartelle()
+        self._prepara_rilevatore()
+        self._ferma.clear()
+        self.coda.avvia()
+        self.avviato_il = datetime.now()
+        attive = {t.nome for t in self._config.telecamere_attive()}
+        # una telecamera spenta o rinominata nelle impostazioni non deve
+        # restare a girare: il motore vecchio continuerebbe a scrivere eventi
+        for nome in [n for n in self.motori if n not in attive]:
+            self.motori.pop(nome).ferma(attesa=2.0)
+        for telecamera in self._config.telecamere_attive():
+            motore = self.motori.get(telecamera.nome)
+            if motore is None:
+                motore = MotoreVesta(
+                    self._config, telecamera, storico=self.storico, coda=self.coda,
+                    notificatore=self.notificatore, rilevatore=self.rilevatore,
+                    lucchetto_rilevatore=self._lucchetto_rilevatore)
+                self.motori[telecamera.nome] = motore
+            try:
+                motore.avvia()
+            except Exception:
+                # una telecamera che non parte non ne deve fermare altre
+                log.exception("telecamera %s non partita -- le altre continuano",
+                              telecamera.nome)
+        if self._corrente not in self.motori:
+            self._corrente = next(iter(self.motori), None)
+        if self._guardiano is None or not self._guardiano.is_alive():
+            self._guardiano = threading.Thread(target=self._giro_guardiano,
+                                               name="vesta-guardiano", daemon=True)
+            self._guardiano.start()
+        log.info("supervisore avviato: %d telecamere", len(self.motori))
+
+    def ferma(self, attesa: float = 5.0) -> None:
+        self._ferma.set()
+        for motore in list(self.motori.values()):
+            motore.ferma(attesa=attesa)
+        self.coda.ferma(attesa=min(3.0, attesa))
+        if self._guardiano:
+            self._guardiano.join(timeout=1.0)
+
+    def riavvia(self) -> None:
+        self.ferma()
+        self.motori.clear()
+        self.rilevatore = None
+        self.avvia()
+
+    def _giro_guardiano(self) -> None:
+        while not self._ferma.is_set():
+            adesso = datetime.now()
+            self.memoria_mb = memoria_processo_mb()
+            simulato = any(getattr(m.sorgente, "tempo_simulato", False)
+                           for m in self.motori.values())
+            try:
+                self._pota_se_e_ora()
+                self._memoria_se_e_ora()
+                self._battito_se_e_ora(adesso, simulato)
+            except Exception:
+                log.exception("guardiano: incombenza non riuscita")
+            self._ferma.wait(timeout=30.0)
+
+    def _consegna_conclusa(self, evento: Dict[str, Any], invio) -> None:
+        nome = evento.get("telecamera")
+        motore = self.motori.get(nome) if nome else None
+        if motore is not None:
+            motore._consegna_conclusa(evento, invio)
+            return
+        evento["consegnato"] = invio.consegnato
+        evento["dettaglio"] = invio.dettaglio
+        if evento.get("id"):
+            try:
+                self.storico.aggiorna_consegna(int(evento["id"]), invio.consegnato,
+                                               invio.dettaglio)
+            except Exception as exc:
+                log.error("esito della consegna non scritto nello storico: %s", exc)
+
+    def forza_ciclo(self) -> None:
+        for motore in self.motori.values():
+            motore.forza_ciclo()
+
+    def dimostrazione(self, cartella: Optional[str]) -> None:
+        motore = self.motore
+        if motore is not None:
+            motore.dimostrazione(cartella)
+
+    def segnala_a_mano(self, bbox_normalizzata, jpeg: Optional[bytes] = None,
+                       nota: str = "") -> str:
+        motore = self.motore
+        if motore is None:
+            raise RuntimeError("non c'e' nessuna telecamera attiva da segnalare")
+        return motore.segnala_a_mano(bbox_normalizzata, jpeg, nota)
+
+    def _riavvio_telecamere(self, config: Config) -> bool:
+        def vive(c: Config):
+            return {t.nome: t.sorgente for t in c.telecamere_attive()}
+        return vive(config) != vive(self._config)
+
+    def applica_config(self, config: Config) -> List[str]:
+        # "telecamere" e' una chiave sola per cose diverse: cambiare azimut,
+        # zone o coordinate si applica al volo, cambiare sorgente o accendere
+        # una telecamera no. Dire "riavvia" sempre insegna a ignorare l'avviso
+        pesanti = [c for c in config.__dataclass_fields__
+                   if getattr(config, c) != getattr(self._config, c)
+                   and c in CHIAVI_PESANTI and c != "telecamere"]
+        if self._riavvio_telecamere(config):
+            pesanti.append("telecamere")
+        self._config = config
+        self.notificatore.token = config.telegram_token
+        self.notificatore.chat_id = config.telegram_chat_id
+        self.notificatore.invio_reale = config.invio_reale
+        self.notificatore.postazione = config.postazione
+        for telecamera in config.telecamere:
+            motore = self.motori.get(telecamera.nome)
+            if motore is not None:
+                motore.applica_config(config, telecamera)
+        return pesanti
+
+    def istantanea(self) -> Dict[str, Any]:
+        istantanee = {nome: m.istantanea() for nome, m in self.motori.items()}
+        corrente = self.corrente
+        base = dict(istantanee.get(corrente) or {})
+        if not base:
+            base = {"attivo": False, "stato": "fermo", "telecamera": None,
+                    "postazione": self._config.postazione, "eventi": [],
+                    "riepilogo": self.storico.riepilogo()}
+        base["telecamera_corrente"] = corrente
+        # una telecamera accesa nelle impostazioni che non e' partita non ha
+        # un motore: senza questa voce sparirebbe dal selettore e dalla fascia,
+        # e nessuno saprebbe piu' che avrebbe dovuto vigilare
+        for telecamera in self._config.telecamere_attive():
+            istantanee.setdefault(telecamera.nome, {
+                "attivo": False, "stato": "fermo",
+                "telecamera": telecamera.nome,
+                "ultimo_errore": "non e' partita: guarda il registro"})
+        # ogni voce porta lo stato intero della sua telecamera meno le liste
+        # pesanti: la fascia di stato ci rigira sopra stato_operativo(), e una
+        # chiave che manca la farebbe dire CALMO su una telecamera piantata
+        base["telecamere"] = [
+            {"nome": nome,
+             **{k: v for k, v in st.items() if k not in ("eventi", "riepilogo")}}
+            for nome, st in istantanee.items()]
+        base["memoria_mb"] = round(self.memoria_mb) or base.get("memoria_mb")
+        base["avviato_il"] = self.avviato_il.isoformat() if self.avviato_il else None
+        return base
+
+    def _pota_se_e_ora(self) -> None:
+        adesso = time.monotonic()
+        if self._ultima_potatura is not None and adesso - self._ultima_potatura < 86400:
+            return
+        self._ultima_potatura = adesso
+        try:
+            tolto = self.storico.pota(self._config.giorni_diagnostica)
+        except Exception as exc:
+            log.error("potatura non riuscita: %s", exc)
+            return
+        if tolto["righe"] or tolto["file"]:
+            log.info("potatura: %d righe e %d foto di diagnostica oltre i %d giorni "
+                     "(%.1f MB liberati); le allerte restano",
+                     tolto["righe"], tolto["file"], self._config.giorni_diagnostica,
+                     tolto["byte"] / 1_048_576)
+
+    def _memoria_se_e_ora(self) -> None:
+        oggi = date.today()
+        if self._giorno_memoria == oggi:
+            return
+        self._giorno_memoria = oggi
+        if not self.memoria_mb:
+            return
+        if not self._memoria_avvio:
+            self._memoria_avvio = self.memoria_mb
+        giorni = 0.0
+        if self.avviato_il:
+            giorni = (datetime.now() - self.avviato_il).total_seconds() / 86400
+        cicli = sum(m.cicli for m in self.motori.values())
+        log.info("memoria: %.0f MB (al primo giro %.0f MB, accesa da %.1f giorni, "
+                 "%d cicli)", self.memoria_mb, self._memoria_avvio, giorni, cicli)
+
+    def _battito_se_e_ora(self, adesso: datetime, simulato: bool) -> None:
+        if not self._config.battito or simulato:
+            return
+        if adesso.hour < int(self._config.battito_ora):
+            return
+        ultimo = self.storico.ultimo_istante("battito")
+        if ultimo and ultimo.date() >= adesso.date():
+            return
+
+        giorno = self.storico.riepilogo(giorni=1)
+        quante = len(self.motori) or 1
+        righe = [f"Telecamere attive: {quante}",
+                 f"Fotogrammi nelle ultime 24 ore: {giorno['cicli']}",
+                 f"Allerte: {giorno['allerte']}"]
+        sano = True
+        if self.memoria_mb and self._memoria_avvio:
+            righe.append(f"Memoria: {self.memoria_mb:.0f} MB "
+                         f"(al primo giro {self._memoria_avvio:.0f} MB)")
+            if (self.memoria_mb > self._memoria_avvio * 2
+                    and self.memoria_mb - self._memoria_avvio > 300):
+                righe.append("⚠️ La memoria continua a salire: "
+                             "conviene riavviare VESTA e segnalarlo.")
+                sano = False
+        for m in self.motori.values():
+            if m.errori_consecutivi:
+                righe.append(f"⚠️ {m.telecamera.nome} muta da "
+                             f"{m.errori_consecutivi} cicli "
+                             f"({m.ultimo_errore or 'motivo ignoto'}).")
+                sano = False
+        if giorno["cicli"] == 0:
+            righe.append("⚠️ Nessun fotogramma analizzato: controlla le sorgenti.")
+            sano = False
+
+        evento = {"istante": adesso, "stato": "battito", "allerta": False,
+                  "confidenza_a": 0.0, "punteggio_b": 0.0, "conteggio": 0,
+                  "dettaglio": " ".join(righe)}
+        try:
+            self.storico.registra(evento)
+        except Exception as exc:
+            log.error("battito non scritto nello storico: %s", exc)
+        if self._config.pausa_admin:
+            return
+        self.coda.accoda({
+            "istante": adesso, "azimut": None, "conteggio": 0,
+            "minuti_persistenza": 0, "confidenza_a": 0.0, "punteggio_b": 0.0,
+            "battito": "\n".join(righe), "battito_ok": sano,
+        })
+
+
+_NOME_FILE_AMMESSO = re.compile(r"[^A-Za-z0-9]+")
+
+
+# il nome della telecamera lo scrive l'utente: finisce in un nome di file, e su
+# Windows due punti o una barra bastano a far fallire il salvataggio dell'evidenza
+def _nome_file(nome: str) -> str:
+    pulito = _NOME_FILE_AMMESSO.sub("-", (nome or "").strip()).strip("-")
+    return pulito[:40] or "telecamera"
 
 
 def percorso_pesi_configurati(config: Config) -> Optional[Path]:

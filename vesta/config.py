@@ -190,11 +190,15 @@ LIMITI: Dict[str, Tuple[float, float]] = {
     "persistenza_n":     (2, 240),
     "soglia_modello_a":  (0.01, 0.99),
     "soglia_verifica_b": (0.0, 1.0),
+    "scadenza_verifica_b": (0, 60),
     "cooldown_minuti":   (0, 720),
-    "fov_gradi":         (1.0, 180.0),
-    "azimut_centro":     (0.0, 360.0),
     "giorni_diagnostica": (7, 3650),
     "battito_ora":       (0, 23),
+}
+
+LIMITI_TELECAMERA: Dict[str, Tuple[float, float]] = {
+    "fov_gradi":     (1.0, 180.0),
+    "azimut_centro": (0.0, 360.0),
 }
 
 ETICHETTE: Dict[str, str] = {
@@ -208,9 +212,12 @@ ETICHETTE: Dict[str, str] = {
     "persistenza_n":     "Finestra di conferma in minuti (N)",
     "soglia_modello_a":  "Soglia del rilevatore",
     "soglia_verifica_b": "Soglia della verifica fisica",
+    "scadenza_verifica_b": "Minuti dopo i quali la verifica fisica non ferma piu' l'allerta",
     "cooldown_minuti":   "Pausa dopo un'allerta (minuti)",
     "fov_gradi":         "Campo visivo (gradi)",
     "azimut_centro":     "Direzione del centro inquadratura",
+    "latitudine":        "Latitudine della telecamera",
+    "longitudine":       "Longitudine della telecamera",
     "lato_analisi":      "Lato del buffer di analisi",
     "giorni_diagnostica": "Giorni di diagnostica da conservare",
     "battito_ora":       "Ora del battito quotidiano",
@@ -218,11 +225,47 @@ ETICHETTE: Dict[str, str] = {
 }
 
 
+MAX_TELECAMERE = 6
+
+
+@dataclass
+class Telecamera:
+    nome: str = "Telecamera 1"
+    sorgente: str = "0"
+    attiva: bool = True
+    fov_gradi: float = 60.0
+    azimut_centro: float = 0.0
+    # None, non 0.0: (0, 0) e' un punto vero in mezzo all'Atlantico, e una
+    # telecamera non calibrata manderebbe la squadra li'
+    latitudine: Optional[float] = None
+    longitudine: Optional[float] = None
+    zone_ignorate: List[List[List[float]]] = field(default_factory=list)
+
+    def posizione(self) -> Optional[Tuple[float, float]]:
+        if self.latitudine is None or self.longitudine is None:
+            return None
+        return (float(self.latitudine), float(self.longitudine))
+
+    @classmethod
+    def da_dizionario(cls, dati: Any) -> "Telecamera":
+        if isinstance(dati, Telecamera):
+            return dati
+        if not isinstance(dati, dict):
+            return cls()
+        noti = {c for c in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in dati.items() if k in noti})
+
+    def pubblica(self) -> Dict[str, Any]:
+        d = asdict(self)
+        d["sorgente"] = maschera_credenziali(self.sorgente)
+        return d
+
+
 @dataclass
 class Config:
     postazione: str = "VAB sez. C.M. - sede"
 
-    sorgente: str = "0"
+    telecamere: List[Telecamera] = field(default_factory=lambda: [Telecamera()])
     intervallo_sec: int = 60
 
     pesi: str = PESI_PREDEFINITI
@@ -235,15 +278,12 @@ class Config:
     tile_lato: int = 640
     lato_analisi: int = 0
 
-    persistenza_k: int = 3
+    persistenza_k: int = 6
     persistenza_n: int = 10
     soglia_modello_a: float = 0.30
     soglia_verifica_b: float = 0.55
+    scadenza_verifica_b: int = 5
     cooldown_minuti: int = 15
-    zone_ignorate: List[List[List[float]]] = field(default_factory=list)
-
-    fov_gradi: float = 60.0
-    azimut_centro: float = 0.0
 
     telegram_token: str = ""
     telegram_chat_id: str = ""
@@ -256,11 +296,35 @@ class Config:
     giorni_diagnostica: int = 60
 
 
+    def __post_init__(self) -> None:
+        self.telecamere = [Telecamera.da_dizionario(t) for t in (self.telecamere or [])]
+        if not self.telecamere:
+            self.telecamere = [Telecamera()]
+
+    def telecamere_attive(self) -> List[Telecamera]:
+        return [t for t in self.telecamere if t.attiva]
+
+    def telecamera(self, nome: str) -> Optional[Telecamera]:
+        for t in self.telecamere:
+            if t.nome == nome:
+                return t
+        return None
+
     @classmethod
     def _da_file(cls, percorso: Path) -> "Config":
         dati = json.loads(percorso.read_text(encoding="utf-8"))
         noti = {c for c in cls.__dataclass_fields__}
-        return cls(**{k: v for k, v in dati.items() if k in noti})
+        campi = {k: v for k, v in dati.items() if k in noti}
+        # un config.json scritto prima delle piu' telecamere ha i campi piatti e
+        # nessuna lista: senza questa migrazione l'utente perde la telecamera,
+        # l'azimut di calibrazione e le zone che aveva gia' tarato
+        grezze = dati.get("telecamere")
+        if not isinstance(grezze, list) or not grezze:
+            grezze = [{k: dati[k] for k in
+                       ("sorgente", "fov_gradi", "azimut_centro", "zone_ignorate")
+                       if k in dati}]
+        campi["telecamere"] = [Telecamera.da_dizionario(t) for t in grezze] or [Telecamera()]
+        return cls(**campi)
 
     @classmethod
     def carica(cls, percorso: Path = FILE_CONFIG) -> "Config":
@@ -325,29 +389,40 @@ class Config:
                      f"{self.persistenza_k} rilevazioni, ma la finestra e' di "
                      f"{self.persistenza_n}: nessuna allerta scatterebbe mai. "
                      f"Alza la finestra o accorcia l'intervallo.")
-        e += self._errori_zone()
+        e += self._errori_telecamere()
         return e
 
-    def _errori_zone(self) -> List[str]:
-        z = self.zone_ignorate
-        if not isinstance(z, list):
-            return ["Zone da ignorare: forma non riconosciuta."]
-        errori: List[str] = []
-        for i, poligono in enumerate(z, 1):
-            if not isinstance(poligono, (list, tuple)) or len(poligono) < 3:
-                errori.append(f"Zona {i}: servono almeno tre punti.")
-                continue
-            for punto in poligono:
-                if (not isinstance(punto, (list, tuple)) or len(punto) != 2
-                        or not all(isinstance(c, (int, float))
-                                   and not isinstance(c, bool) for c in punto)):
-                    errori.append(f"Zona {i}: un punto non e' una coppia di numeri.")
-                    break
-                if not all(0.0 <= float(c) <= 1.0 for c in punto):
-                    errori.append(f"Zona {i}: un punto cade fuori dall'inquadratura "
-                                  f"(le coordinate vanno da 0 a 1).")
-                    break
-        return errori
+    def _errori_telecamere(self) -> List[str]:
+        e: List[str] = []
+        if not self.telecamere:
+            return ["Non c'e' nessuna telecamera: VESTA non ha niente da guardare."]
+        if len(self.telecamere) > MAX_TELECAMERE:
+            e.append(f"Telecamere: {len(self.telecamere)} sono troppe, il massimo "
+                     f"e' {MAX_TELECAMERE}.")
+        visti: Dict[str, int] = {}
+        for i, t in enumerate(self.telecamere, 1):
+            etichetta = t.nome or f"Telecamera {i}"
+            if not (t.nome or "").strip():
+                e.append(f"Telecamera {i}: manca il nome. Serve per capire da dove "
+                         f"arriva un'allerta.")
+            if not (t.sorgente or "").strip():
+                e.append(f"{etichetta}: manca la sorgente.")
+            visti[t.nome] = visti.get(t.nome, 0) + 1
+            for campo, (minimo, massimo) in LIMITI_TELECAMERA.items():
+                v = getattr(t, campo)
+                if not (minimo <= v <= massimo):
+                    e.append(f"{etichetta} -- {ETICHETTE.get(campo, campo)}: "
+                             f"{_numero(v)} e' fuori dall'intervallo "
+                             f"{_numero(minimo)}-{_numero(massimo)}.")
+            e += [f"{etichetta} -- {riga}" for riga in _errori_zone(t.zone_ignorate)]
+            e += [f"{etichetta} -- {riga}" for riga in _errori_posizione(t)]
+        for nome, quante in visti.items():
+            if quante > 1:
+                e.append(f"Il nome '{nome}' e' su {quante} telecamere: nelle allerte "
+                         f"e nello storico diventerebbero indistinguibili.")
+        if not self.telecamere_attive():
+            e.append("Nessuna telecamera e' attiva: VESTA girerebbe a vuoto.")
+        return e
 
     def avvertenze(self) -> List[str]:
         a: List[str] = []
@@ -367,9 +442,14 @@ class Config:
             a.append(f"Soglia del singolo fotogramma a {_numero(self.conf_rilevatore)}: "
                      f"la banda giusta e' 0,20-0,30. I falsi allarmi si tolgono con "
                      f"l'aggregazione temporale, non alzando questa.")
+        if self.soglia_modello_a < 0.20:
+            a.append(f"Soglia della rete a {_numero(self.soglia_modello_a)}: sotto "
+                     f"0,20 diventa una rilevazione quasi ogni sasso, e contro un "
+                     f"oggetto fermo la persistenza non protegge -- lo conferma. "
+                     f"Il valore provato e' 0,30.")
         if self.persistenza_k <= 2:
             a.append(f"Bastano {self.persistenza_k} rilevazioni per confermare: "
-                     f"piu' allerte premature. Il valore provato e' 3.")
+                     f"piu' allerte premature. Il valore provato e' 6.")
         if self.cooldown_minuti == 0:
             a.append("Nessuna pausa dopo un'allerta: lo stesso incendio manda una "
                      "notifica al minuto finche' si vede.")
@@ -393,6 +473,15 @@ class Config:
             vecchio, self.persistenza_n = self.persistenza_n, self.persistenza_k
             riparati.append(f"{ETICHETTE['persistenza_n']}: {vecchio} -> "
                             f"{self.persistenza_n}")
+        for i, t in enumerate(self.telecamere, 1):
+            etichetta = t.nome or f"Telecamera {i}"
+            for campo, (minimo, massimo) in LIMITI_TELECAMERA.items():
+                v = getattr(t, campo)
+                nuovo = min(max(v, minimo), massimo)
+                if nuovo != v:
+                    setattr(t, campo, nuovo)
+                    riparati.append(f"{etichetta} -- {ETICHETTE.get(campo, campo)}: "
+                                    f"{_numero(v)} -> {_numero(nuovo)}")
         return riparati
 
     def aggiorna(self, dati: Dict[str, Any]) -> List[str]:
@@ -401,6 +490,11 @@ class Config:
             if chiave not in self.__dataclass_fields__:
                 continue
             attuale = getattr(self, chiave)
+            if chiave == "telecamere":
+                elenco = [Telecamera.da_dizionario(t) for t in (valore or [])]
+                if elenco != attuale:
+                    nuovi[chiave] = elenco
+                continue
             try:
                 if isinstance(attuale, bool):
                     valore = bool(valore)
@@ -431,10 +525,47 @@ class Config:
     def pubblica(self) -> Dict[str, Any]:
         d = asdict(self)
         d["telegram_token"] = "***" if self.telegram_token else ""
-        d["sorgente"] = maschera_credenziali(self.sorgente)
+        d["telecamere"] = [t.pubblica() for t in self.telecamere]
         d["avvertenze"] = self.avvertenze()
-        d["limiti"] = {k: list(v) for k, v in LIMITI.items()}
+        d["limiti"] = {k: list(v) for k, v in {**LIMITI, **LIMITI_TELECAMERA}.items()}
         return d
+
+
+def _errori_posizione(t: "Telecamera") -> List[str]:
+    quante = sum(1 for v in (t.latitudine, t.longitudine) if v is not None)
+    if quante == 0:
+        return []
+    if quante == 1:
+        return ["latitudine e longitudine si danno insieme: con una sola non "
+                "si disegna niente sulla mappa."]
+    e: List[str] = []
+    for campo, limite in (("latitudine", 90.0), ("longitudine", 180.0)):
+        v = float(getattr(t, campo))
+        if not (-limite <= v <= limite):
+            e.append(f"{ETICHETTE[campo]}: {_numero(v)} e' fuori "
+                     f"da -{_numero(limite)}..{_numero(limite)}.")
+    return e
+
+
+def _errori_zone(z: Any) -> List[str]:
+    if not isinstance(z, list):
+        return ["Zone da ignorare: forma non riconosciuta."]
+    errori: List[str] = []
+    for i, poligono in enumerate(z, 1):
+        if not isinstance(poligono, (list, tuple)) or len(poligono) < 3:
+            errori.append(f"Zona {i}: servono almeno tre punti.")
+            continue
+        for punto in poligono:
+            if (not isinstance(punto, (list, tuple)) or len(punto) != 2
+                    or not all(isinstance(c, (int, float))
+                               and not isinstance(c, bool) for c in punto)):
+                errori.append(f"Zona {i}: un punto non e' una coppia di numeri.")
+                break
+            if not all(0.0 <= float(c) <= 1.0 for c in punto):
+                errori.append(f"Zona {i}: un punto cade fuori dall'inquadratura "
+                              f"(le coordinate vanno da 0 a 1).")
+                break
+    return errori
 
 
 def prepara_cartelle() -> None:

@@ -12,7 +12,9 @@ from PySide6.QtGui import QColor, QPixmap
 from ..stato import etichetta_evento, bussola, gradi
 from ..stile import FASCIA_STILI, Palette
 
-COLONNE = ["ora", "esito", "rete A", "persistenza", "verifica B", "azimut", ""]
+COLONNE = ["ora", "telecamera", "esito", "rete A", "persistenza", "verifica B",
+           "azimut", ""]
+COLONNA_TELECAMERA = 1
 
 # tre esiti dello storico che la fascia di stato non ha: senza, cadevano sul grigio
 COLORE_EVENTO = {
@@ -98,7 +100,7 @@ class ModelloEventi(QAbstractTableModel):
         if ruolo == Qt.DisplayRole:
             return COLONNE[sezione]
         if ruolo == Qt.TextAlignmentRole:
-            if sezione in (2, 3, 4, 5):
+            if sezione in (3, 4, 5, 6):
                 return Qt.AlignVCenter | Qt.AlignRight
             return Qt.AlignVCenter | Qt.AlignLeft
         return None
@@ -109,42 +111,44 @@ class ModelloEventi(QAbstractTableModel):
         e = self._righe[indice.row()]
         col = indice.column()
 
-        if ruolo == Qt.DecorationRole and col == 6:
+        if ruolo == Qt.DecorationRole and col == 7:
             return _miniatura(e.get("evidenza"))
 
-        if ruolo == Qt.SizeHintRole and col == 6:
+        if ruolo == Qt.SizeHintRole and col == 7:
             return QSize(LATO_MINIATURA + 8, int(LATO_MINIATURA * 0.75) + 6)
 
         if ruolo == Qt.DisplayRole:
             if col == 0:
                 return _ora(e.get("istante"))
             if col == 1:
+                return e.get("telecamera") or "—"
+            if col == 2:
                 testo, _classe = etichetta_evento(e)
                 return testo
-            if col == 2:
-                return _numero(e.get("confidenza_a"))
             if col == 3:
+                return _numero(e.get("confidenza_a"))
+            if col == 4:
                 conteggio = e.get("conteggio") or 0
                 if not conteggio:
                     return "—"
                 minuti = round(e.get("minuti") or 0)
                 return f"{conteggio}× / {minuti}′"
-            if col == 4:
-                return _numero(e.get("punteggio_b")) if e.get("punteggio_b") is not None else "—"
             if col == 5:
+                return _numero(e.get("punteggio_b")) if e.get("punteggio_b") is not None else "—"
+            if col == 6:
                 azimut = e.get("azimut")
                 if azimut is None:
                     return "—"
                 return f"{gradi(azimut)}° {bussola(azimut)}"
             return ""
 
-        if ruolo == Qt.ForegroundRole and col == 1:
+        if ruolo == Qt.ForegroundRole and col == 2:
             _testo, classe = etichetta_evento(e)
             token = COLORE_EVENTO.get(
                 classe, str(FASCIA_STILI.get(classe, FASCIA_STILI["fermo"])["colore"]))
             return QColor(getattr(self._palette, token))
 
-        if ruolo == Qt.TextAlignmentRole and col in (2, 3, 4, 5):
+        if ruolo == Qt.TextAlignmentRole and col in (3, 4, 5, 6):
             return Qt.AlignVCenter | Qt.AlignRight
 
         return None

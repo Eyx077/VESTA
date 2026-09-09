@@ -18,7 +18,7 @@ from ..stile import S1, S2, S3, S4, S5, Palette, applica_ombra, spazia
 from ..widget.colonna import Colonna
 from ..widget.cornice import Cornice, RiquadroProporzionato
 from ...config import CARTELLA_DATI
-from ...motore import MotoreVesta
+from ...motore import Supervisore
 
 
 def _dimostrazioni_disponibili() -> List[Tuple[str, int]]:
@@ -87,7 +87,7 @@ def _crea_avviso(testo: str, grave: bool = False) -> QFrame:
 class PaginaSorveglianza(QWidget):
     comandoEseguito = Signal()
 
-    def __init__(self, motore: MotoreVesta, palette: Palette, parent=None) -> None:
+    def __init__(self, motore: Supervisore, palette: Palette, parent=None) -> None:
         super().__init__(parent)
         self._motore = motore
         self._palette = palette
@@ -112,6 +112,16 @@ class PaginaSorveglianza(QWidget):
 
         colonna_sinistra = QVBoxLayout()
         colonna_sinistra.setSpacing(S2)
+        self._riga_telecamera = QWidget()
+        riga_tel = QHBoxLayout(self._riga_telecamera)
+        riga_tel.setContentsMargins(0, 0, 0, 0)
+        riga_tel.setSpacing(S2)
+        riga_tel.addWidget(QLabel("Telecamera", objectName="CardSotto"), 0)
+        self._scelta_telecamera = QComboBox()
+        riga_tel.addWidget(self._scelta_telecamera, 1)
+        self._riga_telecamera.setVisible(False)
+        self._nomi_telecamere: List[str] = []
+        colonna_sinistra.addWidget(self._riga_telecamera, 0)
         self._cornice = Cornice(palette)
         applica_ombra(self._cornice, palette, "md")
         colonna_sinistra.addWidget(RiquadroProporzionato(self._cornice), 1)
@@ -197,6 +207,7 @@ class PaginaSorveglianza(QWidget):
             lambda: self._comando("prova_telegram", lambda: self._motore.notificatore.prova().dettaglio))
         self._btn_dimostrazione.clicked.connect(self._alterna_dimostrazione)
         self._scelta_dimostrazione.currentIndexChanged.connect(self._testo_dimostrazione)
+        self._scelta_telecamera.currentIndexChanged.connect(self._cambia_telecamera)
         self._btn_segnala.clicked.connect(self._inizia_segnalazione)
         self._btn_rifai.clicked.connect(self._rifai_rettangolo)
         self._btn_annulla_segnalazione.clicked.connect(self._chiudi_marcatura)
@@ -213,6 +224,9 @@ class PaginaSorveglianza(QWidget):
         self._striscia.setAccessibleName("Dati del fotogramma")
         self._esito.setAccessibleName("Esito dell'ultimo comando")
         self._scelta_dimostrazione.setAccessibleName("Sequenza di incendio da rigiocare")
+        self._scelta_telecamera.setAccessibleName("Telecamera mostrata")
+        self._scelta_telecamera.setAccessibleDescription(
+            "Cambia quale telecamera si vede: la vigilanza continua su tutte")
         for bottone, aiuto in (
             (self._btn_vigilanza, "Avvia o ferma il ciclo che analizza i fotogrammi"),
             (self._btn_ciclo, "Analizza subito un fotogramma senza aspettare il giro"),
@@ -257,6 +271,30 @@ class PaginaSorveglianza(QWidget):
         worker.segnali.finito.connect(_finito)
         worker.segnali.fallito.connect(_fallito)
         QThreadPool.globalInstance().start(worker)
+
+    def _cambia_telecamera(self) -> None:
+        nome = self._scelta_telecamera.currentData()
+        if nome:
+            self._motore.corrente = nome
+            # la marcatura appartiene al fotogramma di prima: tenerla aperta
+            # manderebbe l'allerta con il rettangolo su un'altra inquadratura
+            self._chiudi_marcatura()
+
+    def _aggiorna_telecamere(self, voci: List[Dict[str, Any]], corrente) -> None:
+        nomi = [str(v.get("nome")) for v in voci if v.get("nome")]
+        if nomi != self._nomi_telecamere:
+            self._nomi_telecamere = nomi
+            self._scelta_telecamera.blockSignals(True)
+            self._scelta_telecamera.clear()
+            for nome in nomi:
+                self._scelta_telecamera.addItem(nome, nome)
+            self._scelta_telecamera.blockSignals(False)
+        self._riga_telecamera.setVisible(len(nomi) > 1)
+        indice = self._scelta_telecamera.findData(corrente)
+        if indice >= 0 and indice != self._scelta_telecamera.currentIndex():
+            self._scelta_telecamera.blockSignals(True)
+            self._scelta_telecamera.setCurrentIndex(indice)
+            self._scelta_telecamera.blockSignals(False)
 
     def _alterna_vigilanza(self) -> None:
         if self._vigilanza_attiva:
@@ -379,6 +417,7 @@ class PaginaSorveglianza(QWidget):
         self._palette = palette
 
     def aggiorna(self, s: Dict[str, Any]) -> None:
+        self._aggiorna_telecamere(s.get("telecamere") or [], s.get("telecamera_corrente"))
         so = s.get("soglie") or {}
         e = s.get("ultimo_evento") or {}
         r7 = s.get("riepilogo") or {}
@@ -400,6 +439,15 @@ class PaginaSorveglianza(QWidget):
         if (s.get("errori_consecutivi") or 0) >= 3:
             avvisi.append((f"<b>Telecamera muta da {s['errori_consecutivi']} cicli:</b> "
                            f"{html.escape(str(s.get('ultimo_errore') or '?'))}", True))
+        for voce in s.get("telecamere") or []:
+            nome = str(voce.get("nome") or "")
+            if nome == s.get("telecamera_corrente"):
+                continue
+            if (voce.get("errori_consecutivi") or 0) >= 3:
+                avvisi.append((f"<b>{html.escape(nome)} muta da "
+                               f"{voce['errori_consecutivi']} cicli:</b> "
+                               f"{html.escape(str(voce.get('ultimo_errore') or '?'))}",
+                               True))
         if s.get("dimostrazione"):
             avvisi.insert(0, (f"<b>DIMOSTRAZIONE in corso &mdash; {s['dimostrazione']}.</b> "
                               "Si sta rigiocando un incendio vero registrato: la "

@@ -1,7 +1,9 @@
 # Project VESTA (Alpha)
 
-Rilevamento precoce di incendi boschivi da telecamera fissa. Un fotogramma al minuto, verifica temporale
-su piu' minuti, allerta su Telegram con la foto e la direzione.
+Rilevamento precoce di incendi boschivi da telecamere fisse -- da una fino a
+sei sulla stessa postazione. Un fotogramma al minuto per telecamera, verifica
+temporale su piu' minuti, allerta su Telegram con la foto, la direzione e il
+nome della telecamera che l'ha vista.
 
 Applicazione desktop. Una versione sola, ~70 MB, gira su qualunque PC —
 niente GPU, niente cloud, niente account da creare.
@@ -64,8 +66,10 @@ chi tocca il codice, non a chi apre il menu in sede, e quindi non ci sono
 dentro.
 
 La prima volta si sceglie **3**, poi **1**. Si apre una finestra sua — non una
-scheda del browser. Impostazioni → indirizzo RTSP della telecamera, token del
-bot Telegram, salva.
+scheda del browser. Impostazioni → Telecamere: indirizzo RTSP, campo visivo e
+azimut; poi il token del bot Telegram, salva. Se la postazione ha piu' di una
+telecamera, *Aggiungi* e si ripete: ognuna ha la sua sorgente, la sua
+calibrazione e le sue zone da ignorare, le soglie valgono per tutte.
 
 Da terminale c'e' un comando solo, con i suoi sottocomandi:
 
@@ -101,6 +105,23 @@ con i pesi `rapid-raccoon`:
 Meno del 2% del minuto. Un PC del 2014 ha core piu' lenti — diciamo quattro
 volte — e siamo comunque a ~4 secondi su 60.
 
+Quei numeri sono su 1280x720. Il costo del tiling cresce col numero di tasselli:
+sui fotogrammi FIgLib da 3072x2048 sono **2,6 s contro 0,20 s**, tredici volte.
+
+**E il tiling non e' gratis nemmeno in precisione.** Misurato su 18 sequenze
+FIgLib (`strumenti/`, soglia 0,05, K=3):
+
+| | rileva | ritardo medio | falsi su cielo pulito |
+|---|---:|---:|---:|
+| con tiling | 17/18 | 3,7 min | 27 fotogrammi |
+| a inquadratura intera | 16/18 | 4,1 min | **10 fotogrammi** |
+
+Un incendio in piu' e mezzo minuto prima, pagati con quasi il triplo dei falsi
+positivi su cielo pulito e tredici volte il calcolo. Non e' la vittoria netta
+che questo README ha dichiarato per un anno senza misurarla: e' un compromesso,
+e su una postazione che deve restare credibile i falsi positivi pesano di piu'.
+Chi lo tiene acceso sappia che sta comprando quel mezzo minuto a quel prezzo.
+
 C'era anche un profilo con PyTorch + CUDA + Ultralytics. Costava 2,5 GB di
 dipendenze invece di 70 MB, due percorsi di codice da provare invece di uno, e
 la licenza **AGPL-3.0** di Ultralytics addosso al progetto — per guadagnare
@@ -124,7 +145,7 @@ una volta ogni tanto. E' la ragione per cui in sede non serve comprare niente.
      │
      ▼
    FILTRO DI PERSISTENZA — K rilevazioni su N minuti NELLA STESSA ZONA
-     │                     (predefinito: 3 su 10)
+     │                     (predefinito: 6 su 10)
      ▼
    Modello B — verifica temporale: cresce? sale? resta ancorata a terra?
      │          bordi morbidi? la variazione e' locale o e' tutto il frame?
@@ -140,15 +161,31 @@ fotogrammi al minuto.
 **Perche' il filtro di persistenza e' il pezzo piu' importante.** Una telecamera
 produce 1440 fotogrammi al giorno. Con l'1% di falsi positivi per fotogramma
 sono 14 allarmi falsi al giorno, e la squadra smette di guardare il telefono in
-una settimana. Con K=3 su N=10 e ancoraggio spaziale servono tre errori
+una settimana. Con K=6 su N=10 e ancoraggio spaziale servono sei errori
 indipendenti nella stessa cella entro dieci minuti: la probabilita' crolla di
-circa tre ordini di grandezza. Costa (K−1) minuti di ritardo, che su un
-incendio boschivo non cambiano niente.
+ordini di grandezza. Costa (K−1) minuti di ritardo, che su un incendio
+boschivo non cambiano niente.
+
+**E dove il filtro di persistenza non protegge affatto.** Quel calcolo vale per
+errori *indipendenti*. Un sasso, un cespuglio, un tetto che la rete sbaglia a
+classificare non sono indipendenti: sono lo stesso errore, nello stesso punto,
+tutte le volte. La persistenza non li scarta — li conferma. Contro quelli
+servono due regole diverse, e ci sono: un gruppo di riquadri che dopo K minuti
+si sovrappongono ancora al 92% viene scartato come oggetto fermo (il fumo cambia
+forma a ogni fotogramma, sempre), e la verifica fisica quando dice "nella zona
+non si muove niente" ha diritto di veto che nessuna scadenza scavalca.
 
 **Perche' il Modello B non e' una seconda rete.** Due reti addestrate sugli
 stessi dati sbagliano insieme: la "doppia conferma" vale molto meno di quanto
 sembri. Il Modello B guarda una grandezza diversa — l'evoluzione geometrica
 della regione — quindi i suoi errori sono davvero scorrelati.
+
+**Perche' il Modello B non puo' vietare per sempre.** Se la persistenza ha gia'
+confermato per cinque minuti di fila e B continua a non essere d'accordo,
+l'allerta parte lo stesso, dichiarando che la verifica fisica non ha confermato:
+su un pennacchio lontano e lento la geometria puo' restare sotto soglia per
+mezz'ora, e un veto senza scadenza vuol dire un incendio perso in silenzio. La
+scadenza si regola in Impostazioni, e a zero B torna a poter vietare per sempre.
 
 ---
 
@@ -261,13 +298,27 @@ tua nebbia e i tuoi camini.
 Ogni allerta riporta la direzione bussola della colonna. Per una squadra
 "fumo a 212°, SSO" vale dieci volte piu' di una foto.
 
+Non e' una posizione, ed e' importante non farlo sembrare: un angolo da un
+punto e' una **semiretta**, il fuoco ci sta sopra a distanza ignota. Il
+messaggio porta il **settore** fra i due bordi del riquadro («fra 208° e 216°»,
+che e' quello che VESTA sa davvero) e, se le coordinate della telecamera sono
+nelle Impostazioni, il link alla mappa del punto di vista. Niente altro: un
+punto a una distanza scelta a caso, su una mappa, si legge come l'incendio.
+
+Per una posizione vera servirebbe o una seconda postazione lontana chilometri
+(a pochi metri di distanza le due direzioni differiscono di un decimo di grado,
+cioe' meno dell'errore di calibrazione) oppure un modello del terreno e una
+calibrazione verticale che oggi VESTA non ha.
+
 Si calibra una volta: punta due riferimenti noti sull'orizzonte, misurane la
 direzione con una bussola, e ricava campo visivo e azimut del centro.
-Impostazioni → Geometria.
+Impostazioni → Telecamere, telecamera per telecamera.
 
 Con **due** telecamere in punti diversi, l'intersezione dei due azimut ti da'
 la posizione dell'incendio — e la conferma piu' solida che esista, perche' due
-telecamere non condividono ne' l'ottica ne' gli artefatti.
+telecamere non condividono ne' l'ottica ne' gli artefatti. VESTA le fa girare
+insieme, una per thread, ma l'intersezione la fa ancora la persona che legge i
+due messaggi: non c'e' triangolazione automatica.
 
 ---
 

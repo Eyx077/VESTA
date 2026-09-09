@@ -52,8 +52,9 @@ def rigioca(cartella: Path, rilevatore, config: Config) -> List[dict]:
         soglia_modello_a=config.soglia_modello_a,
         soglia_verifica=config.soglia_verifica_b,
         k=config.persistenza_k, n=config.persistenza_n,
-        maschera=MascheraStatica(config.zone_ignorate),
-        fov_gradi=config.fov_gradi, azimut_centro=config.azimut_centro,
+        maschera=MascheraStatica(config.telecamere[0].zone_ignorate),
+        fov_gradi=config.telecamere[0].fov_gradi,
+        azimut_centro=config.telecamere[0].azimut_centro,
         lato_analisi=config.lato_analisi_effettivo(),
     )
     t0 = datetime(2026, 1, 1, 0, 0, 0)
@@ -127,7 +128,7 @@ def griglia(cartella_incendio: Path, cartella_negativo: Path, config: Config,
             rilevatore, ignizione: Optional[int] = None) -> List[dict]:
     righe = []
     for k, n, soglia_b in itertools.product((2, 3, 4), (5, 10, 15), (0.45, 0.55, 0.65)):
-        prova = replace(config, zone_ignorate=deepcopy(config.zone_ignorate),
+        prova = replace(config, telecamere=deepcopy(config.telecamere),
                         persistenza_k=k, persistenza_n=n, soglia_verifica_b=soglia_b)
         inc = misura(rigioca(cartella_incendio, rilevatore, prova), ignizione)
         neg = misura(rigioca(cartella_negativo, rilevatore, prova), None)

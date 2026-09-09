@@ -79,13 +79,16 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     volutamente <b>bassa</b>: da sola sbaglierebbe spesso.</p>
     <p><b>Passo 2 &mdash; la persistenza.</b> Una rilevazione isolata non vale
     niente. VESTA divide l'immagine in una griglia e pretende <b>K rilevazioni
-    entro N minuti nella stessa cella</b> (di serie: 3 su 10 minuti). Un
-    riflesso, un uccello, un pulviscolo non tornano nello stesso punto per tre
+    entro N minuti nella stessa cella</b> (di serie: 6 su 10 minuti). Un
+    riflesso, un uccello, un pulviscolo non tornano nello stesso punto per sei
     minuti. Un pennacchio si'.</p>
     <p><b>Passo 3 &mdash; la verifica fisica.</b> Il fumo si comporta in un
     modo solo: <b>sale e cresce</b>. Una nuvola trasla, un'ombra scorre, un
     riflesso lampeggia. VESTA confronta i fotogrammi accumulati e da' un
-    punteggio a questo comportamento. Se non lo trova, ferma l'allerta.</p>
+    punteggio a questo comportamento. Se non lo trova ferma l'allerta, ma non
+    per sempre: se la persistenza continua a confermare per la durata scritta
+    in Impostazioni (di serie cinque minuti), l'allerta parte lo stesso e
+    dice a chi la riceve che la verifica fisica non era d'accordo.</p>
     {_rilievo(p, "Per questo <b>non si alza la soglia del singolo "
                  "fotogramma</b> per ridurre i falsi allarmi: a decidere e' "
                  "l'aggregazione nel tempo. Alzare la soglia toglierebbe solo "
@@ -158,12 +161,15 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <h3><a name="g5"></a>5. Prima accensione</h3>
     <ol>
       <li>Attacca la telecamera alla rete e trova il suo indirizzo IP.</li>
-      <li>In <b>Impostazioni &rarr; Postazione e sorgente</b> scrivi
+      <li>In <b>Impostazioni &rarr; Telecamere</b> scegli la telecamera e scrivi
       <code>rtsp://utente:password@INDIRIZZO:554/h264Preview_01_main</code>.
       Il <code>_main</code> e' il flusso a piena risoluzione: e' quello che
       serve. Il <code>_sub</code> e' ridotto, butteresti via i pixel.</li>
       <li>Se non si connette, prova lo stesso indirizzo in VLC. Se non va in
       VLC non e' colpa di VESTA.</li>
+      <li>Se sai le coordinate della telecamera, mettile: l'allerta portera'
+      il link alla mappa e la direzione. Restano una direzione, non la
+      posizione del fuoco -- la distanza VESTA non la sa.</li>
       <li><b>Calibra la geometria</b> (campo visivo e azimut del centro).
       Senza calibrazione l'allerta indica una direzione bussola sbagliata, ed
       e' peggio che non indicarla. Si fa una volta: punta due riferimenti noti
@@ -171,6 +177,9 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       numeri.</li>
       <li>Disegna le zone da ignorare su camini, case e strade bianche:
       risparmiano mesi di falsi allarmi.</li>
+      <li>Se la postazione ne ha piu' d'una, <b>Aggiungi</b> in Impostazioni
+      &rarr; Telecamere e ripeti da capo: sorgente, calibrazione e zone sono
+      di ogni telecamera, le soglie valgono per tutte.</li>
     </ol>
     """
 

@@ -2,7 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-VESTA rileva fumo da incendio boschivo da una telecamera fissa. Python + PySide6,
+VESTA rileva fumo da incendio boschivo da telecamere fisse (fino a sei sulla
+stessa postazione). Python + PySide6,
 Windows, CPU (ONNX). Il `README.md` spiega il progetto; qui ci sono i comandi e
 le trappole.
 
@@ -23,7 +24,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `43 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `60 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -50,8 +51,15 @@ motore.py      MotoreVesta._un_ciclo -> storico SQLite -> pausa admin -> cooldow
 notifiche.py   CodaInvio -> Telegram, su un thread suo
 ```
 
-Il motore gira in un thread proprio; l'interfaccia (`vesta/nativa/`) non lo chiama
-mai direttamente ma legge `motore.istantanea()`, un dizionario. I comandi lenti
+Un `MotoreVesta` per telecamera, ognuno nel suo thread -- una telecamera morta
+costa fino a 66 s in `leggi()` e bloccherebbe le altre. Sopra c'e' `Supervisore`
+(`motore.py`), che possiede storico, coda, rilevatore e le incombenze quotidiane
+(potatura, memoria, battito): **un solo rilevatore ONNX per tutti**, dietro
+`_lucchetto_rilevatore`, perche' la sessione non e' rientrante e la RAM non va
+moltiplicata. L'interfaccia parla solo col `Supervisore`.
+
+L'interfaccia (`vesta/nativa/`) non chiama mai il motore
+direttamente ma legge `istantanea()`, un dizionario. I comandi lenti
 dell'interfaccia passano da `ComandoWorker` (`nativa/lavoro.py`).
 
 `vesta/nativa/` e' PySide6 puro: `app.py` (avvio, mutex di istanza singola, QSS),
@@ -97,6 +105,37 @@ in `_in_volo` e li congeda solo al giro d'evento successivo. Una prova lo verifi
 
 **Qt: `setStyle("Fusion")` prima del QSS**, altrimenti su Windows meta' foglio di
 stile viene ignorato (`nativa/app.py`).
+
+**Il tiling non e' una vittoria netta, e' un compromesso misurato.** Su 18
+sequenze FIgLib: +1 incendio su 18 e -0,4 min di ritardo, contro 2,7 volte i
+falsi positivi su cielo pulito e 13 volte il costo (2,6 s contro 0,20 s su
+3072x2048). Il default resta acceso, ma chi cita il tiling nei documenti citi
+questi numeri, non la vecchia frase "vede molto meglio il fumo lontano", che
+non era stata misurata.
+
+**La persistenza non protegge da un falso positivo FERMO: lo premia.** Il filtro
+K-di-N esiste contro il rumore transitorio; un sasso o un cespuglio centrano la
+stessa cella tutte le volte. Le due difese sono in `temporale.py`: `_immobile()`
+scarta un gruppo di riquadri che dopo K minuti si sovrappongono ancora al 92%
+(il fumo cambia forma a ogni fotogramma, sempre), e la scadenza della verifica B
+**non scatta quando B e' `statico`** -- B a zero per "variazione troppo piccola"
+non e' indecisione, e' un no. Chi tocca la scadenza deve tenere separate le due
+cose, o l'allerta riparte sui cespugli. Due prove lo verificano, e la prova
+vecchia della scadenza girava su un riquadro immobile: era quello il difetto.
+
+**La telecamera non e' piu' un campo di `Config`.** C'e' `telecamere: List[Telecamera]`
+(nome, sorgente, attiva, fov, azimut, zone); `_da_file` migra un `config.json`
+vecchio coi campi piatti, e il nome della telecamera finisce in un nome di file
+(`_nome_file`) e in una colonna dello storico aggiunta con `ALTER TABLE`. La
+fascia di stato mostra la telecamera **peggiore** (`stato_postazione`), non quella
+selezionata.
+
+**L'allerta non puo' dire dov'e' il fuoco.** `Telecamera` porta
+`latitudine`/`longitudine` (`Optional`, mai 0.0: (0, 0) e' un punto vero
+nell'oceano) e il messaggio Telegram ne fa il link al punto di vista, piu' il
+settore fra i bordi del riquadro. Un angolo da un punto solo non e' una
+posizione: qualunque coordinata *sulla* direzione sarebbe una distanza
+inventata, e su una mappa si legge come il fuoco. Una prova lo vieta.
 
 **`Config` e' un dataclass** (`vesta/config.py`). `_da_file` scarta le chiavi
 sconosciute, il salvataggio e' atomico con `.bak`. `MotoreVesta.applica_config`

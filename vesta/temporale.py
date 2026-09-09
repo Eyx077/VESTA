@@ -16,8 +16,9 @@ import numpy as np
 
 
 FINESTRA_MINUTI = 12
-PERSISTENZA_K = 3
+PERSISTENZA_K = 6
 PERSISTENZA_N = 10
+SCADENZA_VERIFICA_B = 5
 GRIGLIA_COLONNE = 16
 GRIGLIA_RIGHE = 9
 RAGGIO_CELLE = 1
@@ -26,6 +27,7 @@ RITARDO_RIFERIMENTO = 4
 SOGLIA_DESATURAZIONE = 12
 SOGLIA_LUMINANZA = 8
 AREA_MINIMA_FRAZIONE = 0.004
+SOVRAPPOSIZIONE_IMMOBILE = 0.92
 RIF_VARIANZA_LAPLACIANO = 180.0
 PESI_VERIFICA = {
     "crescita": 0.28,
@@ -66,6 +68,7 @@ class EsitoPersistenza:
     bbox_unione: Optional[Tuple[int, int, int, int]]
     minuti_dal_primo: float
     istanti: List[datetime] = field(default_factory=list)
+    immobile: bool = False
 
     def descrizione(self) -> str:
         if self.cella is None:
@@ -82,6 +85,7 @@ class EsitoTemporale:
     metriche: Dict[str, float]
     motivo: str = ""
     area_frazione: float = 0.0
+    statico: bool = False
 
     @property
     def confidenza(self) -> float:
@@ -195,6 +199,25 @@ def _celle_vicine(a: Tuple[int, int], b: Tuple[int, int], raggio: int) -> bool:
     return abs(a[0] - b[0]) <= raggio and abs(a[1] - b[1]) <= raggio
 
 
+def _sovrapposizione(a, b) -> float:
+    x1, y1 = max(a[0], b[0]), max(a[1], b[1])
+    x2, y2 = min(a[2], b[2]), min(a[3], b[3])
+    dentro = max(0, x2 - x1) * max(0, y2 - y1)
+    unione = ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - dentro)
+    return dentro / float(unione) if unione > 0 else 0.0
+
+
+# il fumo cambia forma a ogni fotogramma, sempre. Un riquadro che dopo K minuti
+# e' ancora lo stesso e' un sasso, un cespuglio, un tetto: la persistenza da sola
+# non li scarta, anzi li premia -- centrano la stessa cella tutte le volte
+def _immobile(riquadri: Sequence[Tuple[int, int, int, int]]) -> bool:
+    riquadri = [r for r in riquadri if r]
+    if len(riquadri) < 3:
+        return False
+    return all(_sovrapposizione(riquadri[0], r) >= SOVRAPPOSIZIONE_IMMOBILE
+               for r in riquadri[1:])
+
+
 class FiltroPersistenza:
     def __init__(self, k: int = PERSISTENZA_K, n: int = PERSISTENZA_N, raggio: int = RAGGIO_CELLE) -> None:
         self.k = k
@@ -221,6 +244,7 @@ class FiltroPersistenza:
         durata = (istanti[-1] - istanti[0]).total_seconds() / 60.0
         unione = _unione_bbox([c.bbox for c in migliore])
         return EsitoPersistenza(
+            immobile=conteggio >= self.k and _immobile([c.bbox for c in migliore]),
             confermato=conteggio >= self.k,
             conteggio=conteggio,
             richiesti=self.k,
@@ -286,7 +310,8 @@ class VerificatoreTemporale:
         frazione = aree[-1] / area_roi
         if frazione < AREA_MINIMA_FRAZIONE:
             return EsitoTemporale(
-                0.0, {"area": frazione}, "variazione troppo piccola: rumore", frazione
+                0.0, {"area": frazione}, "variazione troppo piccola: rumore",
+                frazione, statico=True
             )
 
         metriche = {
@@ -523,6 +548,7 @@ class PipelineTemporale:
         azimut_centro: float = AZIMUT_CENTRO_GRADI,
         finestra_minuti: int = FINESTRA_MINUTI,
         lato_analisi: int = 960,
+        scadenza_verifica: int = SCADENZA_VERIFICA_B,
     ) -> None:
         self.buffer = BufferTemporale(capienza=finestra_minuti, lato_analisi=lato_analisi)
         self.fov_gradi = fov_gradi
@@ -531,6 +557,8 @@ class PipelineTemporale:
         self.verificatore = VerificatoreTemporale()
         self.soglia_modello_a = soglia_modello_a
         self.soglia_verifica = soglia_verifica
+        self.scadenza_verifica = scadenza_verifica
+        self._consecutivi = 0
         self.maschera = maschera or MascheraStatica()
 
     def passo(self, istante: datetime, frame: "np.ndarray", risultato_a: Any = None) -> Dict[str, Any]:
@@ -539,28 +567,55 @@ class PipelineTemporale:
 
         if campione.bbox and self.maschera.contiene(campione.bbox, campione.frame.shape):
             campione.bbox, campione.cella = None, None
+            self._consecutivi = 0
             return self._esito("mascherato", campione, forma_piena=forma)
 
         persistenza = self.filtro.valuta(self.buffer)
+        if persistenza.immobile:
+            self._consecutivi = 0
+            return self._esito("oggetto_fermo", campione, forma_piena=forma,
+                               persistenza=persistenza)
         if not persistenza.confermato:
+            self._consecutivi = 0
             return self._esito("in_osservazione", campione, forma_piena=forma,
                                persistenza=persistenza)
 
+        self._consecutivi += 1
         temporale = self.verificatore.verifica(self.buffer, roi=persistenza.bbox_unione)
-        if temporale.punteggio < self.soglia_verifica:
+        if temporale.punteggio >= self.soglia_verifica:
+            return self._esito("allerta", campione, forma_piena=forma,
+                               persistenza=persistenza, temporale=temporale,
+                               allerta=True, b_daccordo=True)
+
+        # B a zero perche' nella zona non si muove NIENTE non e' indecisione:
+        # e' un no, ed e' l'unica difesa contro un falso positivo fermo. La
+        # scadenza vale solo quando B ha misurato e non si e' convinto
+        if temporale.statico:
+            self._consecutivi = 0
             return self._esito("scartato_da_B", campione, forma_piena=forma,
                                persistenza=persistenza, temporale=temporale)
 
-        return self._esito("allerta", campione, forma_piena=forma,
-                           persistenza=persistenza, temporale=temporale, allerta=True)
+        # il fumo non deve aspettare che B si convinca: dopo tanti cicli di
+        # persistenza confermata di fila, B puo' solo aver ritardato l'allerta
+        if self.scadenza_verifica and self._consecutivi >= self.scadenza_verifica:
+            return self._esito("allerta_per_scadenza", campione, forma_piena=forma,
+                               persistenza=persistenza, temporale=temporale, allerta=True)
+
+        return self._esito("scartato_da_B", campione, forma_piena=forma,
+                           persistenza=persistenza, temporale=temporale)
 
     def _esito(self, stato, campione, *, forma_piena, persistenza=None,
-               temporale=None, allerta=False) -> Dict[str, Any]:
+               temporale=None, allerta=False, b_daccordo=False) -> Dict[str, Any]:
         bbox = (persistenza.bbox_unione if persistenza else None) or campione.bbox
         bbox = _riporta_bbox(bbox, campione.frame.shape[1], forma_piena[1])
         larghezza = forma_piena[1]
         azimut = azimut_da_x((bbox[0] + bbox[2]) / 2.0, larghezza,
                              self.fov_gradi, self.azimut_centro) if bbox else None
+        # i due bordi del riquadro: e' il settore che VESTA sa davvero, il
+        # centro da solo si legge come una precisione che non c'e'
+        settore = [round(azimut_da_x(x, larghezza, self.fov_gradi,
+                                     self.azimut_centro), 1)
+                   for x in (bbox[0], bbox[2])] if bbox else None
         return {
             "stato": stato,
             "allerta": allerta,
@@ -568,12 +623,16 @@ class PipelineTemporale:
             "confidenza_a": campione.confidenza,
             "bbox": bbox,
             "azimut": round(azimut, 1) if azimut is not None else None,
+            "azimut_min": settore[0] if settore else None,
+            "azimut_max": settore[1] if settore else None,
             "persistenza": persistenza.descrizione() if persistenza else "n/d",
             "conteggio": persistenza.conteggio if persistenza else 0,
             "verifica_b": temporale.riassunto() if temporale else "n/d",
             "punteggio_b": temporale.punteggio if temporale else 0.0,
             "metriche_b": temporale.metriche if temporale else {},
             "motivo_b": temporale.motivo if temporale else "",
+            "b_daccordo": b_daccordo,
+            "consecutivi": self._consecutivi,
             "minuti_persistenza": persistenza.minuti_dal_primo if persistenza else 0.0,
             "forma": tuple(forma_piena[:2]),
         }

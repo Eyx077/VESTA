@@ -76,12 +76,19 @@ def stato_operativo(s: Dict[str, Any]) -> Operativo:
             pass
 
     e_allerta = bool(e.get("allerta")) or e.get("stato") in (
-        "allerta", "allerta sospesa", "watchdog_allerta")
+        "allerta", "allerta_per_scadenza", "allerta sospesa", "watchdog_allerta")
 
     if e_allerta or in_cooldown:
         azimut: Optional[float] = e.get("azimut")
         dove = (f"verso {gradi(azimut)}° ({bussola(azimut)})"
                 if azimut is not None else "nel settore sorvegliato")
+        # un'allerta portata dalla sola persistenza vale meno di una che ha
+        # convinto anche la verifica fisica: chi guarda deve saperlo
+        if (e.get("stato") in ("allerta_per_scadenza", "in_cooldown", "sospeso_admin")
+                and e.get("b_daccordo") is False and (e.get("conteggio") or 0)):
+            return Operativo("allerta", "ALLERTA",
+                              f"fumo persistente {dove}, ma la verifica fisica non "
+                              f"l'ha confermato. Guarda la foto prima di decidere.")
         return Operativo("allerta", "ALLERTA",
                           f"fumo confermato {dove}. Guarda la foto, verifica, poi decidi.")
 
@@ -99,10 +106,35 @@ def stato_operativo(s: Dict[str, Any]) -> Operativo:
     return Operativo("calmo", "CALMO", "nessun fumo persistente nel settore sorvegliato")
 
 
+# quale telecamera vince la fascia: un'allerta batte un guasto, un guasto batte
+# il silenzio. Chi guarda deve vedere la peggiore, non quella che ha selezionato
+_GRAVITA = {"allerta": 0, "guasto": 1, "fermo": 2, "sospeso": 3, "osserva": 4, "calmo": 5}
+
+
+def stato_postazione(s: Dict[str, Any]) -> Operativo:
+    voci = [v for v in (s.get("telecamere") or []) if v.get("nome")]
+    if len(voci) < 2:
+        return stato_operativo(s)
+    peggiore: Optional[Operativo] = None
+    nome_peggiore = ""
+    for voce in voci:
+        op = stato_operativo(voce)
+        if peggiore is None or _GRAVITA.get(op.classe, 9) < _GRAVITA.get(peggiore.classe, 9):
+            peggiore, nome_peggiore = op, str(voce.get("nome"))
+    if peggiore is None:
+        return stato_operativo(s)
+    quiete = sum(1 for v in voci if stato_operativo(v).classe == peggiore.classe)
+    coda = f" (e altre {quiete - 1})" if quiete > 1 else ""
+    return Operativo(peggiore.classe, peggiore.parola,
+                     f"{nome_peggiore}{coda}: {peggiore.spiega}")
+
+
 ETICHETTE_EVENTO = {
     "allerta":          ("ALLERTA", "allerta"),
+    "allerta_per_scadenza": ("ALLERTA (senza verifica fisica)", "allerta"),
     "in_cooldown":      ("allerta gia' inviata", "cooldown"),
     "scartato_da_B":    ("fermato dalla verifica", "scarto"),
+    "oggetto_fermo":    ("oggetto fermo, non fumo", "scarto"),
     "in_osservazione":  ("in osservazione", "osserva"),
     "mascherato":       ("zona ignorata", "scarto"),
     "sospeso_admin":    ("sospeso", "sospeso"),

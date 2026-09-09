@@ -21,7 +21,7 @@ from .stile import (
     S1, S2, S5, S6, S7, Tipografia, foglio_qss, palette_preferita, spazia,
 )
 from .widget.fascia_stato import FasciaStato
-from ..motore import MotoreVesta
+from ..motore import Supervisore
 
 PERIODO_STATO_MS = 3000
 PERIODO_FRAME_MS = 5000
@@ -44,7 +44,7 @@ def _ora(iso: Optional[str]) -> str:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, motore: MotoreVesta, tipografia: Tipografia, parent=None) -> None:
+    def __init__(self, motore: Supervisore, tipografia: Tipografia, parent=None) -> None:
         super().__init__(parent)
         self._motore = motore
         self._tipografia = tipografia
@@ -187,7 +187,7 @@ class MainWindow(QMainWindow):
 
     def _aggiorna_stato(self) -> None:
         s = self._motore.istantanea()
-        op = statomod.stato_operativo(s)
+        op = statomod.stato_postazione(s)
         ora_testo = f"ultimo fotogramma {_ora(s.get('anteprima_ora'))}" if s.get("anteprima_ora") else ""
         self._fascia.aggiorna(op, ora_testo)
         self._etichetta_postazione.setText(s.get("postazione") or self._motore.config.postazione)

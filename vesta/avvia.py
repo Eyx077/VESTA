@@ -16,6 +16,8 @@ import json
 import sys
 
 from . import config as cfgmod
+from dataclasses import replace
+
 from .config import Config
 
 
@@ -45,7 +47,11 @@ def main(argv=None) -> int:
         return 0
 
     config = Config.carica()
-    if args.sorgente:    config.sorgente = args.sorgente
+    if args.sorgente:
+        # --sorgente non aggiunge una telecamera: le sostituisce tutte, o una prova
+        # continuerebbe a interrogare le telecamere vere della postazione
+        config.telecamere = [replace(config.telecamere[0], sorgente=args.sorgente,
+                                     attiva=True)]
     if args.postazione:  config.postazione = args.postazione
 
     from .nativa import app as nativa_app

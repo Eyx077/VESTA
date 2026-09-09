@@ -148,10 +148,11 @@ def _bbox_coordinate():
 def _catena():
     import time
     import vesta.motore as motoremod
-    from vesta.config import Config
+    from vesta.config import Config, Telecamera
     from vesta.motore import MotoreVesta
     from vesta.rilevatori import costruisci_rilevatore
-    c = Config(sorgente="sintetica", soglia_modello_a=0.30, tiling=False,
+    c = Config(telecamere=[Telecamera(sorgente="sintetica")],
+               soglia_modello_a=0.30, tiling=False,
                soglia_verifica_b=0.45, persistenza_k=3, persistenza_n=10)
     m = MotoreVesta(c)
     originale = motoremod.costruisci_rilevatore
@@ -196,7 +197,7 @@ else:
     def _catena_incendio_vero():
         import shutil
         import time
-        from vesta.config import Config
+        from vesta.config import Config, Telecamera
         from vesta.motore import MotoreVesta
 
         cartella, ignizione = _finestra_figlib()
@@ -210,8 +211,8 @@ else:
         for i, f in enumerate(finestra):
             shutil.copy2(f, temporanea / f"{i:03d}.jpg")
 
-        c = Config(sorgente=str(temporanea), invio_reale=False,
-                   persistenza_k=3, persistenza_n=10)
+        c = Config(telecamere=[Telecamera(sorgente=str(temporanea))],
+                   invio_reale=False, persistenza_k=3, persistenza_n=10)
         m = MotoreVesta(c)
         m.avvia()
         try:
@@ -432,12 +433,13 @@ def _notifiche():
 
 @prova("configurazione: un file rovinato non fa perdere la calibrazione")
 def _config_atomica():
-    from vesta.config import Config
+    from vesta.config import Config, Telecamera
     base = Path(os.environ["VESTA_DATI"]) / "prova-atomica"
     base.mkdir(exist_ok=True)
     f = base / "config.json"
 
-    c = Config(postazione="sez. C.M.", telegram_token="segreto", azimut_centro=212.0)
+    c = Config(postazione="sez. C.M.", telegram_token="segreto",
+               telecamere=[Telecamera(azimut_centro=212.0)])
     c.salva(f)
     assert not f.with_name(f.name + ".tmp").exists(), "il file temporaneo e' rimasto li'"
     c.postazione = "sez. C.M. 2"
@@ -448,8 +450,9 @@ def _config_atomica():
     f.write_text('{"postazione": "Come', encoding="utf-8")
     riletta = Config.carica(f)
     assert riletta.telegram_token == "segreto", "token perso"
-    assert riletta.azimut_centro == 212.0, "azimut di calibrazione perso"
-    assert Config._da_file(f).azimut_centro == 212.0, "il file non e' stato risanato"
+    assert riletta.telecamere[0].azimut_centro == 212.0, "azimut di calibrazione perso"
+    assert Config._da_file(f).telecamere[0].azimut_centro == 212.0, \
+        "il file non e' stato risanato"
 
 
 @prova("archivio: le foto degli scarti si campionano, le allerte no")
@@ -526,26 +529,29 @@ def _coda_invio():
         coda.ferma()
 
 
+def _motore_finto(errori: int = 0, ultimo=None, nome: str = "Telecamera 1"):
+    return type("MotoreFinto", (), {
+        "errori_consecutivi": errori, "ultimo_errore": ultimo, "cicli": 0,
+        "telecamera": type("TelecameraFinta", (), {"nome": nome})(),
+    })()
+
+
 @prova("battito: un messaggio al giorno a ora fissa, e non due")
 def _battito():
-    import threading
     from datetime import datetime, timedelta
     from vesta.config import Config
-    from vesta.motore import MotoreVesta, Storico
+    from vesta.motore import Storico, Supervisore
     from vesta.notifiche import CodaInvio, NotificatoreTelegram
 
     c = Config(battito=True, battito_ora=8)
-    m = MotoreVesta.__new__(MotoreVesta)
-    m.config = c
+    m = Supervisore.__new__(Supervisore)
+    m._config = c
     m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-battito.db")
     m.notificatore = NotificatoreTelegram(postazione="sez. C.M.")
     m.coda = CodaInvio(m.notificatore)
-    m.errori_consecutivi = 0
-    m.ultimo_errore = None
-    m.eventi_recenti = []
+    m.motori = {"Telecamera 1": _motore_finto()}
     m.memoria_mb = 0.0
     m._memoria_avvio = 0.0
-    m._lucchetto = threading.Lock()
     partiti = []
     m.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
 
@@ -562,8 +568,7 @@ def _battito():
     assert battuta((giorno + timedelta(days=1)).replace(hour=8)) == 1, "saltato il giorno dopo"
     assert battuta((giorno + timedelta(days=2)).replace(hour=8), simulato=True) == 0
 
-    m.errori_consecutivi = 47
-    m.ultimo_errore = "timeout RTSP"
+    m.motori = {"Telecamera 1": _motore_finto(47, "timeout RTSP")}
     battuta((giorno + timedelta(days=2)).replace(hour=9))
     assert partiti[-1]["battito_ok"] is False, "battito 'tutto regolare' con la camera muta"
     assert "47" in partiti[-1]["battito"], partiti[-1]["battito"]
@@ -727,9 +732,8 @@ def _tempo_tutti_i_tile():
 
 @prova("memoria: si misura davvero, e la salita si vede nel battito")
 def _memoria_processo():
-    import threading
     from vesta.config import Config, memoria_processo_mb
-    from vesta.motore import MotoreVesta
+    from vesta.motore import Supervisore
 
     mb = memoria_processo_mb()
     assert mb > 5.0, (
@@ -737,17 +741,15 @@ def _memoria_processo():
         f"questa macchina, e una perdita non si vedrebbe mai")
 
     def righe_battito(adesso_mb, avvio_mb):
-        m = MotoreVesta.__new__(MotoreVesta)
-        m.config = Config()
-        m.errori_consecutivi = 0
-        m.ultimo_errore = None
+        m = Supervisore.__new__(Supervisore)
+        m._config = Config()
+        m.motori = {"Telecamera 1": _motore_finto()}
         m.memoria_mb = adesso_mb
         m._memoria_avvio = avvio_mb
-        m._lucchetto = threading.RLock()
         registrati = []
-        m._registra = registrati.append
         m.storico = type("S", (), {
             "ultimo_istante": lambda self, stato: None,
+            "registra": lambda self, evento: registrati.append(evento),
             "riepilogo": lambda self, giorni=7: {"cicli": 1440, "allerte": 0},
         })()
         inviati = []
@@ -770,13 +772,13 @@ def _memoria_processo():
 
 @prova("dimostrazione: la sorgente finta vive in RAM, non nella configurazione")
 def _dimostrazione():
-    from vesta.config import Config
+    from vesta.config import Telecamera
     from vesta.motore import MotoreVesta
 
     m = MotoreVesta.__new__(MotoreVesta)
-    m.config = Config(sorgente="rtsp://camera/stream")
+    m.telecamera = Telecamera(sorgente="rtsp://camera/stream")
     m._sorgente_dimostrazione = "C:/VESTA-dati/figlib/20160604_FIRE_rm-n-mobo-c"
-    assert m.config.sorgente == "rtsp://camera/stream", \
+    assert m.telecamera.sorgente == "rtsp://camera/stream", \
         "la dimostrazione ha riscritto la sorgente configurata"
 
 
@@ -813,10 +815,11 @@ def _output_riga_per_riga():
 
 @prova("zone da ignorare: un disegno storto non puo' accecare VESTA")
 def _zone_valide():
-    from vesta.config import Config
+    from vesta.config import Config, Telecamera
 
     buona = [[[0.1, 0.1], [0.4, 0.1], [0.4, 0.3], [0.1, 0.3]]]
-    assert not Config(zone_ignorate=buona).errori(), "un rettangolo normale rifiutato"
+    assert not Config(telecamere=[Telecamera(zone_ignorate=buona)]).errori(), \
+        "un rettangolo normale rifiutato"
 
     storte = {
         "due soli punti":      [[[0.1, 0.1], [0.4, 0.1]]],
@@ -825,7 +828,8 @@ def _zone_valide():
         "non e' nemmeno una lista": "una stringa",
     }
     for che, zone in storte.items():
-        assert Config(zone_ignorate=zone).errori(), f"accettata una zona {che}"
+        assert Config(telecamere=[Telecamera(zone_ignorate=zone)]).errori(), \
+            f"accettata una zona {che}"
 
     from vesta.temporale import MascheraStatica
     m = MascheraStatica(buona)
@@ -884,7 +888,7 @@ def _ultimo_errore_mascherato():
     import threading
     from datetime import datetime
     from vesta.config import Config
-    from vesta.motore import MotoreVesta, Storico
+    from vesta.motore import MotoreVesta, Storico, Supervisore
     from vesta.notifiche import CodaInvio, NotificatoreTelegram
     from vesta.sorgenti import SorgenteTelecamera
 
@@ -904,19 +908,17 @@ def _ultimo_errore_mascherato():
     s.ultimo_errore = f"OSError: timeout su {url}"
     assert "Segret0Vero" not in s.stato()["ultimo_errore"], s.stato()
 
-    c = Config(battito=True, battito_ora=8)
-    m.config = c
-    m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-segreto.db")
-    m.notificatore = NotificatoreTelegram(postazione="sez. C.M.")
-    m.coda = CodaInvio(m.notificatore)
-    m.errori_consecutivi = 5
-    m.eventi_recenti = []
-    m.memoria_mb = 0.0
-    m._memoria_avvio = 0.0
-    m._lucchetto = threading.Lock()
+    sup = Supervisore.__new__(Supervisore)
+    sup._config = Config(battito=True, battito_ora=8)
+    sup.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-segreto.db")
+    sup.notificatore = NotificatoreTelegram(postazione="sez. C.M.")
+    sup.coda = CodaInvio(sup.notificatore)
+    sup.motori = {"Telecamera 1": _motore_finto(5, m.ultimo_errore)}
+    sup.memoria_mb = 0.0
+    sup._memoria_avvio = 0.0
     partiti = []
-    m.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
-    m._battito_se_e_ora(datetime(2026, 9, 1, 8), False)
+    sup.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
+    sup._battito_se_e_ora(datetime(2026, 9, 1, 8), False)
     assert partiti, "il battito non e' partito: la prova non sta guardando niente"
     assert "Segret0Vero" not in partiti[-1]["battito"], partiti[-1]["battito"]
 
@@ -1124,7 +1126,8 @@ def _segnalazione_manuale():
 
     config = Config()
     config.pausa_admin = True
-    config.fov_gradi, config.azimut_centro = 90.0, 180.0
+    config.telecamere[0].fov_gradi = 90.0
+    config.telecamere[0].azimut_centro = 180.0
     motore = MotoreVesta(config)
 
     accodati = []
@@ -1181,6 +1184,368 @@ def _segnalazione_manuale_si_dichiara():
     assert not np.array_equal(a_mano[50, 100], rete[50, 100]), (
         "a mano e rete disegnano dello stesso colore: nella foto non si "
         "distingue chi ha segnato la zona")
+
+
+def _pipeline_che_B_boccia(scadenza, n=10, fermo=False, statico=False):
+    import numpy as np
+    from vesta.temporale import PipelineTemporale, EsitoTemporale
+    pipe = PipelineTemporale(lato_analisi=480, soglia_modello_a=0.3,
+                             k=2, n=n, scadenza_verifica=scadenza)
+    pipe.verificatore.verifica = lambda *a, **k: EsitoTemporale(
+        0.0, {}, "bocciata per prova", statico=statico)
+    frame = np.zeros((480, 854, 3), np.uint8)
+
+    class _R:
+        # il pennacchio CRESCE, come fa il fumo vero: un riquadro identico a se
+        # stesso e' un sasso, e la pipeline lo scarta prima di arrivare a B
+        passo = 0
+
+        def __init__(self, visto):
+            su = 0 if fermo else _R.passo * 8
+            _R.passo += 1
+            self.confidenza = 0.9 if visto else 0.0
+            bbox = (300 - su // 4, 150 - su, 420 + su // 4, 260)
+            self.rilevamenti = ([type("D", (), {"confidenza": 0.9, "bbox": bbox,
+                                                "classe": "smoke"})()] if visto else [])
+    return pipe, frame, _R
+
+
+@prova("verifica fisica: il veto scade, il fumo persistente passa lo stesso")
+def _veto_scade():
+    from datetime import datetime, timedelta
+    pipe, frame, _R = _pipeline_che_B_boccia(scadenza=3)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.passo(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(6)]
+    assert "allerta_per_scadenza" in stati, (
+        f"B ha vietato per sempre nonostante la persistenza: {stati}")
+    primo = stati.index("allerta_per_scadenza")
+    assert stati[:primo].count("scartato_da_B") == 2, (
+        f"la scadenza non ha aspettato 3 cicli confermati: {stati}")
+
+
+@prova("verifica fisica: a scadenza zero il veto resta assoluto")
+def _veto_assoluto():
+    from datetime import datetime, timedelta
+    pipe, frame, _R = _pipeline_che_B_boccia(scadenza=0)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.passo(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(8)]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"scadenza_verifica_b=0 doveva lasciare il veto assoluto: {set(stati)}")
+
+
+@prova("verifica fisica: il contatore riparte se la persistenza cade")
+def _contatore_riparte():
+    from datetime import datetime, timedelta
+    # finestra corta: due minuti senza rilevazione e la persistenza cade davvero
+    pipe, frame, _R = _pipeline_che_B_boccia(scadenza=3, n=2)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    sequenza = [True, True, False, False, True, True]
+    esiti = [pipe.passo(t0 + timedelta(minutes=i), frame, _R(v))
+             for i, v in enumerate(sequenza)]
+    stati = [e["stato"] for e in esiti]
+    assert stati[3] == "in_osservazione", (
+        f"la persistenza non e' caduta con la finestra corta: {stati}")
+    assert esiti[3]["consecutivi"] == 0, "il contatore non si e' azzerato"
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"il contatore ha continuato a contare attraverso il buco: {stati}")
+
+
+@prova("verifica fisica: un'allerta senza B lo dichiara a chi la riceve")
+def _allerta_dichiarata():
+    from datetime import datetime, timedelta
+    from vesta.notifiche import NotificatoreTelegram
+    pipe, frame, _R = _pipeline_che_B_boccia(scadenza=2)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    esito = None
+    for i in range(5):
+        e = pipe.passo(t0 + timedelta(minutes=i), frame, _R(True))
+        if e["stato"] == "allerta_per_scadenza":
+            esito = e
+            break
+    assert esito is not None, "nessuna allerta per scadenza da esaminare"
+    assert esito["b_daccordo"] is False, "l'allerta si spaccia per confermata da B"
+
+    testo = NotificatoreTelegram(postazione="prova").componi(esito)
+    assert "verifica fisica non ha confermato" in testo, (
+        f"il messaggio non distingue le due allerte: {testo}")
+
+
+@prova("piu' telecamere: un config.json di prima non perde la telecamera")
+def _migrazione_telecamera_unica():
+    import json
+    from vesta.config import Config
+
+    f = Path(os.environ["VESTA_DATI"]) / "prova-migrazione.json"
+    f.write_text(json.dumps({
+        "postazione": "sez. C.M. - sede",
+        "sorgente": "rtsp://vigile:Segret0@10.0.0.7:554/s1",
+        "fov_gradi": 90.0, "azimut_centro": 212.0,
+        "zone_ignorate": [[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]],
+    }), encoding="utf-8")
+
+    c = Config.carica(f)
+    assert len(c.telecamere) == 1, f"telecamere dopo la migrazione: {c.telecamere}"
+    t = c.telecamere[0]
+    assert t.sorgente == "rtsp://vigile:Segret0@10.0.0.7:554/s1", "sorgente persa"
+    assert (t.fov_gradi, t.azimut_centro) == (90.0, 212.0), "calibrazione persa"
+    assert len(t.zone_ignorate) == 1, "zone da ignorare perse"
+    assert "Segret0" not in json.dumps(c.pubblica()), (
+        f"la password RTSP esce dalla configurazione pubblica: {c.pubblica()}")
+
+
+@prova("piu' telecamere: due nomi uguali, o nessuna accesa, non passano")
+def _telecamere_sbagliate():
+    from vesta.config import MAX_TELECAMERE, Config, Telecamera
+
+    doppie = Config(telecamere=[Telecamera(nome="Nord", sorgente="0"),
+                                Telecamera(nome="Nord", sorgente="1")])
+    assert doppie.errori(), (
+        "due telecamere con lo stesso nome: lo storico e le notifiche non "
+        "saprebbero piu' di chi parlano")
+
+    spente = Config(telecamere=[Telecamera(nome="Nord", attiva=False)])
+    assert spente.errori(), "nessuna telecamera accesa e VESTA parte lo stesso"
+
+    troppe = Config(telecamere=[Telecamera(nome=f"T{i}") for i in range(MAX_TELECAMERE + 1)])
+    assert troppe.errori(), f"accettate piu' di {MAX_TELECAMERE} telecamere"
+
+    assert not Config(telecamere=[Telecamera(nome="Nord", sorgente="0"),
+                                  Telecamera(nome="Sud", sorgente="1")]).errori(), \
+        "due telecamere buone rifiutate"
+
+
+@prova("piu' telecamere: un solo rilevatore, e nessuno lo usa in due")
+def _rilevatore_condiviso():
+    import threading
+    from vesta.config import Config, Telecamera
+    from vesta.motore import MotoreVesta
+
+    c = Config(telecamere=[Telecamera(nome="Nord", sorgente="sintetica"),
+                           Telecamera(nome="Sud", sorgente="sintetica")])
+    rete = object()
+    lucchetto = threading.Lock()
+    motori = [MotoreVesta(c, t, rilevatore=rete, lucchetto_rilevatore=lucchetto)
+              for t in c.telecamere]
+    assert motori[0].rilevatore is motori[1].rilevatore is rete, (
+        "ogni telecamera si e' caricata la sua rete: la RAM va per il numero "
+        "di telecamere e su una macchina da 8 GB non ci sta")
+    assert motori[0]._lucchetto_rilevatore is lucchetto is motori[1]._lucchetto_rilevatore
+
+    # la sessione ONNX non e' rientrante: analizza() va chiamata dentro il lucchetto
+    righe = (RADICE / "vesta" / "motore.py").read_text(encoding="utf-8").splitlines()
+    chiamate = [i for i, r in enumerate(righe) if "self.rilevatore.analizza(" in r]
+    assert chiamate, "nessuna chiamata al rilevatore: la prova non guarda niente"
+    for i in chiamate:
+        prima = [r.strip() for r in righe[max(0, i - 4):i]]
+        assert any(r.startswith("with self._lucchetto_rilevatore") for r in prima), (
+            f"riga {i + 1}: analizza() chiamata fuori dal lucchetto, due "
+            f"telecamere possono entrare insieme nella stessa sessione ONNX")
+
+
+@prova("piu' telecamere: la fascia mostra la peggiore, non quella che guardi")
+def _fascia_peggiore():
+    from datetime import datetime
+    from vesta.nativa.stato import stato_postazione
+
+    ora = datetime(2026, 9, 1, 8, 0, 0)
+    def voce(nome, **extra):
+        base = {"nome": nome, "attivo": True, "intervallo_sec": 60,
+                "adesso": ora.isoformat(), "fermo_da": 5,
+                "anteprima_ora": ora.isoformat(),
+                "ultimo_evento": {"esito": "nessun_rilevamento"}, "soglie": {}}
+        base.update(extra)
+        return base
+
+    calma = voce("Nord")
+    rotta = voce("Sud", fermo_da=3600)
+    s = {**calma, "telecamera_corrente": "Nord", "telecamere": [calma, rotta]}
+    op = stato_postazione(s)
+    assert op.classe != "calmo", (
+        "una telecamera piantata e la fascia dice ancora CALMO perche' quella "
+        "selezionata sta bene")
+    assert "Sud" in op.spiega, f"la fascia non dice quale telecamera: {op.spiega}"
+
+    tutte_bene = {**calma, "telecamera_corrente": "Nord",
+                  "telecamere": [calma, voce("Sud")]}
+    assert stato_postazione(tutte_bene).classe == "calmo", (
+        f"due telecamere regolari e la fascia si allarma: "
+        f"{stato_postazione(tutte_bene).spiega}")
+
+
+@prova("piu' telecamere: la colonna nuova si aggiunge, lo storico non si butta")
+def _storico_migrato():
+    import sqlite3
+    from vesta.motore import Storico
+
+    f = Path(os.environ["VESTA_DATI"]) / "prova-storico-vecchio.db"
+    if f.exists():
+        f.unlink()
+    with sqlite3.connect(f) as c:
+        c.execute("""CREATE TABLE eventi (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            istante TEXT NOT NULL, stato TEXT, allerta INTEGER,
+            confidenza_a REAL, punteggio_b REAL, conteggio INTEGER,
+            minuti REAL, azimut REAL, bbox TEXT, evidenza TEXT,
+            consegnato INTEGER, dettaglio TEXT)""")
+        c.execute("INSERT INTO eventi (istante, stato, allerta) "
+                  "VALUES ('2026-01-01T10:00:00', 'allerta', 1)")
+
+    storico = Storico(f)
+    eventi = storico.ultimi(10)
+    assert len(eventi) == 1, (
+        f"lo storico di prima delle piu' telecamere e' sparito: {eventi}")
+    assert eventi[0]["telecamera"] is None, (
+        "una riga vecchia non puo' inventarsi da quale telecamera veniva")
+    assert storico.telecamere_viste() == [], "una riga senza telecamera conta come telecamera"
+
+
+@prova("piu' telecamere: il nome scritto a mano non rompe il salvataggio")
+def _nome_evidenza_sicuro():
+    from vesta.motore import _nome_file
+
+    assert _nome_file("Nord/Est: crinale") == "Nord-Est-crinale", (
+        f"due punti e barre nel nome del file: su Windows il salvataggio "
+        f"dell'evidenza fallisce ({_nome_file('Nord/Est: crinale')})")
+    assert _nome_file("   ") == "telecamera", "un nome di soli spazi lascia il file senza nome"
+    assert len(_nome_file("x" * 200)) <= 40, "nome di file senza freno: MAX_PATH"
+
+
+@prova("posizione: l'allerta manda una direzione, mai una distanza inventata")
+def _messaggio_con_posizione():
+    from datetime import datetime
+    from vesta.notifiche import NotificatoreTelegram
+
+    n = NotificatoreTelegram(postazione="sez. C.M.")
+    evento = {"istante": datetime(2026, 9, 5, 14, 30), "allerta": True,
+              "telecamera": "Nord", "azimut": 212.4,
+              "azimut_min": 208.1, "azimut_max": 216.9,
+              "posizione": (43.812345, 11.012345),
+              "conteggio": 6, "minuti_persistenza": 7.0}
+    testo = n.componi(evento)
+    assert "settore 208°-217°" in testo, f"il settore non compare: {testo}"
+    assert "maps?q=43.812345,11.012345" in testo, f"manca il punto di vista: {testo}"
+    # la mappa porta dove GUARDA la telecamera: un punto sulla direzione sarebbe
+    # una distanza inventata, e chi lo apre lo leggerebbe come il fuoco
+    assert " km]" not in testo and " km)" not in testo, (
+        f"il messaggio mette distanze che VESTA non conosce: {testo}")
+
+    senza = n.componi({k: v for k, v in evento.items() if k != "posizione"})
+    assert "maps?q=" not in senza, (
+        f"telecamera senza coordinate e il messaggio manda lo stesso una mappa: {senza}")
+    assert "settore" in senza, "il settore non dipende dalle coordinate"
+
+
+@prova("posizione: il settore sono i bordi del riquadro, non il centro")
+def _settore_dal_riquadro():
+    from vesta.temporale import azimut_da_x
+
+    larghezza, fov, centro = 1280, 60.0, 180.0
+    sinistra = azimut_da_x(320, larghezza, fov, centro)
+    destra = azimut_da_x(960, larghezza, fov, centro)
+    mezzo = azimut_da_x(640, larghezza, fov, centro)
+    assert (sinistra, mezzo, destra) == (165.0, 180.0, 195.0), (
+        f"un quarto di inquadratura non vale un quarto di campo visivo: "
+        f"{(sinistra, mezzo, destra)}")
+
+
+@prova("posizione: mezza coordinata, o fuori dal mondo, non si salva")
+def _coordinate_valide():
+    from vesta.config import Config, Telecamera
+    from vesta.nativa.pagine.impostazioni import _leggi_coordinate
+
+    def errori(**kwargs):
+        return Config(telecamere=[Telecamera(**kwargs)]).errori()
+
+    assert errori(latitudine=43.8), "una latitudine senza longitudine passa"
+    assert errori(longitudine=11.0), "una longitudine senza latitudine passa"
+    assert errori(latitudine=91.0, longitudine=11.0), "latitudine 91 accettata"
+    assert errori(latitudine=43.8, longitudine=181.0), "longitudine 181 accettata"
+    assert not errori(latitudine=43.8, longitudine=11.0), "coordinate buone rifiutate"
+    assert Telecamera().posizione() is None, (
+        "una telecamera non calibrata si presenta a (0, 0), in mezzo all'oceano")
+
+    assert _leggi_coordinate("43.812345, 11.012345")[:2] == (43.812345, 11.012345)
+    assert _leggi_coordinate("43,812345 11,012345")[:2] == (43.812345, 11.012345), \
+        "la virgola decimale italiana non viene letta"
+    assert _leggi_coordinate("")[:2] == (None, None), "vuoto deve voler dire 'nessuna'"
+    assert _leggi_coordinate("da qualche parte")[2], "un testo qualunque passa per coordinate"
+
+
+@prova("impostazioni: si chiede di riavviare solo quando serve davvero")
+def _riavvio_solo_se_serve():
+    from dataclasses import replace
+    from vesta.config import Config, Telecamera
+    from vesta.motore import Supervisore
+
+    def supervisore(config):
+        s = Supervisore.__new__(Supervisore)
+        s._config = config
+        s.motori = {}
+        s.notificatore = type("N", (), {"token": "", "chat_id": "",
+                                        "invio_reale": False, "postazione": ""})()
+        return s
+
+    base = Config(telecamere=[Telecamera(nome="Nord", sorgente="rtsp://a/1"),
+                              Telecamera(nome="Sud", sorgente="rtsp://a/2")])
+
+    def cambiando(**campi):
+        nuova = replace(base, telecamere=[replace(base.telecamere[0], **campi),
+                                          base.telecamere[1]])
+        return supervisore(base).applica_config(nuova)
+
+    assert "telecamere" not in cambiando(azimut_centro=212.0), (
+        "cambiare l'azimut chiede di riavviare la vigilanza: si applica al volo, "
+        "e un avviso che compare sempre e' un avviso che nessuno legge piu'")
+    assert "telecamere" not in cambiando(zone_ignorate=[[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]])
+    assert "telecamere" not in cambiando(latitudine=43.8, longitudine=11.0)
+
+    assert "telecamere" in cambiando(sorgente="rtsp://b/9"), (
+        "cambiata la sorgente e nessuno dice che il motore va riavviato: "
+        "la telecamera vecchia continua a girare fino al riavvio")
+    assert "telecamere" in cambiando(attiva=False), "una telecamera spenta senza riavvio"
+    assert "telecamere" in cambiando(nome="Nord-Est"), "una telecamera rinominata senza riavvio"
+    assert supervisore(base).applica_config(base) == [], "niente cambiato, riavvio chiesto"
+
+
+@prova("falsi allarmi: un riquadro che non si muove non e' fumo")
+def _oggetto_fermo_non_allerta():
+    from datetime import datetime, timedelta
+    # il caso vero: la rete propone un cespuglio, sempre nello stesso punto.
+    # La persistenza da sola lo PREMIA -- centra la stessa cella tutte le volte
+    pipe, frame, _R = _pipeline_che_B_boccia(scadenza=3, fermo=True)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.passo(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(12)]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"allerta su un oggetto immobile: e' il falso allarme sul cespuglio, "
+        f"e dodici minuti di persistenza non lo rendono fumo. {stati}")
+    assert "oggetto_fermo" in stati, f"scartato, ma senza dire perche': {set(stati)}"
+
+
+@prova("falsi allarmi: se nella zona non si muove niente, la scadenza non scavalca B")
+def _statico_niente_scadenza():
+    from datetime import datetime, timedelta
+    # B a zero per 'variazione troppo piccola' non e' indecisione: e' un no
+    pipe, frame, _R = _pipeline_che_B_boccia(scadenza=2, statico=True)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.passo(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(10)]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"la scadenza ha scavalcato un no esplicito di B: la verifica fisica "
+        f"dice che nella zona non si muove niente. {stati}")
+
+
+@prova("impostazioni: una soglia della rete troppo bassa viene detta, non subita")
+def _soglia_bassa_avvisata():
+    from vesta.config import Config
+
+    testo = " ".join(Config(soglia_modello_a=0.05).avvertenze())
+    assert "Soglia della rete" in testo, (
+        "soglia a 0,05 e nessuno avvisa: a quel livello quasi ogni sasso diventa "
+        "una rilevazione e la persistenza non lo scarta")
+    assert "Soglia della rete" not in " ".join(Config().avvertenze()),         "avviso anche sulla soglia di serie"
 
 
 def main() -> int:

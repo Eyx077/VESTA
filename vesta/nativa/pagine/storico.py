@@ -7,17 +7,18 @@ from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QThreadPool, Qt, QTimer
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView,
-    QLabel, QPlainTextEdit, QPushButton, QScrollArea, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QFrame, QHBoxLayout,
+    QHeaderView, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QTableView,
+    QVBoxLayout, QWidget,
 )
 
 from ..lavoro import ComandoWorker
 from ..stile import S1, S2, S3, S4, S5, Palette, applica_ombra
 from ..widget.colonna import Colonna
-from ..widget.tabella_eventi import COLONNE, ModelloEventi
+from ..widget.tabella_eventi import COLONNA_TELECAMERA, COLONNE, ModelloEventi
 from ... import config as cfgmod
 from ...config import FILE_LOG, maschera_credenziali_ovunque
-from ...motore import MotoreVesta
+from ...motore import Supervisore
 
 PERIODO_AGGIORNAMENTO_MS = 3000
 LIMITE_RIGHE = 100
@@ -60,7 +61,7 @@ class _Kpi(QFrame):
 
 
 class PaginaStorico(QWidget):
-    def __init__(self, motore: MotoreVesta, palette: Palette, parent=None) -> None:
+    def __init__(self, motore: Supervisore, palette: Palette, parent=None) -> None:
         super().__init__(parent)
         self._motore = motore
         self._palette = palette
@@ -88,7 +89,16 @@ class PaginaStorico(QWidget):
         radice.addWidget(pannello_misure)
 
         self._solo_allerte = QCheckBox("solo allerte")
-        pannello_eventi = self._pannello("Flusso eventi", "", extra=self._solo_allerte)
+        self._scelta_telecamera = QComboBox()
+        self._scelta_telecamera.setMinimumWidth(180)
+        self._scelta_telecamera.hide()
+        filtri = QWidget()
+        riga_filtri = QHBoxLayout(filtri)
+        riga_filtri.setContentsMargins(0, 0, 0, 0)
+        riga_filtri.setSpacing(S3)
+        riga_filtri.addWidget(self._scelta_telecamera)
+        riga_filtri.addWidget(self._solo_allerte)
+        pannello_eventi = self._pannello("Flusso eventi", "", extra=filtri)
 
         self._modello_eventi = ModelloEventi(palette)
         self._tabella = QTableView()
@@ -136,7 +146,11 @@ class PaginaStorico(QWidget):
         pannello_registro.layout().addWidget(self._registro)
         radice.addWidget(pannello_registro)
 
+        self._tabella.setColumnHidden(COLONNA_TELECAMERA, True)
+        self._telecamere_viste: List[str] = []
+
         self._solo_allerte.toggled.connect(lambda _: self._aggiorna_eventi())
+        self._scelta_telecamera.currentIndexChanged.connect(lambda _: self._aggiorna_eventi())
         self._btn_log.clicked.connect(self._mostra_registro)
 
         self._timer = QTimer(self)
@@ -180,7 +194,31 @@ class PaginaStorico(QWidget):
 
     def _aggiorna_tutto(self) -> None:
         self._aggiorna_kpi()
+        self._aggiorna_telecamere()
         self._aggiorna_eventi()
+
+    def _aggiorna_telecamere(self) -> None:
+        try:
+            viste = self._motore.storico.telecamere_viste()
+        except Exception:
+            return
+        if viste == self._telecamere_viste:
+            return
+        self._telecamere_viste = viste
+        scelta = self._scelta_telecamera.currentData()
+        # ricostruire la lista fa scattare currentIndexChanged: senza il blocco
+        # ogni giro d'aggiornamento rileggerebbe lo storico due volte
+        self._scelta_telecamera.blockSignals(True)
+        self._scelta_telecamera.clear()
+        self._scelta_telecamera.addItem("tutte le telecamere", None)
+        for nome in viste:
+            self._scelta_telecamera.addItem(nome, nome)
+        indice = self._scelta_telecamera.findData(scelta)
+        self._scelta_telecamera.setCurrentIndex(max(0, indice))
+        self._scelta_telecamera.blockSignals(False)
+        una_sola = len(viste) < 2
+        self._scelta_telecamera.setVisible(not una_sola)
+        self._tabella.setColumnHidden(COLONNA_TELECAMERA, una_sola)
 
     def _aggiorna_kpi(self) -> None:
         r = self._motore.storico.riepilogo(7)
@@ -190,7 +228,8 @@ class PaginaStorico(QWidget):
         self._kpi_scartati.imposta(r.get("scartati_da_B", "—"))
 
     def _aggiorna_eventi(self) -> None:
-        eventi = self._motore.storico.ultimi(LIMITE_RIGHE, self._solo_allerte.isChecked())
+        eventi = self._motore.storico.ultimi(LIMITE_RIGHE, self._solo_allerte.isChecked(),
+                                             self._scelta_telecamera.currentData())
         self._modello_eventi.imposta_eventi(eventi)
 
     def _aggiorna_diagnostica(self) -> None:

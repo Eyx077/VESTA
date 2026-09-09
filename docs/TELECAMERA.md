@@ -46,10 +46,10 @@ Sembra che una telecamera motorizzata che ruota sia meglio: vede di piu'.
 
 Il filtro di persistenza non conta solo *quante* volte ha visto qualcosa:
 conta quante volte l'ha visto **nello stesso punto dell'inquadratura**. Divide
-l'immagine in una griglia 16x9 e pretende K=3 rilevazioni entro N=10 minuti
+l'immagine in una griglia 16x9 e pretende K=6 rilevazioni entro N=10 minuti
 nella stessa cella (tolleranza 1 cella). Se la telecamera si e' mossa fra un
 minuto e l'altro, lo stesso pennacchio cade in celle diverse, non accumula mai
-3 rilevazioni **e l'allerta non parte mai.**
+le sei rilevazioni **e l'allerta non parte mai.**
 
 Pyronear le PTZ le usa (montano due `RLC-823A 16X` su tralicci, ~290 EUR l'una)
 ma per un mestiere diverso dal nostro: scandagliano 360 gradi a 30-60 km di
@@ -114,18 +114,20 @@ falsi allarmi genera quel punto di vista. **Poi** compri, sapendo dove metterla.
 
 1. **Attaccala alla rete** e trova il suo indirizzo IP (dall'app Reolink o dal
    pannello del router).
-2. **Nel campo Sorgente di VESTA** metti:
+2. **In Impostazioni -> Telecamere**, nel campo Sorgente, metti:
    `rtsp://utente:password@INDIRIZZO_IP:554/h264Preview_01_main`
    (`_main` = flusso a piena risoluzione, quello che ci serve. `_sub` e' il
    flusso ridotto: non usarlo, butti via i pixel del punto 1.)
 3. **Se non si connette**, prima prova quello stesso indirizzo in VLC. Se non
    va in VLC non e' colpa di VESTA.
-4. **Calibra la geometria** in Impostazioni: `fov_gradi` e `azimut_centro`. Il
+4. **Calibra la geometria** della telecamera: campo visivo e azimut del centro. Il
    valore predefinito di 60 gradi ha scritto nel codice `(da calibrare!)`
    (`temporale.py:99`). Senza calibrazione l'allerta ti dice una direzione
    bussola sbagliata, ed e' peggio di non dirtela.
 5. **Disegna le zone da ignorare** su camini, case, strade bianche: risparmiano
    mesi di falsi allarmi.
+6. **Se ne colleghi piu' d'una**, ripeti dal punto 1 con *Aggiungi*: sorgente,
+   calibrazione e zone sono di ogni telecamera, le soglie valgono per tutte.
 
 ## 5. Tre cose che devi sapere prima, non dopo
 
