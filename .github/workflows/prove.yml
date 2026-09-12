@@ -69,16 +69,27 @@ jobs:
       # commit che non ha toccato niente: il rosso di questo job deve voler
       # dire "la build e' morta", che e' l'unico motivo per cui esiste
       - name: I pesi dalla cache
-        uses: actions/cache@v6
+        id: cache_pesi
+        uses: actions/cache/restore@v6
         with:
           path: ~/VESTA-dati/pesi
-          key: pesi-rapid-raccoon
+          key: pesi-rapid-raccoon-v8.1.0
 
       - name: Scarica i pesi della rete
         run: python vesta.py dati --scarica
 
       - name: Compila e controlla il pacchetto
         run: python vesta.py impacchetta
+
+      # si salva SOLO se il pacchetto e' venuto bene: actions/cache scrive anche
+      # quando il job fallisce, e un .tar.gz troncato in cache setup.py lo
+      # considera valido e non lo riscarica mai piu'
+      - name: Tieni i pesi per la prossima volta
+        if: success() && steps.cache_pesi.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/VESTA-dati/pesi
+          key: pesi-rapid-raccoon-v8.1.0
 
       - name: Gli avvisi di PyInstaller
         if: always()

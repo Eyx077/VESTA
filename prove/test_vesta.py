@@ -1249,24 +1249,42 @@ def _revisione_non_stantia():
     import vesta.config as cfgmod
 
     radice = Path(cfgmod.__file__).resolve().parent.parent
-    if not (radice / ".git").is_dir():
+    # il confronto coi valori non basta: un file inciso da una build pulita
+    # all'HEAD di oggi direbbe la cosa giusta, e comincerebbe a mentire al
+    # commit dopo. Da sorgente quel file non deve proprio esserci
+    inciso = radice / "vesta" / "_inciso.py"
+    assert not inciso.exists(), (
+        f"{inciso} e' rimasto da una compilazione, e revisione() lo preferisce "
+        "alla .git: da adesso ogni evento di questo albero viene attribuito alla "
+        "revisione di quella build. Siccome il file e' in .gitignore non lo vede "
+        "nemmeno git status. Cancellalo.")
+
+    # .exists() e non .is_dir(): dentro un git worktree .git e' un file
+    if not (radice / ".git").exists():
         return
-    testa = subprocess.run(["git", "rev-parse", "HEAD"], cwd=radice,
-                           capture_output=True, text=True).stdout.strip()[:7]
+    try:
+        testa = subprocess.run(["git", "rev-parse", "HEAD"], cwd=radice, timeout=20,
+                               capture_output=True, text=True).stdout.strip()[:7]
+    except (OSError, subprocess.SubprocessError):
+        return
     if not testa:
         return
     detto = cfgmod.revisione()
     assert detto == testa, (
-        f"revisione() dice {detto!r} ma la .git dice {testa!r}: e' rimasto un "
-        f"{radice / 'vesta' / '_inciso.py'} da una compilazione, e revisione() "
-        "lo preferisce alla .git. Da adesso ogni evento di questo albero viene "
-        "attribuito alla revisione sbagliata, e siccome il file e' in "
-        ".gitignore non lo vede nemmeno git status. Cancellalo.")
+        f"revisione() dice {detto!r} ma la .git dice {testa!r}")
 
 
 @prova("exe: il controllo del pacchetto morde davvero")
 def _controllo_pacchetto():
-    from strumenti.impacchetta import guasti_del_pacchetto
+    from strumenti.impacchetta import _coda, guasti_del_pacchetto
+
+    # quando il pacchetto muore, il motivo e' nell'ULTIMA riga che ha stampato
+    assert _coda("prima\nin mezzo\nultima", righe=2) == "in mezzo / ultima", \
+        _coda("prima\nin mezzo\nultima", righe=2)
+    assert "non ha detto niente" in _coda(""), _coda("")
+    sporca = _coda("rtsp://tizio:parolasegreta@10.0.0.5/s non raggiungibile")
+    assert "parolasegreta" not in sporca, (
+        f"la coda dell'errore non passa dalla maschera: {sporca}")
 
     uscita = Path(os.environ["VESTA_DATI"]) / "finto-dist"
     dentro = uscita / "_internal" / "pesi" / "best.onnx"

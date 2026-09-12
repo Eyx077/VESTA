@@ -26,15 +26,19 @@ def pesi_da_includere() -> Optional[Path]:
     # capita: chi compila spedisce la rete che ha provato. estrai_onnx serve
     # perche' quello che si scarica da HuggingFace e' un .tar.gz, e dentro
     # l'exe non c'e' nessun posto scrivibile dove scompattarlo
-    from vesta.config import Config, percorso_pesi_configurati
-    from vesta.rilevatori import estrai_onnx
     try:
+        # gli import stanno qui dentro perche' rilevatori tira su cv2: su una
+        # macchina spoglia deve mancare un peso, non esplodere prima di dire
+        # anche che manca PyInstaller
+        from vesta.config import Config, percorso_pesi_configurati
+        from vesta.rilevatori import estrai_onnx
         scelti = percorso_pesi_configurati(Config.carica())
         return estrai_onnx(Path(scelti)) if scelti else None
-    except Exception:
-        # anche tarfile.ReadError: un download interrotto lascia un .tar.gz
-        # troncato che setup.py considera valido e non riscarica, e qui deve
-        # uscire il messaggio di sotto, non un traceback
+    except (SystemExit, Exception):
+        # SystemExit non e' una Exception: estrai_onnx la alza in tre punti
+        # ("formato non riconosciuto", "nessun .onnx dentro l'archivio"), che
+        # sono proprio i casi del download interrotto. Senza, il traceback
+        # sostituisce il messaggio che dice come rimediare
         return None
 
 
@@ -72,8 +76,11 @@ def revisione_git() -> Optional[str]:
             return None
         # un albero sporco non e' il commit che dichiara: chi indaga un evento
         # partendo dalla revisione andrebbe a leggere su GitHub righe che non
-        # sono quelle che hanno deciso
-        return f"{testa}-sporco" if _git("status", "--porcelain").strip() else testa
+        # sono quelle che hanno deciso. --untracked-files=no perche' un CSV di
+        # misura o un file di appunti non cambiano una riga di quelle che
+        # decidono, e un suffisso che compare sempre non lo guarda piu' nessuno
+        sporco = _git("status", "--porcelain", "--untracked-files=no").strip()
+        return f"{testa}-sporco" if sporco else testa
     except Exception:
         return None
 
@@ -83,8 +90,12 @@ def dimensione(cartella: Path) -> float:
 
 
 def _coda(testo: str, righe: int = 6) -> str:
+    # l'ultima riga e' quella che dice perche' e' morto, non la prima. E passa
+    # dalla maschera come ogni altra cosa che stampa una risposta: qui la
+    # cartella dati e' vuota, ma basta puntare verifica() a una vera
+    from vesta.config import maschera_credenziali_ovunque
     utili = [r.strip() for r in (testo or "").splitlines() if r.strip()]
-    return " / ".join(utili[-righe:]) or "e non ha detto niente"
+    return maschera_credenziali_ovunque(" / ".join(utili[-righe:])) or "e non ha detto niente"
 
 
 def guasti_del_pacchetto(d: dict, revisione: Optional[str], versione: str,
@@ -136,7 +147,8 @@ def verifica(exe: Path, revisione: Optional[str]) -> list:
     if esito.returncode != 0:
         # il file puo' esserci lo stesso: "diagnostica" lo scrive a meta'
         # funzione, e un exe che muore subito dopo passerebbe per buono
-        guasti.append(f"l'exe esce con {esito.returncode}: {_coda(esito.stderr)}")
+        guasti.append(f"l'exe esce con {esito.returncode}: "
+                      f"{_coda(esito.stderr or esito.stdout)}")
     return guasti + guasti_del_pacchetto(d, revisione, __version__, USCITA)
 
 

@@ -178,7 +178,7 @@ def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
     return percorsi.pesi_inclusi()
 
 
-def diagnostica() -> Dict[str, Any]:
+def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
     from . import __version__
     def _versione(modulo: str) -> Optional[str]:
         try:
@@ -209,13 +209,16 @@ def diagnostica() -> Dict[str, Any]:
         # QUALE rete verra' caricata, non quali file ci sono sul disco: nel
         # pacchetto compilato i pesi non stanno in VESTA-dati, e chi guarda una
         # lista di file non sa comunque quale di quelli vince
-        "pesi": str(_pesi_in_uso() or ""),
+        "pesi": str(_pesi_in_uso(config) or ""),
     }
 
 
-def _pesi_in_uso() -> Optional[Path]:
+def _pesi_in_uso(config: Optional["Config"]) -> Optional[Path]:
+    # chi ha gia' una Config la passa: Config.carica() non e' in sola lettura,
+    # se il config.json e' rotto e c'e' un .bak lo riscrive. Va bene da riga di
+    # comando, non da una pagina dell'interfaccia che voleva solo guardare
     try:
-        return percorso_pesi_configurati(Config.carica())
+        return percorso_pesi_configurati(config if config is not None else Config.carica())
     except Exception:
         return None
 

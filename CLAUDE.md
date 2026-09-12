@@ -169,6 +169,15 @@ settore fra i bordi del riquadro. Un angolo da un punto solo non e' una
 posizione: qualunque coordinata *sulla* direzione sarebbe una distanza
 inventata, e su una mappa si legge come il fuoco. Una prova lo vieta.
 
+**`Config.carica()` non e' in sola lettura.** Se il `config.json` e' rotto e
+c'e' un `.bak`, lo riscrive. Va bene da riga di comando, non da una pagina
+dell'interfaccia che voleva solo guardare: per questo `diagnostica(config=None)`
+accetta una Config gia' in mano, e la pagina Storico le passa quella del
+`Supervisore`. Sempre da li' la pagina legge il **rilevatore vero**
+(`motore.rilevatore`), non quello che la config farebbe caricare: se i pesi
+spariscono dopo l'avvio il motore ripiega sul finto, e un pannello che intanto
+nomina un `.onnx` direbbe che VESTA sorveglia.
+
 **`Config` e' un dataclass** (`vesta/config.py`). `_da_file` scarta le chiavi
 sconosciute, il salvataggio e' atomico con `.bak`. `MotoreVesta.applica_config`
 restituisce le chiavi "pesanti", quelle che impongono un riavvio del motore: se
@@ -191,9 +200,13 @@ un secondo job di CI fa la stessa cosa a ogni push.
 `.gitignore`, e `revisione()` lo preferisce alla `.git`: lasciarlo nell'albero
 vuol dire che da li' in poi VESTA lanciata da sorgente dichiara per sempre la
 revisione di quella compilazione, e `git status` non lo mostra. `impacchetta` lo
-toglie in un `finally` e una prova confronta `revisione()` con `git rev-parse`.
+toglie in un `finally` e una prova pretende che da sorgente **non esista
+affatto**: confrontarne solo il valore non basta, perche' un file inciso da una
+build pulita dice la cosa giusta oggi e comincia a mentire al commit dopo.
 Per lo stesso motivo la revisione incisa porta `-sporco` quando l'albero ha
-modifiche non committate. E `VESTA.spec` si rifiuta di girare senza
+modifiche **tracciate** non committate -- `--untracked-files=no`, altrimenti un
+CSV di misura di passaggio marchia sporca una build pulita e il suffisso smette
+di voler dire qualcosa. E `VESTA.spec` si rifiuta di girare senza
 `VESTA_RADICE` e `VESTA_PESI`: compilato a mano produrrebbe un pacchetto senza
 rete, saltando tutti i controlli.
 

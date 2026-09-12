@@ -19,7 +19,6 @@ import cv2
 import numpy as np
 
 from . import config as cfgmod
-from . import percorsi
 from .config import (Config, Telecamera, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
                      percorso_pesi_configurati,
                      maschera_credenziali, maschera_credenziali_ovunque,

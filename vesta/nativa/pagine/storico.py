@@ -24,8 +24,18 @@ PERIODO_AGGIORNAMENTO_MS = 3000
 LIMITE_RIGHE = 100
 
 
-def _diagnostica_completa() -> Dict[str, Any]:
-    d = cfgmod.diagnostica()
+def _diagnostica_completa(motore=None) -> Dict[str, Any]:
+    # la config arriva dal motore, non dal disco: Config.carica() ripara un
+    # config.json rotto riscrivendolo, e una pagina che voleva solo guardare non
+    # deve toccare la configurazione della postazione
+    d = cfgmod.diagnostica(getattr(motore, "config", None))
+    # il rilevatore che gira DAVVERO, non quello che la config farebbe caricare:
+    # se i pesi spariscono dopo l'avvio il motore ripiega sul finto, e un
+    # pannello che intanto nomina un .onnx direbbe che VESTA sorveglia
+    rilevatore = getattr(motore, "rilevatore", None)
+    if rilevatore is not None:
+        d["modello_in_uso"] = getattr(rilevatore, "nome", "?")
+        d["finto"] = "FINTO" in str(getattr(rilevatore, "nome", ""))
     d["cartella_dati"] = str(cfgmod.CARTELLA_DATI)
     d["pesi_trovati"] = [str(p.relative_to(cfgmod.CARTELLA_PESI))
                          for p in sorted(cfgmod.CARTELLA_PESI.glob("**/*"))
@@ -181,6 +191,9 @@ class PaginaStorico(QWidget):
     def showEvent(self, evento) -> None:
         super().showEvent(evento)
         self._aggiorna_tutto()
+        # non nel timer da tre secondi: costa un giro di CARTELLA_PESI, e la
+        # riga dice cosa gira adesso, che cambia solo riavviando il motore
+        self._aggiorna_diagnostica()
         self._timer.start()
 
     def hideEvent(self, evento) -> None:
@@ -233,7 +246,7 @@ class PaginaStorico(QWidget):
         self._modello_eventi.imposta_eventi(eventi)
 
     def _aggiorna_diagnostica(self) -> None:
-        d = _diagnostica_completa()
+        d = _diagnostica_completa(self._motore)
         m = d.get("moduli") or {}
 
         while self._diagnostica_form.rowCount():
@@ -261,8 +274,9 @@ class PaginaStorico(QWidget):
         # pacchetto compilato i pesi stanno dentro il programma, e "nessuno --
         # esegui installa" sarebbe falso due volte, perche' congelata
         # "installa" non e' nemmeno un comando che esiste
-        _riga("rete in uso", str(d.get("pesi")
-                                 or "nessuna — VESTA non sta sorvegliando"))
+        _riga("rete in uso",
+              "il modello di prova: NON rileva incendi veri" if d.get("finto")
+              else str(d.get("pesi") or "nessuna — VESTA non sta sorvegliando"))
         pesi = d.get("pesi_trovati") or []
         if pesi:
             _riga("altri pesi sul disco", "\n".join(pesi))

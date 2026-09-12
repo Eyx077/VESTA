@@ -38,8 +38,14 @@ def verifica() -> dict:
     if not d["moduli"]["requests"]:
         mancanti.append("requests (pip install requests)")
 
+    # quale rete verrebbe caricata davvero: l'elenco dei file qui sotto non lo
+    # dice, e con pesi_personali fuori da VESTA-dati direbbe "nessuno" mentre il
+    # rilevatore e' vero
+    print(f"\n  RETE IN USO\n    "
+          f"{d.get('pesi') or '— nessuna: il rilevatore sarebbe finto'}")
+
     pesi = pesi_presenti()
-    print(f"\n  PESI IN {CARTELLA_PESI}")
+    print(f"\n  PESI SCARICATI IN {CARTELLA_PESI}")
     if pesi:
         for p in pesi:
             print(f"    {p.relative_to(CARTELLA_PESI)}   ({p.stat().st_size/1e6:.1f} MB)")
