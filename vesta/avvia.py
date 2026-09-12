@@ -21,6 +21,14 @@ from dataclasses import replace
 from .config import Config
 
 
+def percorso_pesi_diagnostica():
+    from .motore import percorso_pesi_configurati
+    try:
+        return percorso_pesi_configurati(Config.carica())
+    except Exception:
+        return None
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Project VESTA - rilevamento precoce di incendi boschivi",
@@ -39,7 +47,19 @@ def main(argv=None) -> int:
 
     if args.diagnostica:
         d = cfgmod.diagnostica()
-        print(json.dumps(d, indent=2, ensure_ascii=False))
+        d["pesi"] = str(percorso_pesi_diagnostica() or "")
+        testo = json.dumps(d, indent=2, ensure_ascii=False)
+        print(testo)
+        # l'exe e' compilato senza console: qui print() non arriva a nessuno.
+        # Il file e' l'unico modo per chi assiste la postazione di vedere questo
+        # esito, e l'unico modo per la CI di sapere se la build e' viva
+        scritto = cfgmod.CARTELLA_DATI / "diagnostica.json"
+        try:
+            cfgmod.prepara_cartelle()
+            scritto.write_text(testo, encoding="utf-8")
+            print(f"\n  scritta anche in {scritto}")
+        except OSError as errore:
+            print(f"\n  non scrivibile in {scritto}: {errore}")
         mancanti = [k for k, v in d["moduli"].items() if v is None]
         if mancanti:
             print(f"\n  mancano: {', '.join(mancanti)}")

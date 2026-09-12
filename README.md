@@ -85,7 +85,40 @@ python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
 python vesta.py scatola --apri     registratore di bordo: cosa e' stato detto e fatto
 python vesta.py prove              esegue le prove automatiche
 python vesta.py diagnostica        cosa c'e' sulla macchina e cosa manca
+python vesta.py impacchetta        compila VESTA in un programma Windows
 ```
+
+---
+
+## Il programma, senza installare Python
+
+`python vesta.py impacchetta` produce `dist\VESTA\`: una cartella da **351 MB**
+che si copia sulla postazione e si apre con un doppio clic su `VESTA.exe`.
+Dentro ci sono Python, Qt, OpenCV, ONNX Runtime e **i pesi della rete**, cioe'
+tutto quello che senza il pacchetto va installato a mano.
+
+Non e' una versione ridotta: e' lo stesso codice. Cambiano tre cose.
+
+- **I comandi sono tre**, `avvia`, `avvio` e `diagnostica`. Gli altri otto
+  servono a chi sviluppa e dentro il pacchetto non funzionerebbero:
+  `installa` chiamerebbe `python -m pip`, che congelato non esiste.
+- **I dati restano fuori**, in `%USERPROFILE%\VESTA-dati` come sempre.
+  Aggiornare VESTA vuol dire sostituire la cartella del programma: storico,
+  impostazioni ed evidenze non si toccano.
+- **I pesi dentro il pacchetto si usano per ultimi.** Se sulla macchina c'e'
+  gia' una rete in `VESTA-dati\pesi`, o una riallenata nelle impostazioni,
+  vince quella: chi si riallena il modello non deve ricompilare niente.
+
+Il pacchetto non e' firmato. **Al primo avvio su una macchina nuova SmartScreen
+avvisa** che l'editore e' sconosciuto: e' normale per un programma senza
+certificato, e il certificato si compra.
+
+`impacchetta` non si fida della build: quando ha finito lancia il pacchetto con
+una cartella dati vuota -- la macchina di chi lo riceve -- e controlla che
+risponda, che sappia dire da quale revisione viene e che i pesi li abbia dentro.
+Se una di queste cose non torna, non dice che ha finito. La stessa cosa la fa la
+CI a ogni push, perche' l'exe e' compilato **senza console**: se muore, lanciarlo
+non stampa niente e non apre niente.
 
 ---
 

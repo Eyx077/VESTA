@@ -177,6 +177,10 @@ def diagnostica() -> Dict[str, Any]:
             "numpy": _versione("numpy"),
             "onnxruntime": _versione("onnxruntime"),
             "PySide6": _versione("PySide6"),
+            # non serve ad analizzare ma a spedire: senza, l'allerta non parte
+            # e nel pacchetto compilato e' una libreria che si puo' escludere
+            # per sbaglio
+            "requests": _versione("requests"),
         },
         "lato_analisi_consigliato": lato_analisi_consigliato(),
     }

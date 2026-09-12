@@ -35,3 +35,8 @@ prove.txt
 
 # Superdesign: esplorazioni di design, non fanno girare VESTA
 .superdesign/
+
+# Compilazione: PyInstaller e la revisione incisa dalla build
+build/
+dist/
+vesta/_inciso.py

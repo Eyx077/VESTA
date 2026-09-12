@@ -40,3 +40,41 @@ jobs:
           name: prove
           path: prove.txt
           if-no-files-found: ignore
+
+  # l'exe e' compilato senza console: se la build muore, lanciarla non stampa
+  # niente e non si apre niente. Questo job e' l'unico modo di accorgersene
+  # senza copiare la cartella su una macchina e provarla a mano
+  pacchetto:
+    runs-on: windows-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requisiti.txt
+
+      - name: Installa le dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requisiti.txt
+          pip install pyinstaller
+
+      # i pesi non stanno nel repository (.gitignore contiene *.onnx) e senza
+      # di loro il pacchetto avrebbe un rilevatore finto: vanno scaricati qui
+      - name: Scarica i pesi della rete
+        run: python vesta.py dati --scarica
+
+      - name: Compila e controlla il pacchetto
+        run: python vesta.py impacchetta
+
+      - name: Gli avvisi di PyInstaller
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: avvisi-pyinstaller
+          path: build/VESTA/warn-VESTA.txt
+          if-no-files-found: ignore

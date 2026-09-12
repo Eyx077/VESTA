@@ -14,6 +14,7 @@ L'unico comando. Tutto il resto passa da qui.
     python vesta.py scatola            registratore di bordo: cosa e' stato detto e fatto
     python vesta.py prove              esegue le prove automatiche
     python vesta.py diagnostica        dice cosa c'e' e cosa manca
+    python vesta.py impacchetta        compila VESTA in un programma Windows
 
 """
 
@@ -127,6 +128,11 @@ def _scatola(resto: list) -> int:
     return scatola_main(resto)
 
 
+def _impacchetta(resto: list) -> int:
+    from strumenti.impacchetta import main as impacchetta_main
+    return impacchetta_main(resto)
+
+
 def _installa(resto: list) -> int:
     p = argparse.ArgumentParser(prog="vesta.py installa")
     p.add_argument("--niente-pesi", action="store_true",
@@ -184,10 +190,11 @@ COMANDI = {
     "scatola": (_scatola, "registratore di bordo: tutto quello che e' stato detto e fatto"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "dice cosa c'e' sulla macchina e cosa manca"),
+    "impacchetta": (_impacchetta, "compila VESTA in un programma Windows"),
 }
 
 
-# gli altri sette servono a chi sviluppa e non funzionano dentro l'exe: "installa"
+# gli altri otto servono a chi sviluppa e non funzionano dentro l'exe: "installa"
 # chiamerebbe "python -m pip", che congelato non esiste, e "prove" cerca una
 # cartella prove/ che nel pacchetto non c'e'
 COMANDI_CONGELATI = ("avvia", "avvio", "diagnostica")

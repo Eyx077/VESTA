@@ -16,6 +16,7 @@ python vesta.py diagnostica        cosa c'e' sulla macchina e cosa manca
 python vesta.py installa           dipendenze + pesi
 python vesta.py dati --figlib      scarica incendi veri (per --lento, dimostra, benchmark)
 python vesta.py avvia --sorgente sintetica    l'interfaccia senza telecamera
+python vesta.py impacchetta        compila l'exe e lo lancia per controllarlo
 ```
 
 **Niente pytest, niente lint, niente typecheck.** `prove/test_vesta.py` e' scritto
@@ -24,7 +25,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `67 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `68 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -172,6 +173,33 @@ inventata, e su una mappa si legge come il fuoco. Una prova lo vieta.
 sconosciute, il salvataggio e' atomico con `.bak`. `MotoreVesta.applica_config`
 restituisce le chiavi "pesanti", quelle che impongono un riavvio del motore: se
 aggiungi un campo che tocca sorgente, pesi o analisi, va aggiunto li'.
+
+**Congelata, VESTA non ha ne' `.git` ne' l'albero del repository.** Tutto
+quello che cerca un file accanto al sorgente passa da `vesta/percorsi.py`:
+`risorsa()` legge `sys._MEIPASS`, `pesi_inclusi()` trova la rete dentro il
+pacchetto, `cartella_eseguibile()` sa che congelata `sys.executable` **e'
+VESTA.exe, non l'interprete**. La revisione la incide la build in
+`vesta/_inciso.py` (ignorato da git), e `revisione()` la preferisce alla `.git`:
+senza, la scatola nera non saprebbe dire quale VESTA ha prodotto un evento.
+Chi aggiunge un percorso o un comando nuovo lo provi congelato, perche' l'exe e'
+compilato **senza console**: se muore non stampa niente. Per questo
+`diagnostica` scrive anche `VESTA-dati/diagnostica.json`, `impacchetta` lancia
+il pacchetto finito con una cartella dati vuota prima di dire che ha finito, e
+un secondo job di CI fa la stessa cosa a ogni push.
+
+**I pesi dentro il pacchetto vengono per ultimi.** `percorso_pesi_configurati()`
+prova nell'ordine i pesi personali, quelli in `VESTA-dati/pesi`, e solo alla
+fine `percorsi.pesi_inclusi()`: invertire l'ordine vuol dire che riallenare la
+rete non serve a niente finche' non si ricompila. Una prova lo verifica. E se i
+pesi non ci sono affatto il rilevatore diventa finto: `stato_operativo()` allora
+dice **GUASTO**, perche' l'avviso del modello finto e' un `print` e congelata
+non c'e' nessuna console che lo legga.
+
+**Nel pacchetto non c'e' `huggingface_hub`** (ne' pyarrow, pydantic, PIL: 110 MB
+che non girano mai), perche' serve a *scaricare* i pesi e nel pacchetto i pesi
+ci sono gia'. `requests` invece serve, ed e' in `diagnostica()` apposta: senza,
+l'allerta Telegram non parte. Chi congela un comando nuovo che scarica qualcosa
+tolga l'esclusione da `VESTA.spec`.
 
 **La CI gira solo su `windows-latest`** (`schtasks`, `pythonw`, `kernel32`,
 `os.replace`). In `setup-python` serve `cache-dependency-path: requisiti.txt`:

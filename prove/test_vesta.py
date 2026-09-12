@@ -1243,6 +1243,46 @@ def _percorsi_congelati():
         del sys.modules["vesta._inciso"]
 
 
+@prova("exe: i pesi del pacchetto si usano per ultimi, non al posto degli altri")
+def _pesi_pacchetto_per_ultimi():
+    from pathlib import Path
+    import vesta.config as cfgmod
+    from vesta import percorsi
+    from vesta.config import Config
+    from vesta.motore import percorso_pesi_configurati
+
+    banco = Path(os.environ["VESTA_DATI"]) / "ordine-pesi"
+    inclusi = banco / "pacchetto" / "best.onnx"
+    scaricati = banco / "scaricati" / "rapid-raccoon" / "onnx_cpu.tar.gz"
+    personali = banco / "miei" / "riallenato.onnx"
+    for f in (inclusi, scaricati, personali):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x")
+
+    vera_cartella, vera_funzione = cfgmod.CARTELLA_PESI, percorsi.pesi_inclusi
+    cfgmod.CARTELLA_PESI = banco / "vuota"
+    percorsi.pesi_inclusi = lambda: inclusi
+    try:
+        config = Config(pesi="rapid-raccoon", pesi_personali="")
+        assert percorso_pesi_configurati(config) == inclusi, (
+            "senza altri pesi l'exe non ripiega su quelli del pacchetto: il "
+            "rilevatore diventa finto e la finestra sembra sorvegliare")
+
+        # chi si riallena la rete non deve ricompilare niente: i pesi del
+        # pacchetto sono l'ultima spiaggia, non la prima scelta
+        cfgmod.CARTELLA_PESI = scaricati.parent.parent
+        assert percorso_pesi_configurati(config) == scaricati, (
+            "i pesi del pacchetto scavalcano quelli scaricati in VESTA-dati: "
+            "aggiornare la rete non servirebbe a niente finche' non si ricompila")
+
+        config.pesi_personali = str(personali)
+        assert percorso_pesi_configurati(config) == personali, (
+            "i pesi personali non vincono piu' su niente")
+    finally:
+        cfgmod.CARTELLA_PESI = vera_cartella
+        percorsi.pesi_inclusi = vera_funzione
+
+
 @prova("exe: senza i pesi la fascia non puo' dire CALMO")
 def _finto_non_dice_calmo():
     from vesta.nativa.stato import stato_operativo
