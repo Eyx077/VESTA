@@ -24,7 +24,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `64 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `65 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -105,6 +105,13 @@ in `_in_volo` e li congeda solo al giro d'evento successivo. Una prova lo verifi
 
 **Qt: `setStyle("Fusion")` prima del QSS**, altrimenti su Windows meta' foglio di
 stile viene ignorato (`nativa/app.py`).
+
+**Il banco scrive il CSV riga per riga, non alla fine.** Un giro sulle 30
+sequenze dura ore: la vecchia `scrivi_csv` in coda al `main` ha gia' buttato via
+due ore di calcolo quando la sessione e' caduta. `ScrittoreProgressivo` apre il
+file subito e fa `flush()` a ogni sequenza. Le colonne `scartati_fermo` e
+`scartati_da_B` ci sono perche' senza di loro un peggioramento si vede ma non si
+sa di chi sia la colpa -- `_immobile` o la verifica B -- e tocca rigiocare a mano.
 
 **Una misura senza i suoi parametri non e' confrontabile.** Il benchmark
 rigioca le sequenze con la `config.json` della macchina, non con i valori di

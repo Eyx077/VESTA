@@ -86,6 +86,9 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
         "ore_simulate": round(minuti / 60.0, 2),
         "allerte": len(allerte),
         "minuti_allerta": [e["minuto"] for e in allerte],
+        "scartati_fermo": sum(1 for e in esiti if e["stato"] == "oggetto_fermo"),
+        "scartati_da_B": sum(1 for e in esiti if e["stato"] == "scartato_da_B"),
+        "confermati": sum(1 for e in esiti if e.get("conteggio")),
     }
     if ignizione is None:
         giorni = minuti / 1440.0

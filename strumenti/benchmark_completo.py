@@ -19,7 +19,8 @@ from vesta import config as cfgmod
 
 COLONNE = [
     "sequenza", "fotogrammi", "ignizione", "rilevato", "ritardo_minuti",
-    "allerte_premature", "minuti_negativi", "minuti_allerta", "secondi_calcolo",
+    "allerte_premature", "scartati_fermo", "scartati_da_B", "confermati",
+    "minuti_negativi", "minuti_allerta", "secondi_calcolo",
 ]
 
 # una misura senza i parametri che l'hanno prodotta non e' confrontabile con
@@ -89,6 +90,9 @@ def _una_sequenza(cartella: str) -> dict:
     riga = {
         "sequenza": percorso.name,
         "fotogrammi": m["fotogrammi"],
+        "scartati_fermo": m["scartati_fermo"],
+        "scartati_da_B": m["scartati_da_B"],
+        "confermati": m["confermati"],
         "ignizione": ignizione if ignizione is not None else "",
         "secondi_calcolo": round(time.monotonic() - inizio, 1),
         "minuti_allerta": " ".join(str(x) for x in m["minuti_allerta"][:12]),
@@ -113,25 +117,53 @@ def sequenze_disponibili(cartella: Path) -> List[Path]:
 
 
 def esegui(cartelle: List[Path], processi: int, thread: int,
-           predefinita: bool = False, imposta=()) -> List[dict]:
+           predefinita: bool = False, imposta=(),
+           annota=None) -> List[dict]:
     from concurrent.futures import ProcessPoolExecutor
 
     righe: List[dict] = []
     totale = len(cartelle)
+
+    def _incassa(i, r):
+        righe.append(r)
+        _riga_a_video(i, totale, r)
+        if annota is not None:
+            annota(r)
+
     if processi <= 1:
         _avvia_processo(thread, predefinita, imposta)
         for i, c in enumerate(cartelle, 1):
-            r = _una_sequenza(str(c))
-            righe.append(r)
-            _riga_a_video(i, totale, r)
+            _incassa(i, _una_sequenza(str(c)))
         return righe
 
     with ProcessPoolExecutor(max_workers=processi, initializer=_avvia_processo,
                              initargs=(thread, predefinita, imposta)) as pool:
         for i, r in enumerate(pool.map(_una_sequenza, [str(c) for c in cartelle]), 1):
-            righe.append(r)
-            _riga_a_video(i, totale, r)
+            _incassa(i, r)
     return righe
+
+
+class ScrittoreProgressivo:
+    # due ore di calcolo sono morte con la sessione perche' il CSV si scriveva
+    # solo alla fine: adesso ogni sequenza finita e' gia' su disco
+    def __init__(self, percorso: Path, param: Optional[dict]) -> None:
+        self.percorso = percorso
+        percorso.parent.mkdir(parents=True, exist_ok=True)
+        self._file = open(percorso, "w", newline="", encoding="utf-8")
+        self._csv = csv.DictWriter(self._file, fieldnames=COLONNE + ["errore"],
+                                   extrasaction="ignore")
+        self._csv.writeheader()
+        self._file.flush()
+        if param is not None:
+            percorso_parametri(percorso).write_text(
+                json.dumps(param, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def __call__(self, riga: dict) -> None:
+        self._csv.writerow(riga)
+        self._file.flush()
+
+    def chiudi(self) -> None:
+        self._file.close()
 
 
 def _riga_a_video(i: int, totale: int, r: dict) -> None:
@@ -147,6 +179,10 @@ def _riga_a_video(i: int, totale: int, r: dict) -> None:
         esito = f"{ritardo:>2} min"
     premature = r["allerte_premature"]
     coda = f"  premature {premature}" if premature not in ("", 0) else ""
+    if r.get("scartati_fermo"):
+        coda += f"  fermo {r['scartati_fermo']}"
+    if r.get("scartati_da_B"):
+        coda += f"  B {r['scartati_da_B']}"
     print(f"  [{i:>3}/{totale}] {r['sequenza']:<34} {esito:>13}{coda}"
           f"   ({r['secondi_calcolo']}s)")
 
@@ -197,22 +233,6 @@ def stampa_riassunto(s: dict) -> None:
 
 def percorso_parametri(csv_: Path) -> Path:
     return csv_.with_suffix(".parametri.json")
-
-
-def scrivi_csv(righe: List[dict], percorso: Path, param: Optional[dict] = None) -> None:
-    percorso.parent.mkdir(parents=True, exist_ok=True)
-    with open(percorso, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=COLONNE + ["errore"], extrasaction="ignore")
-        w.writeheader()
-        for r in righe:
-            w.writerow(r)
-    print(f"\n  tabella in {percorso}")
-    if param is not None:
-        # accanto e non dentro: una riga di intestazione non standard nel CSV
-        # farebbe saltare csv.DictReader a chiunque lo riapra
-        percorso_parametri(percorso).write_text(
-            json.dumps(param, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"  parametri in {percorso_parametri(percorso)}")
 
 
 def leggi_csv(percorso: Path) -> Dict[str, dict]:
@@ -332,15 +352,20 @@ def main(argv=None) -> int:
         print(f"    {chiave:<22} {valore}")
     print()
 
+    scrittore = ScrittoreProgressivo(Path(args.csv), param) if args.csv else None
     inizio = time.monotonic()
-    righe = esegui(cartelle, processi, args.thread, args.predefinita, imposta)
+    try:
+        righe = esegui(cartelle, processi, args.thread, args.predefinita, imposta,
+                       annota=scrittore)
+    finally:
+        if scrittore is not None:
+            scrittore.chiudi()
+            print(f"\n  tabella in {scrittore.percorso}")
+            print(f"  parametri in {percorso_parametri(scrittore.percorso)}")
     print(f"\n  finito in {round((time.monotonic() - inizio) / 60.0, 1)} minuti reali")
 
     riassunto = riassumi(righe)
     stampa_riassunto(riassunto)
-
-    if args.csv:
-        scrivi_csv(righe, Path(args.csv), param)
 
     peggioramenti = 0
     if args.confronta:

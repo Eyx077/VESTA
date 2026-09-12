@@ -1186,6 +1186,43 @@ def _segnalazione_manuale_si_dichiara():
         "distingue chi ha segnato la zona")
 
 
+@prova("banco: dice chi ha fermato l'allerta, e scrive man mano invece che alla fine")
+def _banco_diagnostico_e_progressivo():
+    import csv, os
+    from pathlib import Path
+    from strumenti.benchmark_completo import COLONNE, ScrittoreProgressivo, percorso_parametri
+    from strumenti.collauda import misura
+
+    esiti = [
+        {"minuto": 0, "allerta": False, "stato": "in_osservazione", "conteggio": 0},
+        {"minuto": 1, "allerta": False, "stato": "oggetto_fermo", "conteggio": 6},
+        {"minuto": 2, "allerta": False, "stato": "scartato_da_B", "conteggio": 6},
+        {"minuto": 3, "allerta": False, "stato": "oggetto_fermo", "conteggio": 6},
+        {"minuto": 4, "allerta": True, "stato": "allerta", "conteggio": 6},
+    ]
+    m = misura(esiti, ignizione=2)
+    assert (m["scartati_fermo"], m["scartati_da_B"]) == (2, 1), (
+        f"gli scarti non sono contati: {m['scartati_fermo']}, {m['scartati_da_B']} -- "
+        f"senza questi, un peggioramento dice che c'e' ma non di chi e' la colpa")
+    assert m["ritardo_minuti"] == 2 and m["rilevato"]
+
+    # un giro dura due ore: se il CSV esce solo alla fine, un crash le butta via
+    percorso = Path(os.environ["VESTA_DATI"]) / "banco-progressivo.csv"
+    scrittore = ScrittoreProgressivo(percorso, {"persistenza_k": 6})
+    try:
+        scrittore({"sequenza": "prima", "ritardo_minuti": 3, "scartati_fermo": 2})
+        righe = list(csv.DictReader(open(percorso, newline="", encoding="utf-8")))
+        assert [r["sequenza"] for r in righe] == ["prima"], (
+            "la riga non e' ancora su disco a giro aperto: il CSV si scrive "
+            "solo alla fine e un crash costa tutto il calcolo")
+        assert righe[0]["scartati_fermo"] == "2"
+    finally:
+        scrittore.chiudi()
+    assert percorso_parametri(percorso).exists(), "i parametri non sono stati salvati"
+    for colonna in ("scartati_fermo", "scartati_da_B", "confermati"):
+        assert colonna in COLONNE, f"{colonna} non e' fra le colonne del banco"
+
+
 @prova("impostazioni: i valori di fabbrica si possono rimettere in un colpo")
 def _valori_provati_si_rimettono():
     import os
