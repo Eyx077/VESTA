@@ -5,8 +5,11 @@ sei sulla stessa postazione. Un fotogramma al minuto per telecamera, verifica
 temporale su piu' minuti, allerta su Telegram con la foto, la direzione e il
 nome della telecamera che l'ha vista.
 
-Applicazione desktop. Una versione sola, ~70 MB, gira su qualunque PC —
-niente GPU, niente cloud, niente account da creare.
+Applicazione desktop, una versione sola: niente GPU, niente cloud, niente
+account da creare. Si installa dal codice sorgente con `vesta.py installa`, che
+scarica le dipendenze e i 38,5 MB dei pesi della rete; oppure si compila una
+volta con `vesta.py impacchetta` e sulle postazioni si copia la cartella che ne
+esce (351 MB, dentro c'e' anche Python), che si apre e basta.
 
 ---
 
@@ -116,9 +119,20 @@ certificato, e il certificato si compra.
 `impacchetta` non si fida della build: quando ha finito lancia il pacchetto con
 una cartella dati vuota -- la macchina di chi lo riceve -- e controlla che
 risponda, che sappia dire da quale revisione viene e che i pesi li abbia dentro.
-Se una di queste cose non torna, non dice che ha finito. La stessa cosa la fa la
-CI a ogni push, perche' l'exe e' compilato **senza console**: se muore, lanciarlo
-non stampa niente e non apre niente.
+Se una di queste cose non torna, non dice che ha finito, e riporta le ultime
+righe di quello che l'exe ha detto morendo. La stessa cosa la fa la CI a ogni
+push, perche' l'exe e' compilato **senza console**: se muore, lanciarlo non
+stampa niente e non apre niente.
+
+**La revisione nel pacchetto non e' un'etichetta di cortesia.** Dentro non c'e'
+nessuna `.git`, quindi la build la incide in `vesta/_inciso.py`: e' quella che
+Storico e `diagnostica` mostrano, ed e' l'unico modo di sapere quale VESTA ha
+prodotto un certo evento. Per questo dice `abceeb6-sporco` quando si compila da
+un albero con modifiche non committate -- un pacchetto che dichiarasse un commit
+pulito manderebbe chi indaga a leggere righe che non sono quelle che hanno
+deciso. E per lo stesso motivo `VESTA.spec` si rifiuta di girare da solo:
+`pyinstaller VESTA.spec` a mano salterebbe i controlli sui pesi e produrrebbe un
+programma che sembra sorvegliare e non sorveglia.
 
 ---
 
@@ -389,9 +403,11 @@ due messaggi: non c'e' triangolazione automatica.
 ```
 VESTA.bat                   l'unico file da aprire: menu a numeri
 vesta.py                    l'unico comando: instrada i sottocomandi
+VESTA.spec                  come si impacchetta il programma (lo legge PyInstaller)
 vesta/
   avvia.py       avvia la sorveglianza
-  config.py      configurazione persistente
+  config.py      configurazione persistente, e quali pesi verranno caricati
+  percorsi.py    dove stanno le cose: dall'albero del repo o da dentro l'exe
   rilevatori.py  ONNX su CPU, piu' un ripiego senza pesi
   sorgenti.py    RTSP, USB, cartella, video, sintetica
   temporale.py   buffer, filtro di persistenza, Modello B
@@ -404,6 +420,7 @@ strumenti/
   benchmark_completo.py  tutte le sequenze, la baseline, il confronto
   avvio_automatico.py    fa ripartire VESTA da sola dopo un blackout
   scatola_nera.py        registratore di bordo: cosa e' stato detto e fatto
+  impacchetta.py         compila il programma e poi lo lancia per controllarlo
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 misure/
