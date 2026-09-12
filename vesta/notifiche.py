@@ -112,7 +112,10 @@ class NotificatoreTelegram:
             righe.append(riga)
             righe += _righe_posizione(evento)
         conteggio = evento.get("conteggio")
-        minuti = evento.get("minuti_persistenza")
+        # come ogni altro numero qui sotto: un evento a cui manca una chiave non
+        # deve far saltare la composizione, perche' saltata la composizione
+        # l'allerta non parte e nessuno se ne accorge
+        minuti = float(evento.get("minuti_persistenza") or 0.0)
         if conteggio:
             righe.append(f"*Persistenza:* {conteggio} rilevazioni in {minuti:.0f} min")
         def _con_soglia(valore, soglia):

@@ -132,6 +132,7 @@ def stato_postazione(s: Dict[str, Any]) -> Operativo:
 ETICHETTE_EVENTO = {
     "allerta":          ("ALLERTA", "allerta"),
     "allerta_per_scadenza": ("ALLERTA (senza verifica fisica)", "allerta"),
+    "allerta_manuale":  ("ALLERTA A MANO", "allerta"),
     "in_cooldown":      ("allerta gia' inviata", "cooldown"),
     "scartato_da_B":    ("fermato dalla verifica", "scarto"),
     "oggetto_fermo":    ("oggetto fermo, non fumo", "scarto"),

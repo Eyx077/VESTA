@@ -156,6 +156,26 @@ Il consiglio che stava qui -- tenere spenta l'interfaccia in LAN -- non serve
 piu': dalla 2.0.5 VESTA e' una finestra e non apre nessuna porta. Per
 leggere o cambiare qualcosa bisogna essere seduti davanti alla macchina.
 
+## 6. Quante comprarne
+
+Sulla stessa postazione ne stanno **fino a sei**, ognuna con il suo nome, il
+suo indirizzo e la sua direzione. Non serve un secondo PC: il rilevatore e'
+uno solo per tutte e le telecamere si mettono in coda, quindi la memoria non
+si moltiplica. Il tempo si somma: sei telecamere 4K con i tasselli accesi
+consumano circa un quarto del minuto disponibile.
+
+**Il secondo acquisto migliore non e' una telecamera migliore: e' una
+telecamera altrove.** VESTA da un punto solo sa dire *da che parte*, non *a
+che distanza* -- un angolo non e' una posizione. Due telecamere che
+inquadrano la stessa valle da punti diversi danno due angoli che si
+incrociano, e quell'incrocio e' il fuoco. Il conto lo fai tu sulla mappa con
+le due direzioni che arrivano su Telegram; VESTA non lo fa da sola. Ma e'
+l'unico modo per passare da una direzione a un luogo, e costa quanto la
+seconda telecamera piu' economica di questa pagina.
+
+Se invece le punti tutte nella stessa direzione, non guadagni un incrocio:
+guadagni solo altri occhi sullo stesso pezzo di bosco.
+
 ---
 
 Fonti per modelli e prezzi (verifica il prezzo del giorno su Trovaprezzi):

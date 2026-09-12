@@ -24,7 +24,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `60 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `63 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -105,6 +105,14 @@ in `_in_volo` e li congeda solo al giro d'evento successivo. Una prova lo verifi
 
 **Qt: `setStyle("Fusion")` prima del QSS**, altrimenti su Windows meta' foglio di
 stile viene ignorato (`nativa/app.py`).
+
+**Una misura senza i suoi parametri non e' confrontabile.** Il benchmark
+rigioca le sequenze con la `config.json` della macchina, non con i valori di
+fabbrica: due CSV con ritardi diversi possono essere lo stesso codice con una K
+diversa. Per questo `scrivi_csv` salva accanto un `<nome>.parametri.json` e
+`--confronta` avverte quando la baseline ne aveva altri. Chi rigenera
+`misure/baseline_30.csv` la misuri con `--predefinita`, o il numero in prima
+pagina del README torna a descrivere una configurazione che non esiste.
 
 **Il tiling non e' una vittoria netta, e' un compromesso misurato.** Su 18
 sequenze FIgLib: +1 incendio su 18 e -0,4 min di ritardo, contro 2,7 volte i

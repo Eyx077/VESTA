@@ -122,6 +122,12 @@ che questo README ha dichiarato per un anno senza misurarla: e' un compromesso,
 e su una postazione che deve restare credibile i falsi positivi pesano di piu'.
 Chi lo tiene acceso sappia che sta comprando quel mezzo minuto a quel prezzo.
 
+La tabella riga per riga e' in `misure/tiling_18.csv`. **Attenzione a una cosa
+che quella misura non dice:** e' stata fatta a soglia 0,05, che era il valore
+di quella postazione in quel momento e non quello di fabbrica. I conteggi di
+falsi positivi qui sopra sono percio' piu' alti di quelli che vedi a 0,30; il
+rapporto fra le due colonne regge, i valori assoluti no.
+
 C'era anche un profilo con PyTorch + CUDA + Ultralytics. Costava 2,5 GB di
 dipendenze invece di 70 MB, due percorsi di codice da provare invece di uno, e
 la licenza **AGPL-3.0** di Ultralytics addosso al progetto — per guadagnare
@@ -279,6 +285,8 @@ python vesta.py collauda --incendio A --negativo B --griglia
 
 ```
 python vesta.py benchmark                                    tutte le sequenze in figlib/
+python vesta.py benchmark --predefinita                      ignora config.json, misura i valori di fabbrica
+python vesta.py benchmark --imposta persistenza_k=3          forza un parametro solo per questa misura
 python vesta.py benchmark --csv misure/nuova.csv             salva una nuova baseline
 python vesta.py benchmark --confronta misure/baseline_30.csv dice se sei peggiorato
 ```
@@ -286,6 +294,14 @@ python vesta.py benchmark --confronta misure/baseline_30.csv dice se sei peggior
 La regola del progetto: **ogni modifica → prove + benchmark; se il confronto
 segna un peggioramento, si annulla la modifica.** Tre sequenze non bastano —
 la media nasce da numeri troppo sparsi — e trenta sono il minimo per fidarsi.
+
+**Il benchmark misura la tua `config.json`, non VESTA.** Una soglia diversa o
+una K diversa spostano i numeri quanto una modifica al codice. Per questo ogni
+CSV si porta accanto un `.parametri.json` con i valori che l'hanno prodotto, e
+`--confronta` avverte prima del confronto se la baseline e' stata misurata con
+altri parametri. `--predefinita` e' il modo per produrre una misura che
+qualcun altro possa rifare. Una tabella senza il suo file dei parametri non e'
+una misura: e' un aneddoto.
 
 Il set negativo migliore lo produci tu: lascia girare VESTA una settimana con
 l'invio spento e la cartella `evidenze` diventa il tuo banco di prova, con la
@@ -346,6 +362,8 @@ prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 misure/
   baseline_30.csv           la tabella del numero qui sopra, sequenza per sequenza
+  baseline_30.parametri.json  con quali parametri e' stata misurata
+  tiling_18.csv             il confronto tasselli / inquadratura intera
 docs/
   TELECAMERA.md             quale telecamera comprare
 ```
@@ -446,6 +464,14 @@ quali valori una configurazione ha senso. Da li' discendono tre cose:
 `Config.avvertenze()` e' l'altra meta': quello che e' legale ma probabilmente
 non e' voluto (invio spento, soglia fuori banda, K basso, cooldown a zero). Non
 blocca niente, si legge nelle Impostazioni e nella schermata d'avvio.
+
+C'e' un caso che nessuna delle due copre da sola: **una `config.json` gia'
+scritta non riceve mai un valore predefinito nuovo.** `_da_file` tiene quello
+che c'e', ed e' giusto -- nessuno vuole che un aggiornamento gli cambi le
+soglie sotto i piedi -- ma vuol dire che cambiare un default non cambia niente
+sulla postazione di chi VESTA ce l'ha gia' accesa. Per questo in Impostazioni
+c'e' **Riporta ai valori provati**: rimette i sei parametri dell'analisi come
+escono di fabbrica, dice riga per riga cosa cambia, e lascia a te il Salva.
 
 ---
 

@@ -15,6 +15,7 @@ INDICE: List[Tuple[str, str]] = [
     ("g4", "Che telecamera"),
     ("g5", "Prima accensione"),
     ("g6", "Telegram"),
+    ("g7", "Piu' di una telecamera"),
     ("g8", "Che riparta da sola"),
     ("g9", "Quanto occupa sul disco"),
     ("g10", "Quando arriva un'allerta"),
@@ -126,8 +127,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
                  "conta le rilevazioni <b>nello stesso punto "
                  "dell'inquadratura</b>. Se la telecamera si e' mossa fra un "
                  "minuto e l'altro, lo stesso pennacchio cade in celle "
-                 "diverse, non accumula mai le tre rilevazioni, e l'allerta "
-                 "non parte mai.")}
+                 "diverse, non accumula mai le rilevazioni che servono, e "
+                 "l'allerta non parte mai.")}
     <p>Serve un <b>corpo fisso</b>. Se ha lo zoom motorizzato (varifocale) e'
     un vantaggio: regoli l'inquadratura una volta dal telefono senza risalire
     sul tetto, e poi resta ferma li'.</p>
@@ -200,6 +201,33 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <p>Il pulsante <b>Prova Telegram</b> manda un messaggio di verifica.
     Arriva con un'intestazione diversa da quella di un incendio, apposta:
     nessuno deve poter scambiare una prova per un allarme.</p>
+    """
+
+    g7 = f"""
+    <h3><a name="g7"></a>7. Piu' di una telecamera</h3>
+    <p>Sulla stessa postazione ne stanno <b>fino a sei</b>. Si aggiungono da
+    Impostazioni: ognuna ha il suo nome, il suo indirizzo, il suo campo visivo
+    e la direzione verso cui guarda. Il nome finisce nell'allerta e nello
+    storico, quindi mettici dove punta &mdash; <i>Valle</i>, <i>Crinale</i>
+    &mdash; non <i>cam1</i>.</p>
+    <p>Ognuna lavora per conto suo, in un filo separato: una telecamera che
+    smette di rispondere non ferma le altre, si spegne solo la sua riga.</p>
+    {_rilievo(p, "<b>La fascia in alto mostra la telecamera messa peggio</b>, "
+                 "non quella che stai guardando. Se una sola delle sei e' "
+                 "muta, la fascia dice GUASTO anche mentre le altre cinque "
+                 "vigilano: e' l'unico modo perche' nessuno passi la giornata "
+                 "davanti a una schermata verde con un occhio spento.")}
+    <p>Il rilevatore invece e' uno solo per tutte, e le telecamere si mettono
+    in coda: la memoria non si moltiplica, <b>il tempo si somma</b>. Il costo
+    di una sola telecamera va moltiplicato per quante ne hai, e il minuto fra
+    un giro e l'altro non e' elastico. Se ci arrivi vicino, spegni i tasselli
+    o allunga l'intervallo: meglio guardare ogni due minuti che accorgersi
+    che il giro non finisce mai in tempo.</p>
+    <p>Se ne metti <b>due che guardano la stessa valle da punti diversi</b>,
+    le due direzioni si incrociano e quell'incrocio e' il fuoco. VESTA non fa
+    il conto da sola &mdash; te lo fai sulla mappa con le due direzioni che ti
+    manda &mdash; ma e' l'unico modo per passare da <i>da che parte</i> a
+    <i>dove</i>.</p>
     """
 
     g8 = f"""
@@ -341,7 +369,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
 
     sezioni = {
         "g1": g1, "g2": g2, "g3": g3, "g4": g4, "g5": g5, "g6": g6,
-        "g8": g8, "g9": g9, "g10": g10, "g11": g11, "g12": g12, "g13": g13,
+        "g7": g7, "g8": g8, "g9": g9, "g10": g10, "g11": g11, "g12": g12, "g13": g13,
     }
     return [(ancora, etichetta, sezioni[ancora]) for ancora, etichetta in INDICE]
 

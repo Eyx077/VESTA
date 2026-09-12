@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import statistics
 import sys
@@ -21,19 +22,49 @@ COLONNE = [
     "allerte_premature", "minuti_negativi", "minuti_allerta", "secondi_calcolo",
 ]
 
+# una misura senza i parametri che l'hanno prodotta non e' confrontabile con
+# nessun'altra: due CSV con ritardi diversi possono essere lo stesso codice con
+# una K diversa. Sono le chiavi che cambiano l'esito, non tutta la Config
+PARAMETRI_DECISIVI = (
+    "soglia_modello_a", "persistenza_k", "persistenza_n", "soglia_verifica_b",
+    "scadenza_verifica_b", "tiling", "tile_lato", "imgsz", "conf_rilevatore",
+    "iou", "intervallo_sec", "pesi", "pesi_personali",
+)
+
 _RILEVATORE = None
 _CONFIG = None
 
 
-def _avvia_processo(thread: int) -> None:
-    global _RILEVATORE, _CONFIG
+def parametri(config) -> dict:
+    return {c: getattr(config, c) for c in PARAMETRI_DECISIVI if hasattr(config, c)}
+
+
+def _converti(esempio, testo: str):
+    # bool prima di int: bool e' sottoclasse di int e bool("0") e' True,
+    # quindi --imposta tiling=0 accenderebbe il tiling invece di spegnerlo
+    if isinstance(esempio, bool):
+        return testo.strip().lower() in ("1", "si", "true", "vero", "acceso")
+    return type(esempio)(testo)
+
+
+def costruisci_config(predefinita: bool, imposta=()):
     from vesta.config import Config
+    config = Config() if predefinita else Config.carica()
+    for chiave, testo in imposta:
+        if not hasattr(config, chiave):
+            raise SystemExit(f"  --imposta: '{chiave}' non e' un campo di Config")
+        setattr(config, chiave, _converti(getattr(config, chiave), testo))
+    return config
+
+
+def _avvia_processo(thread: int, predefinita: bool = False, imposta=()) -> None:
+    global _RILEVATORE, _CONFIG
     from vesta.motore import percorso_pesi_configurati
     from vesta.rilevatori import RilevatoreONNX, costruisci_rilevatore
     from vesta.temporale import RilevatoreATile
 
     cfgmod.prepara_cartelle()
-    _CONFIG = Config.carica()
+    _CONFIG = costruisci_config(predefinita, imposta)
     percorso = percorso_pesi_configurati(_CONFIG)
     base = costruisci_rilevatore(_CONFIG, percorso)
     if isinstance(base, RilevatoreONNX):
@@ -81,13 +112,14 @@ def sequenze_disponibili(cartella: Path) -> List[Path]:
                                         for q in p.iterdir()))
 
 
-def esegui(cartelle: List[Path], processi: int, thread: int) -> List[dict]:
+def esegui(cartelle: List[Path], processi: int, thread: int,
+           predefinita: bool = False, imposta=()) -> List[dict]:
     from concurrent.futures import ProcessPoolExecutor
 
     righe: List[dict] = []
     totale = len(cartelle)
     if processi <= 1:
-        _avvia_processo(thread)
+        _avvia_processo(thread, predefinita, imposta)
         for i, c in enumerate(cartelle, 1):
             r = _una_sequenza(str(c))
             righe.append(r)
@@ -95,7 +127,7 @@ def esegui(cartelle: List[Path], processi: int, thread: int) -> List[dict]:
         return righe
 
     with ProcessPoolExecutor(max_workers=processi, initializer=_avvia_processo,
-                             initargs=(thread,)) as pool:
+                             initargs=(thread, predefinita, imposta)) as pool:
         for i, r in enumerate(pool.map(_una_sequenza, [str(c) for c in cartelle]), 1):
             righe.append(r)
             _riga_a_video(i, totale, r)
@@ -163,7 +195,11 @@ def stampa_riassunto(s: dict) -> None:
     print(f"\n    tempo di calcolo        {s['secondi_calcolo']} s sommati sui processi")
 
 
-def scrivi_csv(righe: List[dict], percorso: Path) -> None:
+def percorso_parametri(csv_: Path) -> Path:
+    return csv_.with_suffix(".parametri.json")
+
+
+def scrivi_csv(righe: List[dict], percorso: Path, param: Optional[dict] = None) -> None:
     percorso.parent.mkdir(parents=True, exist_ok=True)
     with open(percorso, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COLONNE + ["errore"], extrasaction="ignore")
@@ -171,11 +207,44 @@ def scrivi_csv(righe: List[dict], percorso: Path) -> None:
         for r in righe:
             w.writerow(r)
     print(f"\n  tabella in {percorso}")
+    if param is not None:
+        # accanto e non dentro: una riga di intestazione non standard nel CSV
+        # farebbe saltare csv.DictReader a chiunque lo riapra
+        percorso_parametri(percorso).write_text(
+            json.dumps(param, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"  parametri in {percorso_parametri(percorso)}")
 
 
 def leggi_csv(percorso: Path) -> Dict[str, dict]:
     with open(percorso, newline="", encoding="utf-8") as f:
         return {r["sequenza"]: r for r in csv.DictReader(f)}
+
+
+def leggi_parametri(csv_: Path) -> Optional[dict]:
+    f = percorso_parametri(csv_)
+    if not f.exists():
+        return None
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+
+
+def avvisa_parametri_diversi(baseline_csv: Path, adesso: dict) -> None:
+    prima = leggi_parametri(baseline_csv)
+    if prima is None:
+        print(f"\n  ATTENZIONE: {percorso_parametri(baseline_csv).name} non c'e'.")
+        print("    Non si sa con quali parametri sia stata misurata questa baseline,")
+        print("    quindi il confronto qui sotto puo' non voler dire niente.")
+        return
+    diverse = [(c, prima.get(c), adesso.get(c)) for c in sorted(set(prima) | set(adesso))
+               if prima.get(c) != adesso.get(c)]
+    if not diverse:
+        return
+    print("\n  ATTENZIONE: la baseline e' stata misurata con altri parametri.")
+    for c, vecchio, nuovo in diverse:
+        print(f"    {c:<22} baseline {vecchio}   adesso {nuovo}")
+    print("    Il confronto qui sotto misura anche questa differenza, non solo il codice.")
 
 
 def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
@@ -229,7 +298,16 @@ def main(argv=None) -> int:
     p.add_argument("--thread", type=int, default=2,
                    help="thread ONNX per processo (default 2)")
     p.add_argument("--quante", type=int, default=0, help="fermati dopo N sequenze")
+    p.add_argument("--predefinita", action="store_true",
+                   help="ignora config.json e misura con i valori di fabbrica")
+    p.add_argument("--imposta", metavar="CHIAVE=VALORE", action="append", default=[],
+                   help="forza un parametro solo per questa misura (ripetibile)")
     args = p.parse_args(argv)
+    imposta = tuple(tuple(v.split("=", 1)) for v in args.imposta)
+    for coppia in imposta:
+        if len(coppia) != 2:
+            print(f"\n  --imposta vuole CHIAVE=VALORE, non '{coppia[0]}'\n")
+            return 1
 
     cfgmod.prepara_cartelle()
     cartella = Path(args.cartella) if args.cartella else cfgmod.CARTELLA_DATI / "figlib"
@@ -245,20 +323,28 @@ def main(argv=None) -> int:
     print(f"\n  BENCHMARK -- {len(cartelle)} sequenze, {processi} in parallelo, "
           f"{args.thread} thread ciascuna")
     print(f"  sequenze da {cartella}")
-    print(f"  fonte e credito obbligatorio: https://www.hpwren.ucsd.edu/\n")
+    print(f"  fonte e credito obbligatorio: https://www.hpwren.ucsd.edu/")
+
+    param = parametri(costruisci_config(args.predefinita, imposta))
+    print(f"\n  parametri {'di fabbrica' if args.predefinita else 'di config.json'}"
+          f"{', con forzature' if imposta else ''}:")
+    for chiave, valore in param.items():
+        print(f"    {chiave:<22} {valore}")
+    print()
 
     inizio = time.monotonic()
-    righe = esegui(cartelle, processi, args.thread)
+    righe = esegui(cartelle, processi, args.thread, args.predefinita, imposta)
     print(f"\n  finito in {round((time.monotonic() - inizio) / 60.0, 1)} minuti reali")
 
     riassunto = riassumi(righe)
     stampa_riassunto(riassunto)
 
     if args.csv:
-        scrivi_csv(righe, Path(args.csv))
+        scrivi_csv(righe, Path(args.csv), param)
 
     peggioramenti = 0
     if args.confronta:
+        avvisa_parametri_diversi(Path(args.confronta), param)
         peggioramenti = confronta(righe, leggi_csv(Path(args.confronta)))
     return 2 if peggioramenti else 0
 

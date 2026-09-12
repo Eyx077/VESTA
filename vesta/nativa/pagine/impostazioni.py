@@ -18,10 +18,12 @@ from ..widget.colonna import Colonna
 from ..widget.editor_zone import EditorZone
 from ..stile import (MARGINE_OMBRA, S2, S3, S4, S5, Palette, applica_ombra,
                       imposta_movimento_ridotto, movimento_ridotto)
-from ...config import MAX_TELECAMERE, Config
+from ...config import ETICHETTE, MAX_TELECAMERE, Config
 from ...motore import Supervisore, log
 
 LARGHEZZA_CAMPO = 320
+VALORI_PROVATI = ("soglia_modello_a", "soglia_verifica_b", "scadenza_verifica_b",
+                  "persistenza_k", "persistenza_n", "cooldown_minuti")
 
 
 _COORDINATE = re.compile(
@@ -197,14 +199,38 @@ class PaginaImpostazioni(QWidget):
         self._riga(g, "Persistenza K (rilevazioni)", self._intero("persistenza_k"))
         self._riga(g, "Finestra N (minuti)", self._intero("persistenza_n"))
         self._riga(g, "Cooldown (minuti)", self._intero("cooldown_minuti"))
+        comandi = QHBoxLayout()
+        btn_provati = QPushButton("Riporta ai valori provati")
+        btn_provati.setObjectName("Piccolo")
+        btn_provati.clicked.connect(self._valori_provati)
+        comandi.addWidget(btn_provati)
+        comandi.addStretch(1)
+        g.layout().addLayout(comandi)
         self._nota(g, "Alzare K riduce i falsi allarmi e ritarda l'allerta di "
                       "(K−1) minuti. Abbassare la soglia A senza alzare K e' il "
                       "modo piu' rapido per essere sommersi di notifiche.\n"
                       "La scadenza dice per quanti minuti la verifica B puo' "
                       "trattenere un'allerta che la persistenza ha gia' confermato: "
                       "passati quelli l'allerta parte lo stesso, dichiarando che B "
-                      "non era d'accordo. A zero, B torna a poter vietare per sempre.")
+                      "non era d'accordo. A zero, B torna a poter vietare per sempre.\n"
+                      "Il pulsante rimette i valori di fabbrica: un config.json gia' "
+                      "scritto non li riceve mai da solo, e resta con quelli di "
+                      "quando e' nato. Li vedi qui prima di salvare.")
         return g
+
+    def _valori_provati(self) -> None:
+        fabbrica = Config()
+        cambiati = []
+        for nome in VALORI_PROVATI:
+            campo = self._campi.get(nome)
+            atteso = getattr(fabbrica, nome)
+            if campo is None or campo.value() == atteso:
+                continue
+            cambiati.append(f"{ETICHETTE.get(nome, nome)}: "
+                            f"{campo.value():g} → {atteso:g}")
+            campo.setValue(atteso)
+        self._esito.setText("erano gia' i valori di fabbrica" if not cambiati
+                            else "da salvare — " + "; ".join(cambiati))
 
     def _costruisci_telecamere(self) -> QFrame:
         g = self._gruppo("Telecamere")

@@ -454,8 +454,10 @@ class Config:
             a.append("Nessuna pausa dopo un'allerta: lo stesso incendio manda una "
                      "notifica al minuto finche' si vede.")
         if not self.tiling:
-            a.append("Tiling spento: il fumo lontano, che e' quello che interessa, "
-                     "diventa pochi pixel e sfugge.")
+            a.append("Tiling spento: su 18 incendi FIgLib ne rileva uno in meno e "
+                     "mezzo minuto piu' tardi, ma manda meno della meta' dei falsi "
+                     "allarmi su cielo pulito e costa da tre a tredici volte meno. "
+                     "Non e' per forza la scelta sbagliata.")
         return a
 
     def ripara(self) -> List[str]:

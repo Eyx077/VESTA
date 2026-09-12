@@ -1186,6 +1186,87 @@ def _segnalazione_manuale_si_dichiara():
         "distingue chi ha segnato la zona")
 
 
+@prova("impostazioni: i valori di fabbrica si possono rimettere in un colpo")
+def _valori_provati_si_rimettono():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.config import Config, Telecamera
+    from vesta.motore import Supervisore
+    from vesta.nativa.finestra import MainWindow
+    from vesta.nativa.pagine.impostazioni import VALORI_PROVATI
+    from vesta.nativa.stile import carica_tipografia
+
+    # la configurazione che aveva la postazione la sera del cespuglio: una
+    # config.json gia' scritta non riceve mai un valore predefinito nuovo
+    fabbrica = Config()
+    sbandata = Config(telecamere=[Telecamera(nome="Nord", sorgente="sintetica")],
+                      soglia_modello_a=0.05, persistenza_k=3)
+    finestra = MainWindow(Supervisore(sbandata), carica_tipografia())
+    app.processEvents()
+    imp = finestra._pagina_impostazioni
+    assert imp._campi["soglia_modello_a"].value() == 0.05, "la pagina non mostra il valore vero"
+
+    imp._valori_provati()
+    for nome in VALORI_PROVATI:
+        assert imp._campi[nome].value() == getattr(fabbrica, nome), (
+            f"{nome} e' rimasto a {imp._campi[nome].value()} invece di "
+            f"{getattr(fabbrica, nome)}: il pulsante non serve a niente")
+    assert "0.05" in imp._esito.text() or "0,05" in imp._esito.text(), (
+        f"il pulsante non dice che cosa ha cambiato: {imp._esito.text()!r}")
+
+    finestra.close()
+
+
+@prova("guida: i capitoli non saltano un numero")
+def _guida_numerata():
+    import re
+    from vesta.nativa.guida_contenuto import sezioni_html
+    from vesta.nativa.stile import palette_preferita
+
+    sezioni = sezioni_html(palette_preferita())
+    numeri = []
+    for ancora, _etichetta, html in sezioni:
+        titolo = re.search(r"<h3>.*?</a>\s*(\d+)\.", html, re.S)
+        assert titolo, f"il capitolo {ancora} non comincia con il suo numero"
+        numeri.append(int(titolo.group(1)))
+    atteso = list(range(1, len(sezioni) + 1))
+    assert numeri == atteso, (
+        f"i capitoli della guida sono numerati {numeri}: chi legge trova un "
+        f"salto e crede di essersi perso un pezzo")
+
+
+@prova("storico: ogni stato che il motore sa scrivere ha un nome in italiano")
+def _stati_tutti_etichettati():
+    import re
+    from pathlib import Path
+    from vesta.nativa.stato import ETICHETTE_EVENTO, etichetta_evento
+
+    radice = Path(__file__).resolve().parent.parent / "vesta"
+    sorgente = "".join((radice / f).read_text(encoding="utf-8")
+                       for f in ("temporale.py", "motore.py"))
+    stati = set()
+    for schema in (r'_esito\(\s*"([A-Za-z_]+)"',
+                   r'"stato":\s*"([A-Za-z_]+)"',
+                   r'\["stato"\]\s*=\s*"([A-Za-z_]+)"'):
+        stati |= set(re.findall(schema, sorgente))
+
+    # "fermo" non finisce nello storico: e' lo stato del motore in istantanea(),
+    # e lo rende stato_operativo() dal campo attivo, non etichetta_evento()
+    senza = sorted(stati - set(ETICHETTE_EVENTO) - {"fermo"})
+    assert not senza, (
+        f"questi stati finiscono nella tabella dello storico senza etichetta e "
+        f"si leggono come identificatori grezzi: {senza}")
+
+    testo, classe = etichetta_evento({"stato": "allerta_manuale"})
+    assert classe == "allerta", (
+        f"una segnalazione a mano si colora '{classe}': nello storico la "
+        f"chiamata di un volontario non puo' sembrare un'osservazione qualsiasi")
+    assert "MANO" in testo.upper(), testo
+
+
 def _pipeline_che_B_boccia(scadenza, n=10, fermo=False, statico=False):
     import numpy as np
     from vesta.temporale import PipelineTemporale, EsitoTemporale
