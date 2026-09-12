@@ -10,7 +10,9 @@ from typing import Dict, List, Optional
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
-CARTELLA_RISORSE = Path(__file__).parent / "risorse"
+from ..percorsi import risorsa
+
+CARTELLA_RISORSE = risorsa("vesta/nativa/risorse")
 CARTELLA_FONT = CARTELLA_RISORSE / "font"
 
 

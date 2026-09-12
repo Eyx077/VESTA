@@ -131,6 +131,14 @@ def lato_analisi_consigliato() -> int:
 
 
 def revisione() -> Optional[str]:
+    # congelata non c'e' nessuna .git: la build incide vesta/_inciso.py, e senza
+    # quello la scatola nera non saprebbe dire QUALE VESTA ha prodotto un evento
+    try:
+        from ._inciso import REVISIONE
+        if REVISIONE:
+            return REVISIONE
+    except Exception:
+        pass
     try:
         radice = Path(__file__).resolve().parent.parent / ".git"
         testa = (radice / "HEAD").read_text(encoding="ascii").strip()
@@ -278,7 +286,7 @@ class Config:
     tile_lato: int = 640
     lato_analisi: int = 0
 
-    persistenza_k: int = 6
+    persistenza_k: int = 3
     persistenza_n: int = 10
     soglia_modello_a: float = 0.30
     soglia_verifica_b: float = 0.55
@@ -449,7 +457,7 @@ class Config:
                      f"Il valore provato e' 0,30.")
         if self.persistenza_k <= 2:
             a.append(f"Bastano {self.persistenza_k} rilevazioni per confermare: "
-                     f"piu' allerte premature. Il valore provato e' 6.")
+                     f"piu' allerte premature. Il valore provato e' 3.")
         if self.cooldown_minuti == 0:
             a.append("Nessuna pausa dopo un'allerta: lo stesso incendio manda una "
                      "notifica al minuto finche' si vede.")

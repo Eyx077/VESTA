@@ -673,12 +673,27 @@ def _avvio_automatico():
     esegui = radice.find(".//t:Exec", NS)
     comando = Path(esegui.find("t:Command", NS).text)
     assert comando.exists(), f"il compito punta a un eseguibile che non c'e': {comando}"
-    assert comando.name.lower() in ("pythonw.exe", "python.exe"), comando.name
+    assert comando.name.lower() in ("pythonw.exe", "python.exe", "vesta.exe"), comando.name
 
     argomenti = esegui.find("t:Arguments", NS).text
-    assert argomenti.endswith(" avvia"), argomenti
-    assert Path(argomenti.rsplit(" avvia", 1)[0].strip('"')).exists(), argomenti
+    assert argomenti.endswith("avvia"), argomenti
+    if argomenti.strip() != "avvia":
+        assert Path(argomenti.rsplit(" avvia", 1)[0].strip('"')).exists(), argomenti
     assert Path(esegui.find("t:WorkingDirectory", NS).text).exists()
+
+    # congelata l'exe e' l'eseguibile, e vesta.py non esiste piu' da nessuna parte
+    import vesta.percorsi as perc
+    vero = perc.congelato
+    perc.congelato = lambda: True
+    try:
+        eseguibile, argomenti, cartella = aa.comando_compito()
+        assert argomenti == "avvia", (
+            f"congelata il compito passa {argomenti!r}: sono gli argomenti di "
+            f"un interprete, e VESTA.exe non li capisce")
+        assert eseguibile == Path(sys.executable).resolve()
+        assert cartella == eseguibile.parent
+    finally:
+        perc.congelato = vero
 
     assert radice.find(".//t:RestartOnFailure/t:Interval", NS) is not None,         "senza RestartOnFailure il compito non riavvia niente: tanto vale un collegamento"
     assert radice.find(".//t:ExecutionTimeLimit", NS).text == "PT0S",         "con un limite di durata Windows ferma VESTA dopo tre giorni"
@@ -1184,6 +1199,66 @@ def _segnalazione_manuale_si_dichiara():
     assert not np.array_equal(a_mano[50, 100], rete[50, 100]), (
         "a mano e rete disegnano dello stesso colore: nella foto non si "
         "distingue chi ha segnato la zona")
+
+
+@prova("exe: i percorsi, la revisione incisa e i pesi del pacchetto")
+def _percorsi_congelati():
+    import sys
+    from pathlib import Path
+    from vesta import percorsi
+
+    assert not percorsi.congelato(), "da sorgente non siamo congelati"
+    assert percorsi.risorsa("vesta/nativa/risorse").is_dir(), (
+        "risorsa() non trova le risorse dell'interfaccia da sorgente: "
+        "congelata l'interfaccia partirebbe senza icona ne' frecce")
+    assert percorsi.pesi_inclusi() is None, "da sorgente non ci sono pesi nel pacchetto"
+
+    # _MEIPASS e' l'unica cosa che PyInstaller garantisce: se risorsa() non lo
+    # legge, nel pacchetto ogni percorso punta all'albero di sviluppo che non c'e'
+    finto = Path(os.environ["VESTA_DATI"]) / "finto-meipass"
+    (finto / percorsi.CARTELLA_PESI_INCLUSI).mkdir(parents=True, exist_ok=True)
+    (finto / percorsi.CARTELLA_PESI_INCLUSI / "best.onnx").write_bytes(b"x")
+    sys._MEIPASS = str(finto)
+    sys.frozen = True
+    try:
+        assert percorsi.congelato()
+        assert percorsi.risorsa("qualunque") == finto / "qualunque", percorsi.risorsa("qualunque")
+        trovati = percorsi.pesi_inclusi()
+        assert trovati == finto / percorsi.CARTELLA_PESI_INCLUSI / "best.onnx", trovati
+    finally:
+        del sys._MEIPASS
+        del sys.frozen
+
+    # la scatola nera esiste per dire QUALE VESTA ha prodotto un evento: senza
+    # .git nel pacchetto, la revisione la incide la build
+    import vesta.config as cfgmod
+    modulo = type(sys)("vesta._inciso")
+    modulo.REVISIONE = "abc1234"
+    sys.modules["vesta._inciso"] = modulo
+    try:
+        assert cfgmod.revisione() == "abc1234", (
+            f"revisione() ignora l'incisione della build e risponde "
+            f"{cfgmod.revisione()!r}: nel pacchetto sarebbe None")
+    finally:
+        del sys.modules["vesta._inciso"]
+
+
+@prova("exe: senza i pesi la fascia non puo' dire CALMO")
+def _finto_non_dice_calmo():
+    from vesta.nativa.stato import stato_operativo
+
+    base = {"attivo": True, "intervallo_sec": 60, "ultimo_evento": {},
+            "adesso": "2026-09-12T12:00:00"}
+    sano = stato_operativo(dict(base))
+    assert sano.parola == "CALMO", f"la prova parte da uno stato sbagliato: {sano.parola}"
+
+    finto = stato_operativo(dict(base, finto=True))
+    assert finto.parola != "CALMO", (
+        "con il modello finto la fascia dice ancora CALMO: dentro l'exe non "
+        "c'e' nessuna console che legga l'avviso, e chi guarda crede che VESTA "
+        "stia sorvegliando")
+    assert finto.classe == "guasto", finto.classe
+    assert "non sta sorvegliando" in finto.spiega.lower(), finto.spiega
 
 
 @prova("banco: dice chi ha fermato l'allerta, e scrive man mano invece che alla fine")

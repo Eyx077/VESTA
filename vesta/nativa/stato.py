@@ -47,6 +47,14 @@ def stato_operativo(s: Dict[str, Any]) -> Operativo:
         return Operativo("guasto", "GUASTO",
                           f"la telecamera non risponde: {s.get('ultimo_errore') or 'causa sconosciuta'}")
 
+    # il modello finto si annuncia con un print, e congelata non c'e' nessuna
+    # console che lo legga: senza questa riga la fascia direbbe CALMO mentre
+    # nessuno sta guardando niente
+    if s.get("finto"):
+        return Operativo("guasto", "GUASTO",
+                          "il modello di prova non rileva incendi veri: VESTA "
+                          "non sta sorvegliando. Mancano i pesi della rete.")
+
     fermo_da = s.get("fermo_da") or 0
     # il motore piantato non deve poter dire CALMO
     if fermo_da > 3 * (s.get("intervallo_sec") or 60) + 60:

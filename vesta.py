@@ -187,11 +187,34 @@ COMANDI = {
 }
 
 
+# gli altri sette servono a chi sviluppa e non funzionano dentro l'exe: "installa"
+# chiamerebbe "python -m pip", che congelato non esiste, e "prove" cerca una
+# cartella prove/ che nel pacchetto non c'e'
+COMANDI_CONGELATI = ("avvia", "avvio", "diagnostica")
+
+
+def _congelato() -> bool:
+    from vesta.percorsi import congelato
+    return congelato()
+
+
+def _disponibili() -> dict:
+    if not _congelato():
+        return COMANDI
+    return {n: v for n, v in COMANDI.items() if n in COMANDI_CONGELATI}
+
+
 def _aiuto() -> int:
-    print(__doc__.rstrip())
+    # congelata, l'elenco del docstring parla di "python vesta.py" e di sette
+    # comandi che qui non ci sono: stamparlo accanto a quelli veri si contraddice
+    print(__doc__.splitlines()[1] if _congelato() else __doc__.rstrip())
     print("\n  Comandi disponibili:\n")
-    for nome, (_, descrizione) in COMANDI.items():
+    for nome, (_, descrizione) in _disponibili().items():
         print(f"    {nome:<14} {descrizione}")
+    esclusi = [n for n in COMANDI if n not in _disponibili()]
+    if esclusi:
+        print(f"\n  Non disponibili in questa versione: {', '.join(esclusi)}.")
+        print("  Servono il codice sorgente e Python: qui c'e' solo il programma.")
     print("\n  Ogni comando accetta --help per i suoi argomenti.\n")
     return 0
 
@@ -208,11 +231,18 @@ def main(argv=None) -> int:
         return _avvia(argv)
 
     comando, resto = argv[0], argv[1:]
-    if comando not in COMANDI:
+    disponibili = _disponibili()
+    if comando not in disponibili:
+        # un comando che esiste ma qui non c'e' merita il suo motivo: dire
+        # "sconosciuto" manda a cercare un errore di battitura che non c'e'
+        if comando in COMANDI:
+            print(f"\n  '{comando}' non c'e' in questa versione di VESTA: serve il "
+                  f"codice sorgente e Python installato.\n")
+            return 2
         print(f"\n  Comando sconosciuto: '{comando}'\n")
         return _aiuto() or 2
 
-    return COMANDI[comando][0](resto)
+    return disponibili[comando][0](resto)
 
 
 if __name__ == "__main__":

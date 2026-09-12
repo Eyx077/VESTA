@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from . import config as cfgmod
+from . import percorsi
 from .config import (Config, Telecamera, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
                      maschera_credenziali, maschera_credenziali_ovunque,
                      memoria_processo_mb)
@@ -1014,7 +1015,10 @@ def percorso_pesi_configurati(config: Config) -> Optional[Path]:
     for p in sorted(cfgmod.CARTELLA_PESI.glob("**/*")):
         if p.is_file() and str(p).endswith((".onnx", ".tar.gz")):
             return p
-    return None
+    # ultimi di proposito: chi si riallena la rete non deve ricompilare niente,
+    # e i pesi dentro il pacchetto sono la rete di sicurezza dell'exe -- senza
+    # di loro il rilevatore diventa finto e la finestra sembra sorvegliare
+    return percorsi.pesi_inclusi()
 
 
 def _disegna(frame, esito: Dict[str, Any]):

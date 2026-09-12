@@ -80,7 +80,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     volutamente <b>bassa</b>: da sola sbaglierebbe spesso.</p>
     <p><b>Passo 2 &mdash; la persistenza.</b> Una rilevazione isolata non vale
     niente. VESTA divide l'immagine in una griglia e pretende <b>K rilevazioni
-    entro N minuti nella stessa cella</b> (di serie: 6 su 10 minuti). Un
+    entro N minuti nella stessa cella</b> (di serie: 3 su 10 minuti). Un
     riflesso, un uccello, un pulviscolo non tornano nello stesso punto per sei
     minuti. Un pennacchio si'.</p>
     <p><b>Passo 3 &mdash; la verifica fisica.</b> Il fumo si comporta in un

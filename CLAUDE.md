@@ -24,7 +24,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `65 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `67 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -120,6 +120,15 @@ diversa. Per questo `scrivi_csv` salva accanto un `<nome>.parametri.json` e
 `--confronta` avverte quando la baseline ne aveva altri. Chi rigenera
 `misure/baseline_30.csv` la misuri con `--predefinita`, o il numero in prima
 pagina del README torna a descrivere una configurazione che non esiste.
+
+**Alzare K non costa ritardo: costa incendi.** Misurato il 12/09/2026 a
+parita' di codice su quattro sequenze (`misure/persistenza_k_4.csv`): K=3 le
+rileva tutte e quattro (2, 3, 4, 38 min), K=6 ne rileva **due**. Un pennacchio
+che deriva fra le celle mette insieme tre colpi su dieci minuti, non sei. Il
+valore di serie e' 3 ed e' l'unico misurato; chi lo alza rimisuri, e non si
+fidi del conto "(K-1) minuti di ritardo" che il README ha sostenuto per un anno.
+Lo stesso giro dimostra che `_immobile` e la scadenza di B non fanno regredire
+niente: a K=3 i quattro ritardi coincidono con `misure/baseline_30.csv`.
 
 **Il tiling non e' una vittoria netta, e' un compromesso misurato.** Su 18
 sequenze FIgLib: +1 incendio su 18 e -0,4 min di ritardo, contro 2,7 volte i

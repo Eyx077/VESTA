@@ -1,0 +1,16 @@
+{
+  "soglia_modello_a": 0.3,
+  "persistenza_n": 10,
+  "soglia_verifica_b": 0.55,
+  "scadenza_verifica_b": 5,
+  "tiling": true,
+  "tile_lato": 640,
+  "imgsz": 1024,
+  "conf_rilevatore": 0.2,
+  "iou": 0.01,
+  "intervallo_sec": 60,
+  "pesi": "rapid-raccoon",
+  "pesi_personali": "",
+  "persistenza_k": "3 e 6 (e' la variabile dell'esperimento)",
+  "nota": "stesso codice, stesse 4 sequenze, cambia solo K. A K=3 i quattro ritardi coincidono con misure/baseline_30.csv: le difese contro l'oggetto fermo non causano regressioni"
+}

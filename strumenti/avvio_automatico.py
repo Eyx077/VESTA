@@ -12,6 +12,10 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 RADICE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE))
+
+from vesta import percorsi
+
 NOME_COMPITO = "VESTA"
 
 
@@ -21,6 +25,16 @@ def _eseguibile_senza_console() -> Path:
     return pythonw if pythonw.exists() else python
 
 
+def comando_compito() -> "tuple[Path, str, Path]":
+    # congelata sys.executable E' VESTA.exe: cercargli accanto un pythonw.exe
+    # e passargli vesta.py produrrebbe un compito che non parte, e il guasto si
+    # scopre al primo blackout, cioe' quando serve
+    if percorsi.congelato():
+        eseguibile = Path(sys.executable).resolve()
+        return eseguibile, "avvia", eseguibile.parent
+    return _eseguibile_senza_console(), f'"{RADICE / "vesta.py"}" avvia', RADICE
+
+
 def _utente() -> str:
     dominio = os.environ.get("USERDOMAIN") or os.environ.get("COMPUTERNAME") or ""
     nome = os.environ.get("USERNAME", "")
@@ -28,12 +42,12 @@ def _utente() -> str:
 
 
 def xml_compito() -> str:
-    argomenti = f'"{RADICE / "vesta.py"}" avvia'
+    eseguibile, argomenti, cartella_lavoro = comando_compito()
 
     utente = escape(_utente())
     argomenti = escape(argomenti)
-    comando = escape(str(_eseguibile_senza_console()))
-    cartella = escape(str(RADICE))
+    comando = escape(str(eseguibile))
+    cartella = escape(str(cartella_lavoro))
 
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">

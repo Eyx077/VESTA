@@ -167,10 +167,23 @@ fotogrammi al minuto.
 **Perche' il filtro di persistenza e' il pezzo piu' importante.** Una telecamera
 produce 1440 fotogrammi al giorno. Con l'1% di falsi positivi per fotogramma
 sono 14 allarmi falsi al giorno, e la squadra smette di guardare il telefono in
-una settimana. Con K=6 su N=10 e ancoraggio spaziale servono sei errori
+una settimana. Con K=3 su N=10 e ancoraggio spaziale servono tre errori
 indipendenti nella stessa cella entro dieci minuti: la probabilita' crolla di
-ordini di grandezza. Costa (K−1) minuti di ritardo, che su un incendio
-boschivo non cambiano niente.
+ordini di grandezza.
+
+**Alzare K non e' gratis, e per un po' questo README ha scritto che lo era.**
+La frase diceva che costa «(K−1) minuti di ritardo, che su un incendio boschivo
+non cambiano niente». Misurato il 12/09/2026 su quattro sequenze FIgLib, stesso
+codice, solo K diverso (`misure/persistenza_k_4.csv`):
+
+| | rilevati | ritardo |
+|---|---:|---:|
+| K=3 | 4 su 4 | 2, 3, 4, 38 min |
+| K=6 | **2 su 4** | 5, 5 min |
+
+Non costa (K−1) minuti: **perde incendi interi.** Un pennacchio che deriva fra
+le celle mette insieme tre colpi su dieci minuti e non sei, e a K=6 l'allerta
+non parte mai. Per questo il valore di serie e' 3, ed e' l'unico misurato.
 
 **E dove il filtro di persistenza non protegge affatto.** Quel calcolo vale per
 errori *indipendenti*. Un sasso, un cespuglio, un tetto che la rete sbaglia a
@@ -364,6 +377,7 @@ misure/
   baseline_30.csv           la tabella del numero qui sopra, sequenza per sequenza
   baseline_30.parametri.json  con quali parametri e' stata misurata
   tiling_18.csv             il confronto tasselli / inquadratura intera
+  persistenza_k_4.csv       K=3 contro K=6 a parita' di codice
 docs/
   TELECAMERA.md             quale telecamera comprare
 ```

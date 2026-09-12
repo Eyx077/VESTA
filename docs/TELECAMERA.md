@@ -46,10 +46,10 @@ Sembra che una telecamera motorizzata che ruota sia meglio: vede di piu'.
 
 Il filtro di persistenza non conta solo *quante* volte ha visto qualcosa:
 conta quante volte l'ha visto **nello stesso punto dell'inquadratura**. Divide
-l'immagine in una griglia 16x9 e pretende K=6 rilevazioni entro N=10 minuti
+l'immagine in una griglia 16x9 e pretende K=3 rilevazioni entro N=10 minuti
 nella stessa cella (tolleranza 1 cella). Se la telecamera si e' mossa fra un
 minuto e l'altro, lo stesso pennacchio cade in celle diverse, non accumula mai
-le sei rilevazioni **e l'allerta non parte mai.**
+le tre rilevazioni **e l'allerta non parte mai.**
 
 Pyronear le PTZ le usa (montano due `RLC-823A 16X` su tralicci, ~290 EUR l'una)
 ma per un mestiere diverso dal nostro: scandagliano 360 gradi a 30-60 km di
