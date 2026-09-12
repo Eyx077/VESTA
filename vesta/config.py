@@ -14,6 +14,8 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import percorsi
+
 CARTELLA_DATI = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
 FILE_CONFIG = CARTELLA_DATI / "config.json"
 CARTELLA_PESI = CARTELLA_DATI / "pesi"
@@ -155,6 +157,27 @@ def revisione() -> Optional[str]:
         return None
 
 
+def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
+    if config.pesi_personali:
+        p = Path(config.pesi_personali)
+        if p.exists():
+            return p
+    voce = PESI_DISPONIBILI.get(config.pesi, {})
+    nome = voce.get("onnx")
+    if not nome:
+        return None
+    candidato = CARTELLA_PESI / config.pesi / nome
+    if candidato.exists():
+        return candidato
+    for p in sorted(CARTELLA_PESI.glob("**/*")):
+        if p.is_file() and str(p).endswith((".onnx", ".tar.gz")):
+            return p
+    # ultimi di proposito: chi si riallena la rete non deve ricompilare niente,
+    # e i pesi dentro il pacchetto sono la rete di sicurezza dell'exe -- senza
+    # di loro il rilevatore diventa finto e la finestra sembra sorvegliare
+    return percorsi.pesi_inclusi()
+
+
 def diagnostica() -> Dict[str, Any]:
     from . import __version__
     def _versione(modulo: str) -> Optional[str]:
@@ -183,7 +206,18 @@ def diagnostica() -> Dict[str, Any]:
             "requests": _versione("requests"),
         },
         "lato_analisi_consigliato": lato_analisi_consigliato(),
+        # QUALE rete verra' caricata, non quali file ci sono sul disco: nel
+        # pacchetto compilato i pesi non stanno in VESTA-dati, e chi guarda una
+        # lista di file non sa comunque quale di quelli vince
+        "pesi": str(_pesi_in_uso() or ""),
     }
+
+
+def _pesi_in_uso() -> Optional[Path]:
+    try:
+        return percorso_pesi_configurati(Config.carica())
+    except Exception:
+        return None
 
 
 def _numero(v: Any) -> str:

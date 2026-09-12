@@ -21,14 +21,6 @@ from dataclasses import replace
 from .config import Config
 
 
-def percorso_pesi_diagnostica():
-    from .motore import percorso_pesi_configurati
-    try:
-        return percorso_pesi_configurati(Config.carica())
-    except Exception:
-        return None
-
-
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Project VESTA - rilevamento precoce di incendi boschivi",
@@ -47,7 +39,6 @@ def main(argv=None) -> int:
 
     if args.diagnostica:
         d = cfgmod.diagnostica()
-        d["pesi"] = str(percorso_pesi_diagnostica() or "")
         testo = json.dumps(d, indent=2, ensure_ascii=False)
         print(testo)
         # l'exe e' compilato senza console: qui print() non arriva a nessuno.

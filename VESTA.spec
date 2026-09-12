@@ -1,16 +1,24 @@
 # -*- mode: python ; coding: utf-8 -*-
-# si lancia con:  python vesta.py impacchetta     (strumenti/impacchetta.py)
-# a mano:         pyinstaller --noconfirm VESTA.spec
+# si lancia SOLO con:  python vesta.py impacchetta   (strumenti/impacchetta.py)
 
 import os
 from pathlib import Path
 
-RADICE = Path(os.environ.get("VESTA_RADICE", ".")).resolve()
-PESI = os.environ.get("VESTA_PESI", "")
+# chiamare "pyinstaller VESTA.spec" a mano riuscirebbe lo stesso e produrrebbe
+# un pacchetto senza rete neurale e con le risorse cercate nella cartella
+# corrente: un VESTA che sembra sorvegliare e non sorveglia. I controlli sui
+# pesi, l'incisione della revisione e la prova del pacchetto finito stanno
+# tutti in impacchetta.py, e senza queste due variabili sono stati saltati
+MANCANTI = [n for n in ("VESTA_RADICE", "VESTA_PESI") if not os.environ.get(n)]
+if MANCANTI:
+    raise SystemExit(f"VESTA.spec: manca {', '.join(MANCANTI)}. "
+                     "Non si compila a mano:  python vesta.py impacchetta")
 
-dati = [(str(RADICE / "vesta" / "nativa" / "risorse"), "vesta/nativa/risorse")]
-if PESI:
-    dati.append((PESI, "pesi"))
+RADICE = Path(os.environ["VESTA_RADICE"]).resolve()
+PESI = os.environ["VESTA_PESI"]
+
+dati = [(str(RADICE / "vesta" / "nativa" / "risorse"), "vesta/nativa/risorse"),
+        (PESI, "pesi")]
 
 # PySide6 installato pesa 663 MB e VESTA importa QtCore, QtGui e QtWidgets:
 # senza queste esclusioni la cartella finita arriva a piu' di un gigabyte

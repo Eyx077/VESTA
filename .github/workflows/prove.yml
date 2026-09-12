@@ -64,7 +64,16 @@ jobs:
           pip install pyinstaller
 
       # i pesi non stanno nel repository (.gitignore contiene *.onnx) e senza
-      # di loro il pacchetto avrebbe un rilevatore finto: vanno scaricati qui
+      # di loro il pacchetto avrebbe un rilevatore finto: vanno scaricati qui.
+      # In cache perche' un disservizio di HuggingFace non tinga di rosso un
+      # commit che non ha toccato niente: il rosso di questo job deve voler
+      # dire "la build e' morta", che e' l'unico motivo per cui esiste
+      - name: I pesi dalla cache
+        uses: actions/cache@v6
+        with:
+          path: ~/VESTA-dati/pesi
+          key: pesi-rapid-raccoon
+
       - name: Scarica i pesi della rete
         run: python vesta.py dati --scarica
 

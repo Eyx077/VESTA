@@ -33,6 +33,10 @@ def verifica() -> dict:
         mancanti.append("opencv-python (pip install opencv-python)")
     if not d["moduli"]["PySide6"]:
         mancanti.append("PySide6 (pip install PySide6)")
+    # senza requests VESTA rileva e non avvisa: e' un modulo mancante come gli
+    # altri, non un dettaglio da stampare e basta
+    if not d["moduli"]["requests"]:
+        mancanti.append("requests (pip install requests)")
 
     pesi = pesi_presenti()
     print(f"\n  PESI IN {CARTELLA_PESI}")

@@ -25,7 +25,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `68 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `70 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -187,9 +187,22 @@ compilato **senza console**: se muore non stampa niente. Per questo
 il pacchetto finito con una cartella dati vuota prima di dire che ha finito, e
 un secondo job di CI fa la stessa cosa a ogni push.
 
+**`vesta/_inciso.py` va cancellato appena la build e' finita.** E' in
+`.gitignore`, e `revisione()` lo preferisce alla `.git`: lasciarlo nell'albero
+vuol dire che da li' in poi VESTA lanciata da sorgente dichiara per sempre la
+revisione di quella compilazione, e `git status` non lo mostra. `impacchetta` lo
+toglie in un `finally` e una prova confronta `revisione()` con `git rev-parse`.
+Per lo stesso motivo la revisione incisa porta `-sporco` quando l'albero ha
+modifiche non committate. E `VESTA.spec` si rifiuta di girare senza
+`VESTA_RADICE` e `VESTA_PESI`: compilato a mano produrrebbe un pacchetto senza
+rete, saltando tutti i controlli.
+
 **I pesi dentro il pacchetto vengono per ultimi.** `percorso_pesi_configurati()`
-prova nell'ordine i pesi personali, quelli in `VESTA-dati/pesi`, e solo alla
-fine `percorsi.pesi_inclusi()`: invertire l'ordine vuol dire che riallenare la
+sta in `config.py` e non nel motore apposta -- `diagnostica()` deve poter dire
+quale rete verra' caricata su una macchina a cui manca cv2, e la chiave `pesi`
+serve a tutti e tre i chiamanti, non solo alla riga di comando. Prova
+nell'ordine i pesi personali, quelli in `VESTA-dati/pesi`, e solo alla fine
+`percorsi.pesi_inclusi()`: invertire l'ordine vuol dire che riallenare la
 rete non serve a niente finche' non si ricompila. Una prova lo verifica. E se i
 pesi non ci sono affatto il rilevatore diventa finto: `stato_operativo()` allora
 dice **GUASTO**, perche' l'avviso del modello finto e' un `print` e congelata

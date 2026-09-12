@@ -1243,13 +1243,63 @@ def _percorsi_congelati():
         del sys.modules["vesta._inciso"]
 
 
+@prova("exe: da sorgente la revisione e' quella della .git, non di una build vecchia")
+def _revisione_non_stantia():
+    import subprocess
+    import vesta.config as cfgmod
+
+    radice = Path(cfgmod.__file__).resolve().parent.parent
+    if not (radice / ".git").is_dir():
+        return
+    testa = subprocess.run(["git", "rev-parse", "HEAD"], cwd=radice,
+                           capture_output=True, text=True).stdout.strip()[:7]
+    if not testa:
+        return
+    detto = cfgmod.revisione()
+    assert detto == testa, (
+        f"revisione() dice {detto!r} ma la .git dice {testa!r}: e' rimasto un "
+        f"{radice / 'vesta' / '_inciso.py'} da una compilazione, e revisione() "
+        "lo preferisce alla .git. Da adesso ogni evento di questo albero viene "
+        "attribuito alla revisione sbagliata, e siccome il file e' in "
+        ".gitignore non lo vede nemmeno git status. Cancellalo.")
+
+
+@prova("exe: il controllo del pacchetto morde davvero")
+def _controllo_pacchetto():
+    from strumenti.impacchetta import guasti_del_pacchetto
+
+    uscita = Path(os.environ["VESTA_DATI"]) / "finto-dist"
+    dentro = uscita / "_internal" / "pesi" / "best.onnx"
+    dentro.parent.mkdir(parents=True, exist_ok=True)
+    dentro.write_bytes(b"x")
+    sano = {"vesta": "9.9.9-alpha", "revisione": "abc1234", "pesi": str(dentro),
+            "moduli": {"opencv": "5.0.0", "requests": "2.34.2"}}
+
+    def _guasti(**cambia):
+        return guasti_del_pacchetto({**sano, **cambia}, "abc1234", "9.9.9-alpha", uscita)
+
+    assert _guasti() == [], f"un pacchetto sano viene bocciato: {_guasti()}"
+    assert _guasti(revisione="ffffff0"), (
+        "una revisione diversa da quella incisa passa il controllo: il pacchetto "
+        "spedito direbbe di venire da un commit che non e' il suo")
+    assert _guasti(vesta="1.0.0"), "una versione sbagliata passa il controllo"
+    assert _guasti(pesi=""), (
+        "un pacchetto senza pesi passa il controllo: il rilevatore sarebbe finto "
+        "e la finestra sembrerebbe sorvegliare")
+    assert _guasti(pesi=str(uscita.parent / "altrove" / "best.onnx")), (
+        "pesi fuori dal pacchetto passano il controllo: sulla macchina di chi lo "
+        "riceve quel percorso non esiste")
+    assert _guasti(moduli={"opencv": "5.0.0", "requests": None}), (
+        "un modulo mancante passa il controllo")
+
+
 @prova("exe: i pesi del pacchetto si usano per ultimi, non al posto degli altri")
 def _pesi_pacchetto_per_ultimi():
     from pathlib import Path
     import vesta.config as cfgmod
     from vesta import percorsi
     from vesta.config import Config
-    from vesta.motore import percorso_pesi_configurati
+    from vesta.config import percorso_pesi_configurati
 
     banco = Path(os.environ["VESTA_DATI"]) / "ordine-pesi"
     inclusi = banco / "pacchetto" / "best.onnx"

@@ -21,6 +21,7 @@ import numpy as np
 from . import config as cfgmod
 from . import percorsi
 from .config import (Config, Telecamera, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
+                     percorso_pesi_configurati,
                      maschera_credenziali, maschera_credenziali_ovunque,
                      memoria_processo_mb)
 from .notifiche import CodaInvio, NotificatoreTelegram
@@ -998,27 +999,6 @@ _NOME_FILE_AMMESSO = re.compile(r"[^A-Za-z0-9]+")
 def _nome_file(nome: str) -> str:
     pulito = _NOME_FILE_AMMESSO.sub("-", (nome or "").strip()).strip("-")
     return pulito[:40] or "telecamera"
-
-
-def percorso_pesi_configurati(config: Config) -> Optional[Path]:
-    if config.pesi_personali:
-        p = Path(config.pesi_personali)
-        if p.exists():
-            return p
-    voce = cfgmod.PESI_DISPONIBILI.get(config.pesi, {})
-    nome = voce.get("onnx")
-    if not nome:
-        return None
-    candidato = cfgmod.CARTELLA_PESI / config.pesi / nome
-    if candidato.exists():
-        return candidato
-    for p in sorted(cfgmod.CARTELLA_PESI.glob("**/*")):
-        if p.is_file() and str(p).endswith((".onnx", ".tar.gz")):
-            return p
-    # ultimi di proposito: chi si riallena la rete non deve ricompilare niente,
-    # e i pesi dentro il pacchetto sono la rete di sicurezza dell'exe -- senza
-    # di loro il rilevatore diventa finto e la finestra sembra sorvegliare
-    return percorsi.pesi_inclusi()
 
 
 def _disegna(frame, esito: Dict[str, Any]):

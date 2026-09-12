@@ -26,17 +26,19 @@ def pesi_da_includere() -> Optional[Path]:
     # capita: chi compila spedisce la rete che ha provato. estrai_onnx serve
     # perche' quello che si scarica da HuggingFace e' un .tar.gz, e dentro
     # l'exe non c'e' nessun posto scrivibile dove scompattarlo
-    from vesta.config import Config
-    from vesta.motore import percorso_pesi_configurati
+    from vesta.config import Config, percorso_pesi_configurati
     from vesta.rilevatori import estrai_onnx
     try:
         scelti = percorso_pesi_configurati(Config.carica())
         return estrai_onnx(Path(scelti)) if scelti else None
-    except (SystemExit, OSError):
+    except Exception:
+        # anche tarfile.ReadError: un download interrotto lascia un .tar.gz
+        # troncato che setup.py considera valido e non riscarica, e qui deve
+        # uscire il messaggio di sotto, non un traceback
         return None
 
 
-def _presupposti() -> list:
+def _presupposti() -> "tuple[list, Optional[Path]]":
     mancano = []
     try:
         import PyInstaller  # noqa: F401
@@ -44,7 +46,13 @@ def _presupposti() -> list:
         mancano.append("PyInstaller non e' installato:  pip install pyinstaller")
     if not SPEC.exists():
         mancano.append(f"manca {SPEC.name}")
-    return mancano
+    pesi = pesi_da_includere()
+    if pesi is None:
+        # .gitignore contiene *.onnx: i pesi NON sono nel repository. Senza
+        # questo controllo si spedisce un pacchetto in cui il rilevatore e'
+        # finto, e la finestra sembra sorvegliare
+        mancano.append("i pesi della rete non ci sono:  python vesta.py dati --scarica")
+    return mancano, pesi
 
 
 def incidi(revisione: Optional[str]) -> None:
@@ -55,16 +63,49 @@ def incidi(revisione: Optional[str]) -> None:
 
 
 def revisione_git() -> Optional[str]:
+    def _git(*argomenti: str) -> str:
+        return subprocess.run(["git", *argomenti], cwd=RADICE, timeout=20,
+                              capture_output=True, text=True).stdout
     try:
-        fuori = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"],
-                               cwd=RADICE, capture_output=True, text=True, timeout=20)
-        return fuori.stdout.strip() or None
+        testa = _git("rev-parse", "--short=7", "HEAD").strip()
+        if not testa:
+            return None
+        # un albero sporco non e' il commit che dichiara: chi indaga un evento
+        # partendo dalla revisione andrebbe a leggere su GitHub righe che non
+        # sono quelle che hanno deciso
+        return f"{testa}-sporco" if _git("status", "--porcelain").strip() else testa
     except Exception:
         return None
 
 
 def dimensione(cartella: Path) -> float:
     return sum(p.stat().st_size for p in cartella.rglob("*") if p.is_file()) / 1e6
+
+
+def _coda(testo: str, righe: int = 6) -> str:
+    utili = [r.strip() for r in (testo or "").splitlines() if r.strip()]
+    return " / ".join(utili[-righe:]) or "e non ha detto niente"
+
+
+def guasti_del_pacchetto(d: dict, revisione: Optional[str], versione: str,
+                         uscita: Path) -> list:
+    guasti = []
+    if d.get("vesta") != versione:
+        guasti.append(f"versione: dice {d.get('vesta')!r}, doveva dire {versione!r}")
+    if revisione and d.get("revisione") != revisione:
+        guasti.append(f"revisione: dice {d.get('revisione')!r} invece di {revisione!r}: "
+                      "la scatola nera non sapra' dire quale VESTA ha prodotto un evento")
+    pesi = d.get("pesi") or ""
+    if not pesi:
+        guasti.append("pesi: non ne trova nessuno, il rilevatore sarebbe finto "
+                      "e la finestra sembrerebbe sorvegliare")
+    elif uscita.resolve() not in Path(pesi).resolve().parents:
+        guasti.append(f"pesi: su una macchina senza VESTA-dati pesca {pesi}, "
+                      "che fuori da questo PC non esiste")
+    for nome, presente in (d.get("moduli") or {}).items():
+        if presente is None:
+            guasti.append(f"modulo mancante nel pacchetto: {nome}")
+    return guasti
 
 
 def verifica(exe: Path, revisione: Optional[str]) -> list:
@@ -81,8 +122,10 @@ def verifica(exe: Path, revisione: Optional[str]) -> list:
                                env=dict(os.environ, VESTA_DATI=str(banco)))
         scritto = banco / "diagnostica.json"
         if not scritto.exists():
-            return [f"l'exe non ha scritto {scritto.name} (uscita {esito.returncode}); "
-                    f"la build non parte"]
+            # senza la coda di stderr resta solo "non parte": il pacchetto non
+            # ha console, quindi non c'e' nessun altro posto dove guardare
+            return [f"l'exe non ha scritto {scritto.name}, la build non parte "
+                    f"(uscita {esito.returncode}): {_coda(esito.stderr or esito.stdout)}"]
         d = json.loads(scritto.read_text(encoding="utf-8"))
     except Exception as errore:
         return [f"l'exe non risponde: {type(errore).__name__}: {errore}"]
@@ -90,53 +133,14 @@ def verifica(exe: Path, revisione: Optional[str]) -> list:
         shutil.rmtree(banco, ignore_errors=True)
 
     guasti = []
-    if d.get("vesta") != __version__:
-        guasti.append(f"versione: dice {d.get('vesta')!r}, doveva dire {__version__!r}")
-    if revisione and d.get("revisione") != revisione:
-        guasti.append(f"revisione: dice {d.get('revisione')!r} invece di {revisione!r}: "
-                      "la scatola nera non sapra' dire quale VESTA ha prodotto un evento")
-    pesi = Path(d.get("pesi") or "")
-    if not d.get("pesi"):
-        guasti.append("pesi: non ne trova nessuno, il rilevatore sarebbe finto "
-                      "e la finestra sembrerebbe sorvegliare")
-    elif USCITA.resolve() not in pesi.resolve().parents:
-        guasti.append(f"pesi: su una macchina senza VESTA-dati pesca {pesi}, "
-                      "che fuori da questo PC non esiste")
-    for nome, versione in (d.get("moduli") or {}).items():
-        if versione is None:
-            guasti.append(f"modulo mancante nel pacchetto: {nome}")
-    return guasti
+    if esito.returncode != 0:
+        # il file puo' esserci lo stesso: "diagnostica" lo scrive a meta'
+        # funzione, e un exe che muore subito dopo passerebbe per buono
+        guasti.append(f"l'exe esce con {esito.returncode}: {_coda(esito.stderr)}")
+    return guasti + guasti_del_pacchetto(d, revisione, __version__, USCITA)
 
 
-def main(argv=None) -> int:
-    from vesta.config import forza_utf8
-    forza_utf8()
-    p = argparse.ArgumentParser(prog="vesta.py impacchetta",
-                                description="Compila VESTA in un programma Windows")
-    p.add_argument("--pulisci", action="store_true", help="butta build/ e dist/ prima")
-    p.add_argument("--niente-verifica", action="store_true",
-                   help="non lanciare il pacchetto finito per controllarlo")
-    args = p.parse_args(argv)
-
-    print("\n  IMPACCHETTA VESTA\n")
-    mancano = _presupposti()
-    pesi = pesi_da_includere() if not mancano else None
-    if pesi is None and not mancano:
-        # .gitignore contiene *.onnx: i pesi NON sono nel repository. Senza
-        # questo controllo si spedisce un pacchetto in cui il rilevatore e'
-        # finto, e la finestra sembra sorvegliare
-        mancano.append("i pesi della rete non ci sono:  python vesta.py dati --scarica")
-    if mancano:
-        for riga in mancano:
-            print(f"    [!] {riga}")
-        print()
-        return 1
-
-    revisione = revisione_git()
-    print(f"    pesi        {pesi.name}  ({pesi.stat().st_size / 1e6:.1f} MB)")
-    print(f"    revisione   {revisione or 'sconosciuta: non e un albero git'}")
-    incidi(revisione)
-
+def _compila(pesi: Path, revisione: Optional[str], args) -> int:
     if args.pulisci:
         for c in ("build", "dist"):
             shutil.rmtree(RADICE / c, ignore_errors=True)
@@ -172,6 +176,38 @@ def main(argv=None) -> int:
         return 1
     print("  risponde, sa quale revisione e', e i pesi ce li ha dentro.\n")
     return 0
+
+
+def main(argv=None) -> int:
+    from vesta.config import forza_utf8
+    forza_utf8()
+    p = argparse.ArgumentParser(prog="vesta.py impacchetta",
+                                description="Compila VESTA in un programma Windows")
+    p.add_argument("--pulisci", action="store_true", help="butta build/ e dist/ prima")
+    p.add_argument("--niente-verifica", action="store_true",
+                   help="non lanciare il pacchetto finito per controllarlo")
+    args = p.parse_args(argv)
+
+    print("\n  IMPACCHETTA VESTA\n")
+    mancano, pesi = _presupposti()
+    if mancano:
+        for riga in mancano:
+            print(f"    [!] {riga}")
+        print()
+        return 1
+
+    revisione = revisione_git()
+    print(f"    pesi        {pesi.name}  ({pesi.stat().st_size / 1e6:.1f} MB)")
+    print(f"    revisione   {revisione or 'sconosciuta: non e un albero git'}")
+    incidi(revisione)
+    try:
+        return _compila(pesi, revisione, args)
+    finally:
+        # il file inciso resta nell'albero dei sorgenti e revisione() lo
+        # preferisce alla .git: lasciarlo li' vuol dire che da qui in poi VESTA
+        # lanciata da sorgente dichiara per sempre la revisione di questa build,
+        # e siccome e' in .gitignore non lo vede nemmeno git status
+        FILE_INCISO.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

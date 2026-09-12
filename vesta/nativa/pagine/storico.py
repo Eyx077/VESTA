@@ -254,8 +254,18 @@ class PaginaStorico(QWidget):
         _riga("onnxruntime", m.get("onnxruntime") or "assente")
         _riga("opencv", m.get("opencv") or "assente")
         _riga("PySide6", m.get("PySide6") or "assente")
+        # requests non serve ad analizzare ma a spedire: senza, VESTA rileva e
+        # non avvisa, e chi sta in sede legge questo pannello, non un terminale
+        _riga("requests", m.get("requests") or "assente — nessuna allerta partira'")
+        # QUALE rete e' caricata, non quali file ci sono in VESTA-dati: nel
+        # pacchetto compilato i pesi stanno dentro il programma, e "nessuno --
+        # esegui installa" sarebbe falso due volte, perche' congelata
+        # "installa" non e' nemmeno un comando che esiste
+        _riga("rete in uso", str(d.get("pesi")
+                                 or "nessuna — VESTA non sta sorvegliando"))
         pesi = d.get("pesi_trovati") or []
-        _riga("pesi presenti", "\n".join(pesi) if pesi else "nessuno — esegui installa")
+        if pesi:
+            _riga("altri pesi sul disco", "\n".join(pesi))
         _riga("cartella dati", str(d.get("cartella_dati", "")))
 
     def _mostra_registro(self) -> None:
