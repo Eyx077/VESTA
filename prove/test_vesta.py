@@ -1425,6 +1425,42 @@ def _rilevatore_condiviso():
             f"telecamere possono entrare insieme nella stessa sessione ONNX")
 
 
+@prova("piu' telecamere: una con la sorgente sbagliata non ferma le altre")
+def _sorgente_rotta_non_ferma_le_altre():
+    from vesta.config import Config, Telecamera
+    from vesta.motore import Supervisore
+    from vesta.sorgenti import SorgenteSconosciuta, costruisci_sorgente
+
+    # SystemExit e' una BaseException: scavalcava l'except Exception del
+    # supervisore, e una cartella rinominata spegneva tutta la postazione
+    try:
+        costruisci_sorgente("Z:/questa/cartella/non/esiste")
+    except SorgenteSconosciuta:
+        pass
+    except BaseException as errore:
+        raise AssertionError(
+            f"sorgente ignota alza {type(errore).__name__}: se non discende da "
+            f"Exception, il supervisore non la prende e le altre telecamere "
+            f"non partono") from None
+    else:
+        raise AssertionError("una sorgente inventata non ha alzato niente")
+
+    config = Config(telecamere=[Telecamera(nome="Rotta", sorgente="Z:/non/esiste"),
+                                Telecamera(nome="Buona", sorgente="sintetica")])
+    supervisore = Supervisore(config)
+    try:
+        supervisore.avvia()
+        assert supervisore.motori["Buona"].istantanea().get("attivo"), (
+            "la telecamera sana non e' partita: quella rotta si e' portata "
+            "dietro tutta la postazione")
+        assert not supervisore.motori["Rotta"].istantanea().get("attivo")
+        assert supervisore._guardiano is not None and supervisore._guardiano.is_alive(), (
+            "il guardiano non e' partito: niente battito, niente potatura, "
+            "niente sorveglianza della memoria")
+    finally:
+        supervisore.ferma(attesa=2.0)
+
+
 @prova("piu' telecamere: la fascia mostra la peggiore, non quella che guardi")
 def _fascia_peggiore():
     from datetime import datetime

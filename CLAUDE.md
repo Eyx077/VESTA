@@ -24,7 +24,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `63 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `64 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -130,6 +130,13 @@ scarta un gruppo di riquadri che dopo K minuti si sovrappongono ancora al 92%
 non e' indecisione, e' un no. Chi tocca la scadenza deve tenere separate le due
 cose, o l'allerta riparte sui cespugli. Due prove lo verificano, e la prova
 vecchia della scadenza girava su un riquadro immobile: era quello il difetto.
+
+**Una sorgente sconosciuta non puo' alzare `SystemExit`.** E' una
+`BaseException`: scavalca gli `except Exception` del supervisore, e una sola
+telecamera con una cartella rinominata spegneva l'avvio di tutte le altre e del
+guardiano (niente battito, niente potatura). `costruisci_sorgente` alza
+`SorgenteSconosciuta`; il `SystemExit` sta in `avvia.py`, dove siamo davvero
+sulla riga di comando. Una prova lo verifica.
 
 **La telecamera non e' piu' un campo di `Config`.** C'e' `telecamere: List[Telecamera]`
 (nome, sorgente, attiva, fov, azimut, zone); `_da_file` migra un `config.json`

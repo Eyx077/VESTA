@@ -21,6 +21,10 @@ class FrameNonDisponibile(Exception):
     pass
 
 
+class SorgenteSconosciuta(FrameNonDisponibile):
+    pass
+
+
 class SorgenteFrame:
     nome = "sorgente"
     tempo_simulato = False
@@ -259,8 +263,11 @@ def costruisci_sorgente(specifica: str, intervallo_sec: int = 60) -> SorgenteFra
         return SorgenteCartella(s, ciclico=True)
     if percorso.is_file():
         return SorgenteVideo(s, intervallo_sec=intervallo_sec)
-    raise SystemExit(
-        f"Sorgente non riconosciuta: '{specifica}'.\n"
+    # non SystemExit: e' una BaseException e scavalca gli "except Exception"
+    # del supervisore, cosi' una sola telecamera con un percorso sbagliato
+    # ammazzava l'avvio di tutte le altre e del guardiano
+    raise SorgenteSconosciuta(
+        f"Sorgente non riconosciuta: '{specifica}'. "
         "Usa un URL rtsp://, un indice USB (0), una cartella, un file video "
         "oppure 'sintetica'."
     )

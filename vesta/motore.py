@@ -289,7 +289,8 @@ class MotoreVesta:
         try:
             self.sorgente.apri()
         except Exception as exc:
-            log.warning("sorgente non pronta all'avvio: %s", exc)
+            log.warning("sorgente non pronta all'avvio: %s",
+                        maschera_credenziali_ovunque(f"{exc}"))
 
         if not self._rilevatore_condiviso:
             base = costruisci_rilevatore(self.config, percorso_pesi_configurati(self.config))

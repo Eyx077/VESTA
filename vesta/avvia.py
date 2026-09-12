@@ -48,6 +48,13 @@ def main(argv=None) -> int:
 
     config = Config.carica()
     if args.sorgente:
+        # qui siamo sulla riga di comando: fermarsi subito con il messaggio e'
+        # giusto, dentro al supervisore no
+        from .sorgenti import SorgenteSconosciuta, costruisci_sorgente
+        try:
+            costruisci_sorgente(args.sorgente, config.intervallo_sec)
+        except SorgenteSconosciuta as errore:
+            raise SystemExit(f"\n  {errore}\n")
         # --sorgente non aggiunge una telecamera: le sostituisce tutte, o una prova
         # continuerebbe a interrogare le telecamere vere della postazione
         config.telecamere = [replace(config.telecamere[0], sorgente=args.sorgente,
