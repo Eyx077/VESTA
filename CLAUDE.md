@@ -138,6 +138,20 @@ falsi positivi su cielo pulito e 13 volte il costo (2,6 s contro 0,20 s su
 questi numeri, non la vecchia frase "vede molto meglio il fumo lontano", che
 non era stata misurata.
 
+**I dodici incendi mancati muoiono quasi tutti su B, non sulla rete.**
+Misurato il 13/09/2026 con `--predefinita` (`misure/baseline_30.csv`, colonne
+`scartati_fermo`/`scartati_da_B`/`confermati`): uno solo non produce mai niente,
+uno non arriva mai a K=3 nella stessa cella, **dieci arrivano alla verifica
+fisica e B li scarta tutti**. Prima di dedurne che basta abbassare
+`soglia_verifica_b`: anche i 18 rilevati hanno in media 23,3 gruppi scartati da
+B contro 24,8 dei mancati, quindi B scarta tanto in entrambi i casi e la
+differenza e' che nei rilevati qualcosa passa. Il perche' B dica no (punteggio
+basso o `statico`) le colonne non lo dicono: va guardato sequenza per sequenza.
+
+**La stessa misura dice che undici giorni di lavoro non hanno rotto niente:**
+confronto con la baseline del 2 settembre, *nessuna differenza su nessuna delle
+30 sequenze*. 18 su 30, 14,78 min di media.
+
 **La persistenza non protegge da un falso positivo FERMO: lo premia.** Il filtro
 K-di-N esiste contro il rumore transitorio; un sasso o un cespuglio centrano la
 stessa cella tutte le volte. Le due difese sono in `temporale.py`: `_immobile()`

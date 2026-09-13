@@ -28,11 +28,17 @@ Pyronear veri su CPU:
 | falsi allarmi | 0 su 19,7 ore di negativo | — |
 
 **Va detto senza addolcirlo: su questa baseline VESTA perde 12 incendi su
-30.** Quando li rileva, i ritardi vanno da 2 a 38 minuti, ed e' presto per
-dire perche' gli altri 12 non fanno mai scattare un'allerta in tutta la
-sequenza — va controllato uno per uno, non spiegato a intuito. In cambio,
-zero falsi allarmi su quasi venti ore di cielo pulito ripreso dalle stesse
-telecamere prima dell'ignizione: se VESTA parla, ha ragione di parlare.
+30.** Quando li rileva, i ritardi vanno da 2 a 38 minuti. Dove si fermano gli
+altri dodici adesso si sa, ed e' scritto piu' sotto in *Limiti dichiarati*:
+dieci su dodici la rete li vede, ed e' la verifica fisica a scartarli. In
+cambio, zero falsi allarmi su quasi venti ore di cielo pulito ripreso dalle
+stesse telecamere prima dell'ignizione: se VESTA parla, ha ragione di parlare.
+
+Misurato il 13/09/2026 con i valori di fabbrica (`--predefinita`), gli stessi
+parametri sono accanto alla tabella in `misure/baseline_30.parametri.json`.
+Rispetto alla misura del 2 settembre: **nessuna differenza su nessuna delle 30
+sequenze**, nonostante in mezzo siano arrivate sei telecamere, le guardie sugli
+oggetti fermi e il programma compilato.
 
 Si rimisura con:
 
@@ -541,12 +547,27 @@ escono di fabbrica, dice riga per riga cosa cambia, e lascia a te il Salva.
 
 ## Limiti dichiarati
 
-- **Il tasso di mancata rilevazione non e' zero.** Sulla baseline attuale (30
-  incendi FIgLib, `misure/baseline_30.csv`) 12 su 30 non fanno scattare
-  nessuna allerta in tutta la sequenza. Non e' ancora chiaro quali
-  caratteristiche li accomunano — va controllato prima di fidarsi ciecamente
-  del ritardo medio, e prima di ogni dimostrazione in sala vale la pena
+- **Il tasso di mancata rilevazione non e' zero.** Sulla baseline (30 incendi
+  FIgLib, `misure/baseline_30.csv`) 12 su 30 non fanno scattare nessuna
+  allerta in tutta la sequenza. Prima di una dimostrazione in sala conviene
   scegliere una sequenza dalla colonna "rilevati".
+
+  **Adesso si sa dove muoiono.** La misura del 13/09/2026 porta tre colonne
+  nuove che dicono a quale stadio si ferma ogni gruppo di rilevazioni:
+
+  | | quanti |
+  |---|---:|
+  | la rete non produce mai niente | 1 |
+  | le rilevazioni non arrivano mai a K=3 nella stessa cella | 1 |
+  | arrivano alla verifica fisica e **B le scarta tutte** | 10 |
+
+  Dieci incendi su dodici li vede: e' la geometria a dire di no. Va letto con
+  la sua controprova, pero': anche i 18 rilevati hanno in media 23,3 gruppi
+  scartati da B, contro 24,8 dei mancati. B scarta tanto in tutti e due i
+  casi, e la differenza e' che nei rilevati **qualcosa alla fine passa**.
+  Quindi la leva e' B, non la rete -- ma il perche' B dica di no (punteggio
+  sotto `soglia_verifica_b`, oppure `statico`) le colonne non lo dicono
+  ancora, e va guardato sequenza per sequenza prima di toccare una soglia.
 - **Di notte il sistema e' cieco.** Niente luce, niente fumo visibile. Diversi
   inneschi dolosi sono notturni: va detto alla squadra, non nascosto.
 - **Non sostituisce la vigilanza umana.** Ogni allerta va verificata prima di
