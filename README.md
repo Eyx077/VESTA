@@ -603,5 +603,6 @@ che si porta dietro e' quello di Qt, ed e' gia' soddisfatto.
 
 ## Altri documenti
 
+[`docs/ROADMAP.md`](docs/ROADMAP.md) — cosa manca da qui all'estate 2027, stagione per stagione.
 [`docs/TELECAMERA.md`](docs/TELECAMERA.md) — quale telecamera comprare, con i prezzi.
 [`CLAUDE.md`](CLAUDE.md) — comandi, trappole e regole per chi ci lavora dentro.

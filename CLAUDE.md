@@ -7,6 +7,9 @@ stessa postazione). Python + PySide6,
 Windows, CPU (ONNX). Il `README.md` spiega il progetto; qui ci sono i comandi e
 le trappole.
 
+**Cosa fare adesso sta in [`docs/ROADMAP.md`](docs/ROADMAP.md)**, primo
+paragrafo. Il traguardo e' una postazione che sorveglia all'estate 2027.
+
 ## Comandi
 
 ```
