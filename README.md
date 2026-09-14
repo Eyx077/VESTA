@@ -22,23 +22,32 @@ Pyronear veri su CPU:
 
 | | VESTA | SmokeyNet su FIgLib |
 |---|---:|---:|
-| incendi rilevati | 18 su 30 (60%) | — |
-| ritardo medio | 14,8 min | 3,12 min |
-| ritardo mediano | 10 min | — |
+| incendi rilevati | 19 su 30 (63%) | — |
+| ritardo medio | 12,8 min | 3,12 min |
+| ritardo mediano | 9 min | — |
 | falsi allarmi | 0 su 19,7 ore di negativo | — |
 
-**Va detto senza addolcirlo: su questa baseline VESTA perde 12 incendi su
-30.** Quando li rileva, i ritardi vanno da 2 a 38 minuti. Dove si fermano gli
-altri dodici adesso si sa, ed e' scritto piu' sotto in *Limiti dichiarati*:
-dieci su dodici la rete li vede, ed e' la verifica fisica a scartarli. In
-cambio, zero falsi allarmi su quasi venti ore di cielo pulito ripreso dalle
-stesse telecamere prima dell'ignizione: se VESTA parla, ha ragione di parlare.
+**Va detto senza addolcirlo: su questa baseline VESTA perde 11 incendi su
+30.** Quando li rileva, i ritardi vanno da 2 a 36 minuti. Dove si fermano gli
+altri undici e' scritto piu' sotto in *Limiti dichiarati*: sette sono fumo
+pallido contro la foschia o immagini in bianco e nero, dove la verifica fisica
+non vede nessuna variazione. In cambio, zero falsi allarmi
+su quasi venti ore di cielo pulito ripreso dalle stesse telecamere prima
+dell'ignizione: se VESTA parla, ha ragione di parlare.
 
-Misurato il 13/09/2026 con i valori di fabbrica (`--predefinita`), gli stessi
-parametri sono accanto alla tabella in `misure/baseline_30.parametri.json`.
-Rispetto alla misura del 2 settembre: **nessuna differenza su nessuna delle 30
-sequenze**, nonostante in mezzo siano arrivate sei telecamere, le guardie sugli
-oggetti fermi e il programma compilato.
+Misurato il 14/09/2026 con i valori di fabbrica (`--predefinita`) su una
+macchina da 16 GB, quindi con la verifica fisica a 2048 px. Su un PC con meno
+memoria il numero cambia: fra 5 e 8 GB B lavora a 960 px e rileva 18 incendi,
+sotto i 5 GB a 640 px e ne rileva 17. I parametri, lato compreso, sono accanto
+alla tabella in `misure/baseline_30.parametri.json`.
+
+Rispetto alla 2.0.9: un incendio in piu' (`bi-w` del 2025, a 36 minuti), undici
+ritardi piu' corti, fino a 18 minuti in meno (`lp-s` del 2024, da 28 a 10), e
+uno piu' lungo. Su `dwpgm-s` l'allerta arriva a 26 minuti invece di 24: al
+ventiquattresimo minuto la verifica fisica dava 0,56 a 960 px e 0,49 a 2048,
+appena sotto la soglia di 0,55, e conferma due minuti dopo con 0,72. Il banco lo
+segna come peggioramento; e' stato tenuto, contro un incendio in piu' e i
+ritardi accorciati sugli altri.
 
 Si rimisura con:
 
@@ -204,7 +213,7 @@ una volta ogni tanto. E' la ragione per cui in sede non serve comprare niente.
      │
      ▼
    FILTRO DI PERSISTENZA — K rilevazioni su N minuti NELLA STESSA ZONA
-     │                     (predefinito: 6 su 10)
+     │                     (predefinito: 3 su 10)
      ▼
    Modello B — verifica temporale: cresce? sale? resta ancorata a terra?
      │          bordi morbidi? la variazione e' locale o e' tutto il frame?
@@ -258,6 +267,13 @@ l'allerta parte lo stesso, dichiarando che la verifica fisica non ha confermato:
 su un pennacchio lontano e lento la geometria puo' restare sotto soglia per
 mezz'ora, e un veto senza scadenza vuol dire un incendio perso in silenzio. La
 scadenza si regola in Impostazioni, e a zero B torna a poter vietare per sempre.
+
+**Il veto di "nella zona non si muove niente" non distingue un cespuglio da un
+fumo che B non riesce a vedere.** B risponde cosi' quando la sua maschera di
+variazione resta vuota, e resta vuota anche su un pennacchio pallido contro la
+foschia o su un'immagine in bianco e nero. Nella baseline della 2.0.9 la
+scadenza non ha fatto partire nessuna allerta: tutti i dodici incendi mancati
+si sono fermati su quel veto, nessuno su un punteggio basso.
 
 ---
 
@@ -548,26 +564,40 @@ escono di fabbrica, dice riga per riga cosa cambia, e lascia a te il Salva.
 ## Limiti dichiarati
 
 - **Il tasso di mancata rilevazione non e' zero.** Sulla baseline (30 incendi
-  FIgLib, `misure/baseline_30.csv`) 12 su 30 non fanno scattare nessuna
+  FIgLib, `misure/baseline_30.csv`) 11 su 30 non fanno scattare nessuna
   allerta in tutta la sequenza. Prima di una dimostrazione in sala conviene
   scegliere una sequenza dalla colonna "rilevati".
 
-  **Adesso si sa dove muoiono.** La misura del 13/09/2026 porta tre colonne
-  nuove che dicono a quale stadio si ferma ogni gruppo di rilevazioni:
+  **Perche' li perde.** Il 13/09/2026 i dodici incendi mancati dalla 2.0.9
+  sono stati rigiocati fotogramma per fotogramma, registrando cosa rispondeva
+  la verifica fisica e guardando le immagini:
 
-  | | quanti |
+  | causa | quanti |
   |---|---:|
-  | la rete non produce mai niente | 1 |
-  | le rilevazioni non arrivano mai a K=3 nella stessa cella | 1 |
-  | arrivano alla verifica fisica e **B le scarta tutte** | 10 |
+  | fumo pallido contro la foschia: B non vede la variazione | 6 |
+  | telecamera in bianco e nero: B non puo' vedere niente | 2 |
+  | la rete non vede il fumo, o resta sotto la soglia di 0,3 | 3 |
+  | notte, si vede solo il bagliore | 1 |
 
-  Dieci incendi su dodici li vede: e' la geometria a dire di no. Va letto con
-  la sua controprova, pero': anche i 18 rilevati hanno in media 23,3 gruppi
-  scartati da B, contro 24,8 dei mancati. B scarta tanto in tutti e due i
-  casi, e la differenza e' che nei rilevati **qualcosa alla fine passa**.
-  Quindi la leva e' B, non la rete -- ma il perche' B dica di no (punteggio
-  sotto `soglia_verifica_b`, oppure `statico`) le colonne non lo dicono
-  ancora, e va guardato sequenza per sequenza prima di toccare una soglia.
+  In nessuno dei dodici B ha dato un punteggio basso. Dopo l'ignizione ha
+  sempre risposto `statico`, perche' la sua maschera pretende che lo stesso
+  pixel perda saturazione **e** cambi luce, e il fumo lontano fa una cosa o
+  l'altra. Abbassare `soglia_verifica_b` non ne recupera nessuno. Questo README
+  aveva scritto che "dieci arrivano alla verifica fisica e B le scarta tutte":
+  contava anche gli scarti prima dell'ignizione, ed era sbagliato.
+
+  Da li' vengono le correzioni della 2.0.10: B lavora a 2048 px sulle
+  macchine con almeno 8 GB e con un'apertura morfologica di 3 px invece di 5.
+  Recupera uno dei sei incendi col fumo pallido (`bi-w`, a 36 minuti), e gli
+  undici mancati di oggi sono 5, 2, 3 e 1. Sotto i 5 GB B lavora a 640 px e
+  rileva 17 incendi su 30. Le altre varianti
+  provate recuperano piu' incendi ma portano falsi allarmi, e le 19,7 ore di
+  negativo di FIgLib sono troppo poche per sceglierne una: si decide con i
+  dati della telecamera.
+- **In bianco e nero VESTA non allerta da sola.** Infrarosso notturno,
+  telecamere monocromatiche: la verifica fisica riconosce il fumo da un calo di
+  saturazione, e senza colore non ce n'e'. La fascia lo dice, **SENZA COLORE**
+  in rosso, invece di restare su CALMO. La segnalazione a mano funziona.
 - **Di notte il sistema e' cieco.** Niente luce, niente fumo visibile. Diversi
   inneschi dolosi sono notturni: va detto alla squadra, non nascosto.
 - **Non sostituisce la vigilanza umana.** Ogni allerta va verificata prima di

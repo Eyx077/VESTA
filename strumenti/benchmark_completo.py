@@ -37,7 +37,11 @@ _CONFIG = None
 
 
 def parametri(config) -> dict:
-    return {c: getattr(config, c) for c in PARAMETRI_DECISIVI if hasattr(config, c)}
+    fuori = {c: getattr(config, c) for c in PARAMETRI_DECISIVI if hasattr(config, c)}
+    # lato_analisi a 0 lo sceglie la RAM della macchina, e il lato cambia quanti
+    # incendi B conferma: va scritto quello usato davvero, non lo 0 della config
+    fuori["lato_analisi"] = config.lato_analisi_effettivo()
+    return fuori
 
 
 def _converti(esempio, testo: str):

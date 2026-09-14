@@ -26,8 +26,8 @@ from .config import (Config, Telecamera, CARTELLA_EVIDENZE, FILE_DB, FILE_LOG,
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
-from .temporale import (MascheraStatica, PipelineTemporale, RilevatoreATile,
-                        azimut_da_x)
+from .temporale import (FINESTRA_MINUTI, MascheraStatica, PipelineTemporale,
+                        RilevatoreATile, azimut_da_x)
 
 log = logging.getLogger("vesta")
 
@@ -929,11 +929,20 @@ class Supervisore:
         oggi = date.today()
         if self._giorno_memoria == oggi:
             return
-        self._giorno_memoria = oggi
         if not self.memoria_mb:
             return
         if not self._memoria_avvio:
+            # il riferimento a buffer vuoti conta come crescita i dodici
+            # fotogrammi di ogni telecamera: a 2048 px fino a 100 MB l'una, e il
+            # battito direbbe "la memoria sale" su una VESTA sana. Una telecamera
+            # piantata non deve pero' togliere la misura per sempre
+            appena_accesa = (self.avviato_il is None
+                             or datetime.now() - self.avviato_il < timedelta(minutes=30))
+            if (appena_accesa and self.motori
+                    and min(m.cicli for m in self.motori.values()) < FINESTRA_MINUTI):
+                return
             self._memoria_avvio = self.memoria_mb
+        self._giorno_memoria = oggi
         giorni = 0.0
         if self.avviato_il:
             giorni = (datetime.now() - self.avviato_il).total_seconds() / 86400

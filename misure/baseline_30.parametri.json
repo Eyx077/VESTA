@@ -11,5 +11,6 @@
   "iou": 0.01,
   "intervallo_sec": 60,
   "pesi": "rapid-raccoon",
-  "pesi_personali": ""
+  "pesi_personali": "",
+  "lato_analisi": 2048
 }

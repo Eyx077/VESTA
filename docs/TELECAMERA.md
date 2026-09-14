@@ -138,6 +138,14 @@ scarta i fotogrammi troppo scuri, quindi di notte vedrai errori di cattura.
 Vigilanza reale: **dall'alba al tramonto.** Per la notte servirebbe una
 termica, che e' un altro ordine di prezzo.
 
+**Di giorno deve restare a colori.** La verifica fisica riconosce il fumo da un
+calo di saturazione: se la telecamera passa in bianco e nero (infrarosso acceso
+all'alba, al tramonto, con la nebbia) nessuna allerta automatica puo' partire.
+Misurato su FIgLib il 13/09/2026: le due sequenze da telecamere monocromatiche
+su trenta sono mancate tutte e due. VESTA se ne accorge e la fascia dice
+**SENZA COLORE** invece di CALMO; se succede di giorno, nelle impostazioni
+dell'immagine va tolto il passaggio automatico al notturno.
+
 **Punta il bosco, non il paese.** Se l'inquadratura prende case, giardini o
 strade con persone riconoscibili, entri nella normativa sulla videosorveglianza
 con tutto quello che comporta per un'associazione. Puntata su un crinale

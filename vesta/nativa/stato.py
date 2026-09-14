@@ -100,6 +100,15 @@ def stato_operativo(s: Dict[str, Any]) -> Operativo:
         return Operativo("allerta", "ALLERTA",
                           f"fumo confermato {dove}. Guarda la foto, verifica, poi decidi.")
 
+    # B riconosce il fumo da un calo di saturazione: su un'immagine in bianco e
+    # nero non ne vede mai, e la fascia direbbe CALMO su una telecamera che non
+    # puo' far partire nessuna allerta
+    if e.get("senza_colore"):
+        return Operativo("guasto", "SENZA COLORE",
+                          "l'immagine e' in bianco e nero (infrarosso?): la verifica "
+                          "fisica non vede il fumo e nessuna allerta automatica "
+                          "puo' partire. La segnalazione a mano funziona.")
+
     if s.get("pausa_admin"):
         return Operativo("osserva", "NOTIFICHE SOSPESE",
                           "le rilevazioni continuano ma nessuno viene avvisato")

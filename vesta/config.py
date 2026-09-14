@@ -128,8 +128,16 @@ def memoria_processo_mb() -> float:
 
 
 def lato_analisi_consigliato() -> int:
+    # il lato decide quanti incendi B conferma, non solo quanta RAM si usa:
+    # 30 sequenze FIgLib il 13/09/2026, 17 a 640 px, 18 a 960, 19 a 2048 con
+    # due minuti di ritardo in meno. Dodici fotogrammi a 2048 px sono fino a
+    # 100 MB per telecamera
     ram = memoria_gb()
-    return 640 if (ram and ram < 5.0) else 960
+    if not ram:
+        return 960
+    if ram < 5.0:
+        return 640
+    return 960 if ram < 7.5 else 2048
 
 
 def revisione() -> Optional[str]:

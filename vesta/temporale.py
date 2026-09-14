@@ -26,6 +26,13 @@ RAGGIO_CELLE = 1
 RITARDO_RIFERIMENTO = 4
 SOGLIA_DESATURAZIONE = 12
 SOGLIA_LUMINANZA = 8
+# a 5 px l'apertura cancellava il fumo lontano, largo pochi pixel nella zona
+# di B. Misurato il 13/09/2026 su 30 incendi: a 3 px nessun falso allarme in
+# piu' a nessuna risoluzione, e a 640 px tre incendi rilevati in piu'
+APERTURA_MASCHERA = 3
+# B riconosce il fumo da un calo di saturazione: su un'immagine senza colore
+# (infrarosso, telecamera monocromatica) la maschera resta vuota per sempre
+SATURAZIONE_MINIMA_COLORE = 8.0
 AREA_MINIMA_FRAZIONE = 0.004
 SOVRAPPOSIZIONE_IMMOBILE = 0.92
 RIF_VARIANZA_LAPLACIANO = 180.0
@@ -342,8 +349,9 @@ class VerificatoreTemporale:
 
         maschera = ((calo_saturazione > SOGLIA_DESATURAZIONE) &
                     (variazione_luce > SOGLIA_LUMINANZA)).astype(np.uint8) * 255
+        apertura = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA_MASCHERA, APERTURA_MASCHERA))
+        maschera = cv2.morphologyEx(maschera, cv2.MORPH_OPEN, apertura)
         nucleo = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-        maschera = cv2.morphologyEx(maschera, cv2.MORPH_OPEN, nucleo)
         maschera = cv2.morphologyEx(maschera, cv2.MORPH_CLOSE, nucleo, iterations=2)
         return maschera
 
@@ -412,6 +420,14 @@ class VerificatoreTemporale:
             return 0.0
         rapporto = densita_fuori / densita_dentro
         return float(np.clip(1.0 - rapporto, 0.0, 1.0))
+
+
+def senza_colore(frame: "np.ndarray") -> bool:
+    campione = np.ascontiguousarray(frame[::8, ::8])
+    if campione.size == 0 or campione.ndim != 3:
+        return True
+    saturazione = cv2.cvtColor(campione, cv2.COLOR_BGR2HSV)[:, :, 1]
+    return float(saturazione.mean()) < SATURAZIONE_MINIMA_COLORE
 
 
 def _espandi_roi(roi, w: int, h: int, fattore: float = 1.5) -> Tuple[int, int, int, int]:
@@ -560,9 +576,11 @@ class PipelineTemporale:
         self.scadenza_verifica = scadenza_verifica
         self._consecutivi = 0
         self.maschera = maschera or MascheraStatica()
+        self.senza_colore = False
 
     def passo(self, istante: datetime, frame: "np.ndarray", risultato_a: Any = None) -> Dict[str, Any]:
         campione = self.buffer.aggiungi(istante, frame, risultato_a, self.soglia_modello_a)
+        self.senza_colore = senza_colore(campione.frame)
         forma = frame.shape
 
         if campione.bbox and self.maschera.contiene(campione.bbox, campione.frame.shape):
@@ -633,6 +651,7 @@ class PipelineTemporale:
             "motivo_b": temporale.motivo if temporale else "",
             "b_daccordo": b_daccordo,
             "consecutivi": self._consecutivi,
+            "senza_colore": self.senza_colore,
             "minuti_persistenza": persistenza.minuti_dal_primo if persistenza else 0.0,
             "forma": tuple(forma_piena[:2]),
         }

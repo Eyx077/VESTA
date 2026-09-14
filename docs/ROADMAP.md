@@ -9,56 +9,52 @@ Versione a schermo, con le stesse cose: https://claude.ai/code/artifact/fae1e5fe
 
 ## Il prossimo lavoro
 
-**Capire perche' il Modello B scarta i dieci incendi che la rete vede.**
+**Portare nel repository il rigioco dalla cache.**
 
-La misura del 13/09/2026 (`misure/baseline_30.csv`, colonne `scartati_fermo`,
-`scartati_da_B`, `confermati`) dice dove muoiono i dodici mancati: uno non
-produce mai niente, uno non arriva mai a K=3 nella stessa cella, **dieci
-arrivano a B e B li scarta tutti**. Quello che le colonne non dicono e' il
-motivo: punteggio sotto `soglia_verifica_b` (0,55), oppure `statico`, cioe'
-variazione troppo piccola. Sono due cose diverse e portano a due correzioni
-diverse.
+Il 13/09/2026 le uscite della rete sulle 30 sequenze FIgLib sono state salvate
+una volta, e da li' la pipeline si e' rigiocata in 20 secondi invece di 90
+minuti, con esiti identici fotogramma per fotogramma. Senza, capire perche' B
+scartava i dodici incendi (README, *Limiti dichiarati*) sarebbe costato una
+giornata di benchmark; con, sono bastate tredici varianti in un pomeriggio. Oggi
+e' uno script usa e getta fuori dal repository.
 
-Si guarda una sequenza alla volta:
+Cosa deve fare:
 
-```
-python vesta.py collauda --incendio "%USERPROFILE%\VESTA-dati\figlib\20220405-fire-in-Fallbrook-rm-s-mobo-m" --ignizione auto --json esiti.json
-```
+- `benchmark --registra-rete` salva, sequenza per sequenza, cosa ha risposto la
+  rete a ogni fotogramma;
+- `benchmark --da-cache` rigioca solo la pipeline, con la config del momento;
+- la cache porta l'impronta di quello che decide le uscite della rete (pesi,
+  `imgsz`, `tiling`, `tile_lato`, `conf_rilevatore`, `iou`) e si rifiuta di
+  rigiocare se non coincide;
+- la prima prova: rigiocata senza modifiche, ridà `misure/baseline_30.csv`
+  identica.
 
-Le dieci in ordine di quanto B scarta:
+Con quello in mano le altre misure d'autunno costano secondi, e in primavera
+ogni giro di taratura pure.
 
-```
-20220405 rm-s   76      20240908 rm-e   15
-20200806 om-n   60      20191005 bm-e   13
-20190715 lo-s   52      20250804 bi-w   12
-20180813 mg-w   36      20200202 hp-w    3
-20260319 mpo-w  16      20200601 pi-e   15
-```
-
-**Da non fare prima di aver guardato:** abbassare `soglia_verifica_b`. Anche i
-18 incendi *rilevati* hanno in media 23,3 gruppi scartati da B, contro 24,8 dei
-mancati: B scarta tanto in tutti e due i casi, e la differenza e' che nei
-rilevati qualcosa alla fine passa. Abbassare la soglia a intuito e' lo stesso
-errore della K alzata a 6 senza misurare, che costava meta' degli incendi.
-
-Ogni modifica si confronta con `python vesta.py benchmark --predefinita
---confronta misure/baseline_30.csv` (90 minuti su un i5-12400F).
+**Da non fare:** abbassare `soglia_verifica_b` per recuperare incendi. Nessuno
+dei dodici mancati e' morto sul punteggio di B: la verifica rispondeva sempre
+`statico`, e una soglia piu' bassa non cambia quella risposta.
 
 ---
 
 ## Le stagioni
 
-Il calendario e' la risorsa scarsa, non il tempo di calcolo. I dodici incendi
-si analizzano in una settimana in qualunque momento, le sequenze sono gia' sul
-disco. La nebbia di dicembre sul versante si raccoglie a dicembre.
+Il calendario e' la risorsa scarsa, non il tempo di calcolo. Le sequenze sono
+gia' sul disco e si analizzano in qualunque momento. La nebbia di dicembre sul
+versante si raccoglie a dicembre.
 
 ### Autunno 2026 (set-nov) -- Capire i dodici
 
 - [x] Rimisurare la baseline coi valori di fabbrica (13/09: zero differenze
       rispetto al 2 settembre, parametri allegati)
-- [ ] Perche' B dice no: punteggio o `statico`, sequenza per sequenza
-- [ ] Misurare o dichiarare non misurate `SOVRAPPOSIZIONE_IMMOBILE = 0,92` e
-      `scadenza_verifica_b = 5`
+- [x] Perche' B dice no: sempre `statico`, mai il punteggio. Quattro cause, e
+      B a 2048 px con apertura 3x3 ne recupera uno senza falsi allarmi (2.0.10)
+- [ ] Il rigioco dalla cache nel repository
+- [ ] Il veto `statico` non distingue un cespuglio da un fumo che B non vede:
+      cercare una prova che li separi. Sono sei incendi su trenta
+- [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; la scadenza di B nella
+      baseline non scatta mai, capire se serve ancora
 - [ ] Rifare il confronto tiling alla soglia di serie, non a 0,05
 
 **Fatto se:** so su cosa lavorare invece di indovinare.
@@ -66,8 +62,12 @@ disco. La nebbia di dicembre sul versante si raccoglie a dicembre.
 ### Inverno 2026-27 (dic-feb) -- L'occhio
 
 - [ ] Comprare e montare la telecamera (`docs/TELECAMERA.md`)
-- [ ] Corrente, rete, il PC in sede col pacchetto compilato
+- [ ] Corrente, rete, il PC in sede col pacchetto compilato: almeno 8 GB, o B
+      lavora a 960 px e conferma un incendio su trenta in meno
 - [ ] VESTA accesa con `invio_reale` spento: guarda, registra, non avvisa
+- [ ] La telecamera resta a colori di giorno: se all'alba, al tramonto o con la
+      nebbia passa in bianco e nero, la fascia dice SENZA COLORE e in quelle
+      ore VESTA non allerta
 - [ ] Il catalogo dei falsi positivi del versante: nebbia, camini, foschia in
       controluce, polvere, ragnatele sull'obiettivo
 - [ ] Le zone da ignorare: strada bianca, case, ciminiere
@@ -79,7 +79,9 @@ cosa ha fatto sbagliare VESTA, con quante volte.
 
 - [ ] Tarare soglie, maschere e persistenza su quei negativi, rimisurando
       FIgLib a ogni giro
-- [ ] Applicare quello che e' uscito dai dodici
+- [ ] Scegliere fra le varianti di B che recuperano piu' incendi (soglie a
+      meta': 24 su 30 con 5 falsi allarmi su FIgLib) guardando i falsi
+      allarmi veri del versante, non quelli di FIgLib
 - [ ] Gli abbruciamenti autorizzati *sono* fumo: finestra oraria o zona
 - [ ] Allerte accese verso **una** persona sola, che le verifica tutte
 - [ ] Scrivere alla squadra cosa VESTA non fa
@@ -103,14 +105,16 @@ fine stagione c'e' il verbale coi numeri veri.
 
 ## Cosa puo' far saltare il piano
 
-**La taratura di B potrebbe non bastare.** Lo scenario peggiore -- la rete che
-proprio non li vede -- riguarda uno su dodici, quindi c'e' margine. Quanto
-margine non si sa ancora, e tarare B senza rimettere in piedi i falsi allarmi
-e' il lavoro vero.
+**Sei incendi su trenta si perdono sul veto `statico`, e le correzioni provate
+costano falsi allarmi.** A 2048 px, le soglie di B a meta' portano gli incendi
+da 19 a 24 su 30 e i falsi allarmi da zero a cinque su 19,7 ore di negativo.
+Se i negativi del versante confermano quel ritmo, i 19 su 30 di oggi sono
+vicini al massimo che B puo' dare senza una prova nuova.
 
 **Di notte VESTA e' cieca e non c'e' niente da correggere:** senza luce il fumo
-non si vede, e diversi inneschi dolosi sono notturni. Alla squadra va detto a
-dicembre, non a luglio.
+non si vede, e diversi inneschi dolosi sono notturni. Con l'infrarosso acceso la
+fascia diventa rossa ogni sera (SENZA COLORE): alla squadra va detto a dicembre
+che e' voluto, non a luglio.
 
 **Nessuno ha ancora comprato la telecamera.** Tutto quello che sta da dicembre
 in poi aspetta quella decisione, e non e' una decisione tecnica.

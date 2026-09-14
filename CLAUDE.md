@@ -28,7 +28,7 @@ a mano: il decoratore `@prova` **esegue la funzione al momento dell'import**, e
 
 - non esiste selezione per nome: importare il modulo fa partire tutte le prove;
 - una `SyntaxError` in coda al file fa fallire anche le prove all'inizio;
-- riferimento attuale: `70 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `73 superate, 0 fallite, 1 saltate`.
 
 La saltata e' `catena su incendio VERO`, che chiede sia `--lento` sia una sequenza
 FIgLib gia' scaricata.
@@ -132,7 +132,8 @@ che deriva fra le celle mette insieme tre colpi su dieci minuti, non sei. Il
 valore di serie e' 3 ed e' l'unico misurato; chi lo alza rimisuri, e non si
 fidi del conto "(K-1) minuti di ritardo" che il README ha sostenuto per un anno.
 Lo stesso giro dimostra che `_immobile` e la scadenza di B non fanno regredire
-niente: a K=3 i quattro ritardi coincidono con `misure/baseline_30.csv`.
+niente: a K=3 i quattro ritardi coincidevano con la baseline della 2.0.9 (quella
+della 2.0.10 lavora a 2048 px e ne accorcia due).
 
 **Il tiling non e' una vittoria netta, e' un compromesso misurato.** Su 18
 sequenze FIgLib: +1 incendio su 18 e -0,4 min di ritardo, contro 2,7 volte i
@@ -141,19 +142,48 @@ falsi positivi su cielo pulito e 13 volte il costo (2,6 s contro 0,20 s su
 questi numeri, non la vecchia frase "vede molto meglio il fumo lontano", che
 non era stata misurata.
 
-**I dodici incendi mancati muoiono quasi tutti su B, non sulla rete.**
-Misurato il 13/09/2026 con `--predefinita` (`misure/baseline_30.csv`, colonne
-`scartati_fermo`/`scartati_da_B`/`confermati`): uno solo non produce mai niente,
-uno non arriva mai a K=3 nella stessa cella, **dieci arrivano alla verifica
-fisica e B li scarta tutti**. Prima di dedurne che basta abbassare
-`soglia_verifica_b`: anche i 18 rilevati hanno in media 23,3 gruppi scartati da
-B contro 24,8 dei mancati, quindi B scarta tanto in entrambi i casi e la
-differenza e' che nei rilevati qualcosa passa. Il perche' B dica no (punteggio
-basso o `statico`) le colonne non lo dicono: va guardato sequenza per sequenza.
+**Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
+Lette da sole hanno fatto scrivere per un giorno che "dieci incendi arrivano a
+B e B li scarta tutti", ed era falso: `20240908 rm-e` non ha nessuno scarto da B
+dopo il fuoco, `20200202 hp-w` muore su `_immobile`. Chi vuole sapere dove muore
+un incendio rigioca la sequenza e guarda gli esiti dal minuto dell'ignizione.
 
-**La stessa misura dice che undici giorni di lavoro non hanno rotto niente:**
-confronto con la baseline del 2 settembre, *nessuna differenza su nessuna delle
-30 sequenze*. 18 su 30, 14,78 min di media.
+**I dodici incendi mancati dalla 2.0.9 non sono morti sul punteggio di B.**
+Rigiocati fotogramma per fotogramma il 13/09/2026: dopo l'ignizione B ha sempre
+risposto `statico` (maschera di variazione vuota), in nessuno ha dato un
+punteggio. Cause guardando le immagini: fumo pallido contro la foschia che non
+desatura (6), telecamera in bianco e nero (2), la rete che non lo vede o resta
+sotto 0,3 (3), notte (1). **Abbassare `soglia_verifica_b` non ne recupera
+nessuno**, e la scadenza di B nella baseline non ha mai fatto partire
+un'allerta: `statico` e' il veto che protegge dai cespugli, e per costruzione
+la scadenza non lo scavalca. Il veto non distingue un cespuglio da un fumo che
+B non vede: e' li' la leva che resta, non nella soglia.
+
+**Il lato di analisi decide quanti incendi B conferma, non solo la RAM.** B
+lavora sul buffer ridotto e un pennacchio all'orizzonte e' largo pochi pixel:
+17 incendi su 30 a 640 px, 18 a 960, 19 a 2048 (con apertura 3x3, stesse 30
+sequenze). `lato_analisi_consigliato()` sceglie in base alla RAM, quindi
+`--predefinita` misura cose diverse su macchine diverse: `parametri()` del banco
+scrive il lato effettivo apposta, e una prova lo verifica. Chi riporta
+`APERTURA_MASCHERA` a 5 rimisuri: a 640 px costa tre incendi. Le varianti che
+recuperano di piu' (soglie a meta', "o" invece di "e") portano 5-7 falsi
+allarmi sulle 19,7 ore di negativo: non sono state fatte di proposito, si
+decidono coi dati della telecamera.
+
+**Su un'immagine senza colore B non vede niente.** La maschera pretende un
+calo di saturazione, che in bianco e nero non esiste (infrarosso, telecamere
+monocromatiche). `senza_colore()` (`temporale.py`) lo riconosce e la fascia
+dice SENZA COLORE invece di CALMO. La prova fallisce il giorno in cui B vedra'
+una variazione su un'immagine grigia: allora l'avviso va tolto. Guardare solo
+la luce sulle immagini grigie recupera `om-n` ma su `rm-s` (notte, luci di
+citta') porta due falsi allarmi: non fatto apposta.
+
+**Il riferimento della memoria si prende a buffer pieni.** Il battito avvisa
+se la memoria raddoppia e cresce di 300 MB. Dodici fotogrammi a 2048 px sono
+fino a 100 MB per telecamera: presi a VESTA appena accesa, sei telecamere
+bastavano a fargli dire "la memoria sale" su una macchina sana.
+`_memoria_se_e_ora` aspetta `FINESTRA_MINUTI` cicli su ogni telecamera, o
+mezz'ora se una e' piantata.
 
 **La persistenza non protegge da un falso positivo FERMO: lo premia.** Il filtro
 K-di-N esiste contro il rumore transitorio; un sasso o un cespuglio centrano la

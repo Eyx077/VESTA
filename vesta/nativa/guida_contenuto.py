@@ -57,12 +57,16 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     {_rilievo(p, "<b>Non decide al posto di nessuno.</b> E' un sistema di "
                  "supporto alla vigilanza: segnala e mostra la foto. Chi guarda "
                  "decide, e verifica sempre prima di muovere una squadra.")}
-    <p>Tre limiti da conoscere prima, non dopo:</p>
+    <p>Quattro limiti da conoscere prima, non dopo:</p>
     <ul>
       <li><b>Di notte e' cieca.</b> Riconosce il fumo perche' lo vede: al buio
       non c'e' niente da vedere, e gli infrarossi della telecamera arrivano a
       trenta metri, non a cinque chilometri. Vigilanza reale: dall'alba al
       tramonto.</li>
+      <li><b>In bianco e nero non allerta da sola.</b> La verifica riconosce il
+      fumo anche dal colore che toglie al paesaggio: se la telecamera passa
+      all'infrarosso la fascia dice <b>SENZA COLORE</b>, in rosso, e nessuna
+      allerta automatica puo' partire. La segnalazione a mano funziona.</li>
       <li><b>Vede il fumo, non le fiamme.</b> Che e' un bene &mdash; il fumo si
       alza sopra la vegetazione e si vede da lontano molto prima del fuoco
       &mdash; ma vuol dire che su un incendio senza pennacchio visibile non ha
@@ -105,10 +109,12 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     stato usato per addestrare niente.</p>
     {_tabella(p, ["sequenza", "ritardo", "allerte premature"], [
         ["20160604 rm-n-mobo-c", "2 min", "0"],
-        ["20170520 lp-s-iqeye", "4 min", "0"],
-        ["20190610 bh-w-mobo-c", "11 min", "0"],
-        ["<b>media</b>", "<b>5,7 min</b>", "<b>0 su 120 min</b>"],
+        ["20170520 lp-s-iqeye", "3 min", "0"],
+        ["20190610 bh-w-mobo-c", "10 min", "0"],
+        ["<b>media</b>", "<b>5,0 min</b>", "<b>0 su 120 min</b>"],
     ])}
+    <p>Questi tre sono fra i piu' rapidi. Sulle trenta sequenze della baseline
+    VESTA ne rileva <b>19</b>, con <b>12,8 minuti</b> di ritardo medio.</p>
     <p>Il riferimento accademico sullo stesso banco di prova (SmokeyNet) e' di
     <b>3,12 minuti</b>: siamo piu' lenti. In compenso, in due ore di
     osservazione prima che l'incendio esistesse, <b>zero falsi allarmi</b>

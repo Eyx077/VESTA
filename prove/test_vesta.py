@@ -1885,6 +1885,82 @@ def _soglia_bassa_avvisata():
     assert "Soglia della rete" not in " ".join(Config().avvertenze()),         "avviso anche sulla soglia di serie"
 
 
+@prova("fascia: su un'immagine in bianco e nero VESTA non puo' dire CALMO")
+def _bianco_e_nero_non_e_calmo():
+    import cv2
+    from datetime import datetime
+    from vesta.nativa.stato import stato_operativo
+    from vesta.temporale import PipelineTemporale, VerificatoreTemporale
+
+    colori = np.zeros((540, 960, 3), np.uint8)
+    colori[:270] = (200, 150, 90)
+    colori[270:] = (40, 95, 35)
+    grigio = cv2.cvtColor(cv2.cvtColor(colori, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+
+    # il motivo dell'avviso: se un giorno B imparera' a vedere il fumo senza
+    # colore, questa riga fallisce e l'avviso nella fascia va tolto
+    fumo = grigio.copy()
+    cv2.rectangle(fumo, (400, 150), (560, 300), (215, 215, 215), -1)
+    vuota = cv2.countNonZero(VerificatoreTemporale._maschera_variazione(fumo, grigio)) == 0
+    assert vuota, "B vede una variazione su un'immagine senza colore: l'avviso e' vecchio"
+
+    t0 = datetime(2026, 1, 1, 12, 0)
+    assert PipelineTemporale().passo(t0, grigio)["senza_colore"] is True, (
+        "immagine in bianco e nero non riconosciuta")
+    assert PipelineTemporale().passo(t0, colori)["senza_colore"] is False, (
+        "un paesaggio a colori scambiato per bianco e nero: la fascia sarebbe rossa sempre")
+
+    base = {"attivo": True, "intervallo_sec": 60, "fermo_da": 5, "soglie": {}}
+    calma = stato_operativo({**base, "ultimo_evento": {"stato": "in_osservazione"}})
+    assert calma.classe == "calmo", f"a colori e senza fumo deve dire CALMO, non {calma.parola}"
+    cieca = stato_operativo({**base, "ultimo_evento": {"stato": "in_osservazione",
+                                                        "senza_colore": True}})
+    assert cieca.classe == "guasto", (
+        f"in bianco e nero nessuna allerta automatica puo' partire e la fascia dice "
+        f"{cieca.parola}")
+    allerta = stato_operativo({**base, "ultimo_evento": {"stato": "allerta_manuale",
+                                                          "allerta": True,
+                                                          "senza_colore": True}})
+    assert allerta.classe == "allerta", "una segnalazione a mano non puo' sparire sotto l'avviso"
+
+
+@prova("memoria: il riferimento si prende a buffer pieni, non a VESTA appena accesa")
+def _memoria_a_buffer_pieni():
+    from datetime import datetime, timedelta
+    from vesta.motore import Supervisore
+    from vesta.temporale import FINESTRA_MINUTI
+
+    def riferimento(cicli, accesa_da_minuti):
+        s = Supervisore.__new__(Supervisore)
+        s.memoria_mb = 900.0
+        s._memoria_avvio = 0.0
+        s._giorno_memoria = None
+        s.avviato_il = datetime.now() - timedelta(minutes=accesa_da_minuti)
+        finto = _motore_finto()
+        finto.cicli = cicli
+        s.motori = {"Telecamera 1": finto}
+        s._memoria_se_e_ora()
+        return s._memoria_avvio
+
+    assert riferimento(0, 1) == 0.0, (
+        "riferimento preso a buffer vuoti: dodici fotogrammi a 2048 px per "
+        "telecamera diventano 'la memoria continua a salire' nel battito")
+    assert riferimento(FINESTRA_MINUTI, 13) == 900.0, "buffer pieni e nessun riferimento preso"
+    assert riferimento(0, 45) == 900.0, (
+        "una telecamera piantata toglie per sempre la misura della memoria")
+
+
+@prova("benchmark: i parametri dicono il lato di analisi usato davvero")
+def _parametri_con_lato():
+    from strumenti.benchmark_completo import parametri
+    from vesta.config import Config
+
+    p = parametri(Config())
+    assert p.get("lato_analisi") == Config().lato_analisi_effettivo() and p["lato_analisi"], (
+        f"lato_analisi registrato come {p.get('lato_analisi')!r}: a 0 lo sceglie la "
+        f"RAM, e due baseline di macchine diverse sembrerebbero confrontabili")
+
+
 def main() -> int:
     print("\n  PROVE PROJECT VESTA\n")
     coda = f", {saltate} saltate" if saltate else ""
