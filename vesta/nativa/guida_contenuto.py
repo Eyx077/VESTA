@@ -1,4 +1,4 @@
-# Qt Rich Text capisce un sottoinsieme di HTML4/CSS2: niente border-radius ne' box-shadow
+# Qt Rich Text capisce un sottoinsieme di HTML4/CSS2: niente border-radius né box-shadow
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
@@ -9,355 +9,358 @@ from typing import List, Tuple
 from .stile import Palette
 
 INDICE: List[Tuple[str, str]] = [
-    ("g1", "Che cos'e'"),
-    ("g2", "Come decide"),
-    ("g3", "Quanto ci mette"),
-    ("g4", "Che telecamera"),
-    ("g5", "Prima accensione"),
-    ("g6", "Telegram"),
-    ("g7", "Piu' di una telecamera"),
-    ("g8", "Che riparta da sola"),
-    ("g9", "Quanto occupa sul disco"),
-    ("g10", "Quando arriva un'allerta"),
-    ("g11", "Se qualcosa non va"),
-    ("g12", "La scatola nera"),
+    ("g1", "Panoramica"),
+    ("g2", "Funzionamento"),
+    ("g3", "Tempi di rilevamento"),
+    ("g4", "Scelta della telecamera"),
+    ("g5", "Prima configurazione"),
+    ("g6", "Notifiche Telegram"),
+    ("g7", "Più telecamere"),
+    ("g8", "Avvio automatico"),
+    ("g9", "Spazio su disco"),
+    ("g10", "Gestione delle allerte"),
+    ("g11", "Risoluzione dei problemi"),
+    ("g12", "Cronologia dello sviluppo"),
     ("g13", "Fonti e licenze"),
 ]
 
 
-def _rilievo(p: Palette, html_interno: str) -> str:
+def _riquadro_evidenziato(p: Palette, html_interno: str) -> str:
     return (
         f'<table width="100%" cellspacing="0" cellpadding="0" '
-        f'style="background-color:{p.bg_incassato}; margin:10px 0;">'
-        f'<tr><td width="4" style="background-color:{p.ember};"></td>'
+        f'style="background-color:{p.sfondo_interno}; margin:10px 0;">'
+        f'<tr><td width="4" style="background-color:{p.accento};"></td>'
         f'<td style="padding:10px 14px;">{html_interno}</td></tr></table>'
     )
 
 
 def _tabella(p: Palette, intestazioni: List[str], righe: List[List[str]]) -> str:
-    ths = "".join(f'<th align="left" style="color:{p.testo_secondario}; '
-                   f'border-bottom:1px solid {p.bordo}; padding:4px 10px;">{h}</th>'
-                   for h in intestazioni)
-    trs = []
+    celle_intestazione = "".join(f'<th align="left" style="color:{p.testo_secondario}; '
+                                 f'border-bottom:1px solid {p.bordo}; padding:4px 10px;">{h}</th>'
+                                 for h in intestazioni)
+    righe_html = []
     for riga in righe:
-        tds = "".join(f'<td style="padding:4px 10px; border-bottom:1px solid {p.bordo};">{c}</td>'
-                       for c in riga)
-        trs.append(f"<tr>{tds}</tr>")
+        celle = "".join(f'<td style="padding:4px 10px; border-bottom:1px solid {p.bordo};">{c}</td>'
+                        for c in riga)
+        righe_html.append(f"<tr>{celle}</tr>")
     return (f'<table width="100%" cellspacing="0" style="margin:8px 0;">'
-            f'<tr>{ths}</tr>{"".join(trs)}</table>')
+            f'<tr>{celle_intestazione}</tr>{"".join(righe_html)}</table>')
 
 
 def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     g1 = f"""
-    <h3><a name="g1"></a>1. Che cos'e', e che cosa non e'</h3>
-    <p>VESTA guarda un settore fisso di bosco con una telecamera ferma, analizza
-    <b>un fotogramma al minuto</b> e avvisa su Telegram quando vede del fumo che
-    <b>persiste nello stesso punto</b>. Gira su un PC normale, in sede, senza
-    server e senza abbonamenti.</p>
-    {_rilievo(p, "<b>Non decide al posto di nessuno.</b> E' un sistema di "
-                 "supporto alla vigilanza: segnala e mostra la foto. Chi guarda "
-                 "decide, e verifica sempre prima di muovere una squadra.")}
-    <p>Quattro limiti da conoscere prima, non dopo:</p>
+    <h3><a name="g1"></a>1. Funzioni e limiti</h3>
+    <p>VESTA sorveglia un settore fisso di bosco con una telecamera fissa, analizza
+    <b>un fotogramma al minuto</b> e invia una notifica Telegram quando rileva
+    fumo che <b>persiste nello stesso punto</b>. Funziona su un normale PC in
+    sede, senza server e senza abbonamenti.</p>
+    {_riquadro_evidenziato(p, "<b>Non sostituisce la decisione umana.</b> È un sistema di "
+                 "supporto alla sorveglianza: segnala e mostra l'immagine. La "
+                 "decisione spetta all'operatore, che verifica sempre prima di "
+                 "attivare una squadra.")}
+    <p>Quattro limiti da conoscere in anticipo:</p>
     <ul>
-      <li><b>Di notte e' cieca.</b> Riconosce il fumo perche' lo vede: al buio
-      non c'e' niente da vedere, e gli infrarossi della telecamera arrivano a
-      trenta metri, non a cinque chilometri. Vigilanza reale: dall'alba al
+      <li><b>Di notte non rileva.</b> Il fumo viene riconosciuto nell'immagine: al
+      buio non è visibile, e l'illuminatore infrarosso della telecamera arriva a
+      trenta metri, non a cinque chilometri. Copertura effettiva: dall'alba al
       tramonto.</li>
-      <li><b>In bianco e nero non allerta da sola.</b> La verifica riconosce il
-      fumo anche dal colore che toglie al paesaggio: se la telecamera passa
-      all'infrarosso la fascia dice <b>SENZA COLORE</b>, in rosso, e nessuna
-      allerta automatica puo' partire. La segnalazione a mano funziona.</li>
-      <li><b>Vede il fumo, non le fiamme.</b> Che e' un bene &mdash; il fumo si
-      alza sopra la vegetazione e si vede da lontano molto prima del fuoco
-      &mdash; ma vuol dire che su un incendio senza pennacchio visibile non ha
-      niente su cui lavorare.</li>
-      <li><b>Vede solo dove guarda.</b> Un settore fisso. Fuori da quello,
-      niente.</li>
+      <li><b>Con immagini in bianco e nero non genera allerte automatiche.</b> La
+      verifica temporale riconosce il fumo anche dal calo di saturazione del
+      paesaggio: se la telecamera passa all'infrarosso la barra di stato mostra
+      <b>BIANCO E NERO</b>, in rosso, e nessuna allerta automatica può partire.
+      La segnalazione manuale resta disponibile.</li>
+      <li><b>Rileva il fumo, non le fiamme.</b> È un vantaggio &mdash; il fumo si
+      alza sopra la vegetazione ed è visibile da lontano molto prima del fuoco
+      &mdash; ma un incendio senza pennacchio visibile non viene rilevato.</li>
+      <li><b>Copre solo il settore inquadrato.</b> Fuori dall'inquadratura non
+      rileva nulla.</li>
     </ul>
     """
 
     g2 = f"""
-    <h3><a name="g2"></a>2. Come decide, in tre passi</h3>
-    <p><b>Passo 1 &mdash; la rete.</b> Ogni fotogramma passa in una rete
-    neurale addestrata su fotografie di incendi veri (modello Pyronear, lo
-    stesso che gira sulle torri di avvistamento francesi). La soglia e'
-    volutamente <b>bassa</b>: da sola sbaglierebbe spesso.</p>
-    <p><b>Passo 2 &mdash; la persistenza.</b> Una rilevazione isolata non vale
-    niente. VESTA divide l'immagine in una griglia e pretende <b>K rilevazioni
-    entro N minuti nella stessa cella</b> (di serie: 3 su 10 minuti). Un
-    riflesso, un uccello, un pulviscolo non tornano nello stesso punto per sei
-    minuti. Un pennacchio si'.</p>
-    <p><b>Passo 3 &mdash; la verifica fisica.</b> Il fumo si comporta in un
-    modo solo: <b>sale e cresce</b>. Una nuvola trasla, un'ombra scorre, un
-    riflesso lampeggia. VESTA confronta i fotogrammi accumulati e da' un
-    punteggio a questo comportamento. Se non lo trova ferma l'allerta, ma non
-    per sempre: se la persistenza continua a confermare per la durata scritta
-    in Impostazioni (di serie cinque minuti), l'allerta parte lo stesso e
-    dice a chi la riceve che la verifica fisica non era d'accordo.</p>
-    {_rilievo(p, "Per questo <b>non si alza la soglia del singolo "
-                 "fotogramma</b> per ridurre i falsi allarmi: a decidere e' "
-                 "l'aggregazione nel tempo. Alzare la soglia toglierebbe solo "
-                 "il fumo lontano e debole, cioe' esattamente quello che serve "
-                 "vedere per primo.")}
+    <h3><a name="g2"></a>2. Il processo di decisione</h3>
+    <p><b>Fase 1 &mdash; il rilevatore.</b> Ogni fotogramma viene analizzato da
+    una rete neurale addestrata su fotografie di incendi reali (modello Pyronear,
+    lo stesso impiegato sulle torri di avvistamento francesi). La soglia è
+    volutamente <b>bassa</b>: da sola produrrebbe molti errori.</p>
+    <p><b>Fase 2 &mdash; la persistenza.</b> Un rilevamento isolato non basta.
+    VESTA suddivide l'immagine in una griglia e richiede <b>K rilevamenti entro N
+    minuti nella stessa cella</b> (valori predefiniti: 3 su 10 minuti). Un
+    riflesso, un uccello o del pulviscolo non ricompaiono nello stesso punto per
+    diversi minuti; un pennacchio sì.</p>
+    <p><b>Fase 3 &mdash; la verifica temporale.</b> Il fumo ha un comportamento
+    caratteristico: <b>sale e si espande</b>. Una nuvola trasla, un'ombra scorre,
+    un riflesso lampeggia. VESTA confronta i fotogrammi accumulati e assegna un
+    punteggio a questo comportamento. Se non lo riconosce trattiene l'allerta, ma
+    non indefinitamente: se la persistenza continua a confermare per il tempo
+    impostato in Impostazioni (predefinito: cinque minuti), l'allerta viene
+    inviata comunque e il messaggio indica che la verifica temporale non l'ha
+    confermata.</p>
+    {_riquadro_evidenziato(p, "Per questo <b>non si alza la soglia del singolo "
+                 "fotogramma</b> per ridurre i falsi allarmi: la decisione "
+                 "si basa sull'aggregazione nel tempo. Alzare la soglia "
+                 "eliminerebbe solo il fumo lontano e debole, cioè proprio "
+                 "quello che occorre rilevare per primo.")}
     """
 
     g3 = f"""
-    <h3><a name="g3"></a>3. Quanto ci mette davvero</h3>
-    <p>Misurato su tre incendi veri della raccolta FIgLib (torri di
-    avvistamento della California, un fotogramma al minuto, quaranta minuti
-    prima dell'ignizione e quaranta dopo). Nessuno di questi fotogrammi e'
-    stato usato per addestrare niente.</p>
+    <h3><a name="g3"></a>3. Tempi di rilevamento misurati</h3>
+    <p>Misurati su tre incendi reali della raccolta FIgLib (torri di avvistamento
+    della California, un fotogramma al minuto, quaranta minuti prima
+    dell'ignizione e quaranta dopo). Nessuno di questi fotogrammi è stato usato
+    per l'addestramento.</p>
     {_tabella(p, ["sequenza", "ritardo", "allerte premature"], [
         ["20160604 rm-n-mobo-c", "2 min", "0"],
         ["20170520 lp-s-iqeye", "3 min", "0"],
         ["20190610 bh-w-mobo-c", "10 min", "0"],
         ["<b>media</b>", "<b>5,0 min</b>", "<b>0 su 120 min</b>"],
     ])}
-    <p>Questi tre sono fra i piu' rapidi. Sulle trenta sequenze della baseline
-    VESTA ne rileva <b>19</b>, con <b>12,8 minuti</b> di ritardo medio.</p>
-    <p>Il riferimento accademico sullo stesso banco di prova (SmokeyNet) e' di
-    <b>3,12 minuti</b>: siamo piu' lenti. In compenso, in due ore di
-    osservazione prima che l'incendio esistesse, <b>zero falsi allarmi</b>
-    &mdash; che e' la cosa che decide se un sistema del genere resta acceso o
-    viene spento dopo una settimana.</p>
-    <p>Puoi rifare tu la misura: <code>vesta.py dati --figlib</code> per
+    <p>Queste tre sequenze sono fra le più rapide. Sulle trenta sequenze della
+    baseline VESTA ne rileva <b>19</b>, con un ritardo medio di <b>12,8
+    minuti</b>.</p>
+    <p>Il riferimento accademico sullo stesso dataset (SmokeyNet) è di
+    <b>3,12 minuti</b>: VESTA è più lenta. In compenso, in due ore di
+    osservazione precedenti all'ignizione, <b>nessun falso allarme</b> &mdash;
+    il fattore che decide se un sistema del genere resta in uso o viene
+    disattivato dopo una settimana.</p>
+    <p>La misura si può ripetere: <code>vesta.py scarica --figlib</code> per
     scaricare le sequenze, poi
     <code>vesta.py collauda --incendio &lt;cartella&gt; --ignizione auto</code>.</p>
     """
 
     g4 = f"""
-    <h3><a name="g4"></a>4. Che telecamera comprare</h3>
-    {_rilievo(p, "<b>Non prendere una PTZ</b>, cioe' una motorizzata che "
-                 "ruota. Sembra meglio perche' vede di piu': per VESTA e' il "
-                 "contrario e la <i>romperebbe</i>. Il filtro di persistenza "
-                 "conta le rilevazioni <b>nello stesso punto "
-                 "dell'inquadratura</b>. Se la telecamera si e' mossa fra un "
+    <h3><a name="g4"></a>4. Scelta della telecamera</h3>
+    {_riquadro_evidenziato(p, "<b>Evitare le telecamere PTZ</b>, cioè motorizzate e "
+                 "orientabili. Sembrano preferibili perché coprono di più, ma "
+                 "con VESTA <i>impediscono il rilevamento</i>. Il filtro di "
+                 "persistenza conta i rilevamenti <b>nello stesso punto "
+                 "dell'inquadratura</b>. Se la telecamera si muove fra un "
                  "minuto e l'altro, lo stesso pennacchio cade in celle "
-                 "diverse, non accumula mai le rilevazioni che servono, e "
-                 "l'allerta non parte mai.")}
-    <p>Serve un <b>corpo fisso</b>. Se ha lo zoom motorizzato (varifocale) e'
-    un vantaggio: regoli l'inquadratura una volta dal telefono senza risalire
-    sul tetto, e poi resta ferma li'.</p>
-    <p>La risoluzione conta davvero: il fotogramma grezzo va dritto
-    all'analisi e viene ritagliato in tasselli <b>a piena risoluzione</b>,
-    quindi una 4K quadruplica i pixel sul pennacchio. Costa circa il 12% del
-    minuto disponibile. Te la puoi permettere.</p>
+                 "diverse, non accumula i rilevamenti necessari e l'allerta "
+                 "non parte.")}
+    <p>Serve una telecamera <b>a corpo fisso</b>. Uno zoom motorizzato
+    (varifocale) è un vantaggio: l'inquadratura si regola una volta da remoto,
+    senza salire sul tetto, e poi resta fissa.</p>
+    <p>La risoluzione è determinante: il fotogramma originale viene inviato
+    all'analisi e suddiviso in tasselli <b>a piena risoluzione</b>, quindi una
+    4K quadruplica i pixel sul pennacchio. Il costo è circa il 12% del minuto
+    disponibile, ampiamente sostenibile.</p>
     <ul>
       <li><b>Consigliata &mdash; Reolink RLC-811A, ~150-200 &euro;.</b> 8 MP /
       4K, varifocale motorizzata 2,7-13,5 mm (campo visivo da 105&deg; a
       31&deg;), PoE, IP67, RTSP standard.</li>
-      <li><b>Se il budget e' stretto &mdash; Reolink RLC-810A, ~90-110
-      &euro;.</b> Stessa 4K, stesso PoE, ma obiettivo fisso: il puntamento lo
-      azzecchi quando la monti.</li>
-      <li><b>Prima di spendere un euro.</b> Un vecchio telefono Android con
-      un'app che espone RTSP, appoggiato a una finestra che guarda il bosco.
-      Rispondi gratis a domande che nessuna scheda tecnica risponde: da dove
-      si vede davvero il crinale, quante ore al giorno il sole sta in faccia,
-      quanti falsi allarmi genera quel punto di vista.</li>
+      <li><b>Budget ridotto &mdash; Reolink RLC-810A, ~90-110 &euro;.</b> Stessa
+      4K, stesso PoE, ma obiettivo fisso: il puntamento va definito al momento
+      del montaggio.</li>
+      <li><b>Prima dell'acquisto.</b> Un vecchio telefono Android con un'app che
+      espone RTSP, appoggiato a una finestra rivolta verso il bosco, permette di
+      verificare gratuitamente ciò che nessuna scheda tecnica indica: da dove
+      si vede davvero il crinale, per quante ore il sole è in controluce,
+      quanti falsi allarmi genera quel punto di osservazione.</li>
     </ul>
-    <p>Impostazione consigliata: zoom a meta' circa (~60&deg;), inquadrando il
-    crinale con <b>un po' di cielo sopra</b> &mdash; il fumo si vede perche'
-    sale contro il cielo, non contro il bosco.</p>
-    <p><b>Punta il bosco, non il paese.</b> Se l'inquadratura prende case,
-    giardini o strade con persone riconoscibili, si entra nella normativa
-    sulla videosorveglianza. Su un crinale boscato a chilometri il problema
-    non esiste, ed e' anche la posizione che funziona meglio.</p>
+    <p>Impostazione consigliata: zoom a circa metà (~60&deg;), inquadrando il
+    crinale con <b>una porzione di cielo sopra</b> &mdash; il fumo si distingue
+    perché sale contro il cielo, non contro il bosco.</p>
+    <p><b>Inquadrare il bosco, non l'abitato.</b> Se l'inquadratura comprende
+    case, giardini o strade con persone riconoscibili, si applica la normativa
+    sulla videosorveglianza. Un crinale boscato a chilometri di distanza non
+    pone il problema, ed è anche la posizione più efficace.</p>
     """
 
     g5 = """
-    <h3><a name="g5"></a>5. Prima accensione</h3>
+    <h3><a name="g5"></a>5. Prima configurazione</h3>
     <ol>
-      <li>Attacca la telecamera alla rete e trova il suo indirizzo IP.</li>
-      <li>In <b>Impostazioni &rarr; Telecamere</b> scegli la telecamera e scrivi
-      <code>rtsp://utente:password@INDIRIZZO:554/h264Preview_01_main</code>.
-      Il <code>_main</code> e' il flusso a piena risoluzione: e' quello che
-      serve. Il <code>_sub</code> e' ridotto, butteresti via i pixel.</li>
-      <li>Se non si connette, prova lo stesso indirizzo in VLC. Se non va in
-      VLC non e' colpa di VESTA.</li>
-      <li>Se sai le coordinate della telecamera, mettile: l'allerta portera'
-      il link alla mappa e la direzione. Restano una direzione, non la
-      posizione del fuoco -- la distanza VESTA non la sa.</li>
-      <li><b>Calibra la geometria</b> (campo visivo e azimut del centro).
-      Senza calibrazione l'allerta indica una direzione bussola sbagliata, ed
-      e' peggio che non indicarla. Si fa una volta: punta due riferimenti noti
-      sull'orizzonte, misurane la direzione con una bussola, ricava i due
-      numeri.</li>
-      <li>Disegna le zone da ignorare su camini, case e strade bianche:
-      risparmiano mesi di falsi allarmi.</li>
-      <li>Se la postazione ne ha piu' d'una, <b>Aggiungi</b> in Impostazioni
-      &rarr; Telecamere e ripeti da capo: sorgente, calibrazione e zone sono
-      di ogni telecamera, le soglie valgono per tutte.</li>
+      <li>Collega la telecamera alla rete e individua il suo indirizzo IP.</li>
+      <li>In <b>Impostazioni &rarr; Telecamere</b> seleziona la telecamera e
+      inserisci <code>rtsp://utente:password@INDIRIZZO:554/h264Preview_01_main</code>.
+      <code>_main</code> è il flusso a piena risoluzione, quello necessario.
+      <code>_sub</code> è ridotto e sacrificherebbe dettaglio.</li>
+      <li>Se la connessione non riesce, prova lo stesso indirizzo in VLC. Se non
+      funziona nemmeno in VLC, il problema è nella telecamera o nella rete.</li>
+      <li>Se conosci le coordinate della telecamera, inseriscile: l'allerta
+      conterrà il link alla mappa e la direzione. Indicano una direzione, non
+      la posizione dell'incendio: VESTA non conosce la distanza.</li>
+      <li><b>Calibra la geometria</b> (campo visivo e azimut del centro). Senza
+      calibrazione l'allerta indica una direzione errata, il che è peggio di
+      non indicarla. Si esegue una sola volta: individua due riferimenti noti
+      sull'orizzonte, misurane la direzione con una bussola e ricava i due
+      valori.</li>
+      <li>Traccia le zone escluse su camini, case e strade sterrate: evitano
+      mesi di falsi allarmi.</li>
+      <li>Se la postazione ha più telecamere, usa <b>Aggiungi</b> in
+      Impostazioni &rarr; Telecamere e ripeti la procedura: sorgente,
+      calibrazione e zone sono specifiche di ogni telecamera, le soglie valgono
+      per tutte.</li>
     </ol>
     """
 
     g6 = """
-    <h3><a name="g6"></a>6. Telegram</h3>
-    <p>Servono tre cose, e le prime due <b>le crei tu</b>:</p>
+    <h3><a name="g6"></a>6. Notifiche Telegram</h3>
+    <p>Servono tre elementi, e i primi due <b>vanno creati</b>:</p>
     <ol>
-      <li>Su Telegram cerca <code>@BotFather</code>, mandagli
-      <code>/newbot</code>, scegli un nome. Ti risponde con un
+      <li>Su Telegram cerca <code>@BotFather</code>, invia
+      <code>/newbot</code> e scegli un nome. La risposta contiene il
       <b>token</b>.</li>
-      <li>Crea il gruppo dei volontari, aggiungici il bot, e ricava il
+      <li>Crea il gruppo dei volontari, aggiungi il bot e ricava il
       <b>chat ID</b> del gruppo.</li>
-      <li>Incolla token e chat ID in <b>Impostazioni &rarr; Allerta
-      Telegram</b> e spunta <b>invio reale</b>. Senza la spunta, VESTA scrive
-      le allerte solo nel registro e non manda niente: e' la modalita' giusta
-      per le prove.</li>
+      <li>Inserisci token e chat ID in <b>Impostazioni &rarr; Notifiche
+      Telegram</b> e spunta <b>invio attivo</b>. Senza la spunta VESTA registra
+      le allerte senza inviarle: è la modalità adatta alle prove.</li>
     </ol>
-    <p>Il pulsante <b>Prova Telegram</b> manda un messaggio di verifica.
-    Arriva con un'intestazione diversa da quella di un incendio, apposta:
-    nessuno deve poter scambiare una prova per un allarme.</p>
+    <p>Il pulsante <b>Messaggio di prova</b> invia un messaggio di verifica,
+    con un'intestazione diversa da quella di un'allerta: nessuno deve poter
+    scambiare una prova per un allarme.</p>
     """
 
     g7 = f"""
-    <h3><a name="g7"></a>7. Piu' di una telecamera</h3>
-    <p>Sulla stessa postazione ne stanno <b>fino a sei</b>. Si aggiungono da
-    Impostazioni: ognuna ha il suo nome, il suo indirizzo, il suo campo visivo
-    e la direzione verso cui guarda. Il nome finisce nell'allerta e nello
-    storico, quindi mettici dove punta &mdash; <i>Valle</i>, <i>Crinale</i>
-    &mdash; non <i>cam1</i>.</p>
-    <p>Ognuna lavora per conto suo, in un filo separato: una telecamera che
-    smette di rispondere non ferma le altre, si spegne solo la sua riga.</p>
-    {_rilievo(p, "<b>La fascia in alto mostra la telecamera messa peggio</b>, "
-                 "non quella che stai guardando. Se una sola delle sei e' "
-                 "muta, la fascia dice GUASTO anche mentre le altre cinque "
-                 "vigilano: e' l'unico modo perche' nessuno passi la giornata "
-                 "davanti a una schermata verde con un occhio spento.")}
-    <p>Il rilevatore invece e' uno solo per tutte, e le telecamere si mettono
-    in coda: la memoria non si moltiplica, <b>il tempo si somma</b>. Il costo
-    di una sola telecamera va moltiplicato per quante ne hai, e il minuto fra
-    un giro e l'altro non e' elastico. Se ci arrivi vicino, spegni i tasselli
-    o allunga l'intervallo: meglio guardare ogni due minuti che accorgersi
-    che il giro non finisce mai in tempo.</p>
-    <p>Se ne metti <b>due che guardano la stessa valle da punti diversi</b>,
-    le due direzioni si incrociano e quell'incrocio e' il fuoco. VESTA non fa
-    il conto da sola &mdash; te lo fai sulla mappa con le due direzioni che ti
-    manda &mdash; ma e' l'unico modo per passare da <i>da che parte</i> a
-    <i>dove</i>.</p>
+    <h3><a name="g7"></a>7. Più telecamere</h3>
+    <p>Una postazione gestisce <b>fino a sei</b> telecamere, aggiunte da
+    Impostazioni: ognuna ha nome, indirizzo, campo visivo e direzione propri. Il
+    nome compare nell'allerta e nello storico, quindi conviene che indichi il
+    settore inquadrato &mdash; <i>Valle</i>, <i>Crinale</i> &mdash; e non
+    <i>cam1</i>.</p>
+    <p>Ogni telecamera lavora in un thread separato: una telecamera che smette di
+    rispondere non ferma le altre.</p>
+    {_riquadro_evidenziato(p, "<b>La barra di stato mostra la telecamera nella condizione "
+                 "peggiore</b>, non quella selezionata. Se una sola delle sei "
+                 "non è raggiungibile, la barra indica GUASTO anche mentre le "
+                 "altre cinque sorvegliano: è l'unico modo per evitare che "
+                 "un operatore resti davanti a una schermata verde con una "
+                 "telecamera fuori servizio.")}
+    <p>Il rilevatore è invece unico e le telecamere vengono analizzate in
+    sequenza: la memoria non si moltiplica, ma <b>i tempi si sommano</b>. Il
+    tempo di analisi di una telecamera va moltiplicato per il numero di
+    telecamere, e il minuto fra un ciclo e il successivo non è estendibile. Se
+    ci si avvicina al limite, disattivare l'analisi a tasselli o allungare
+    l'intervallo: un fotogramma ogni due minuti è preferibile a cicli che non
+    terminano mai in tempo.</p>
+    <p>Con <b>due telecamere che inquadrano la stessa valle da punti
+    diversi</b>, le due direzioni si incrociano nel punto dell'incendio. VESTA
+    non esegue il calcolo &mdash; va fatto sulla mappa con le due direzioni
+    ricevute &mdash; ma è l'unico modo per passare dalla <i>direzione</i> alla
+    <i>posizione</i>.</p>
     """
 
     g8 = f"""
-    <h3><a name="g8"></a>8. Che riparta da sola dopo un blackout</h3>
-    <p>La corrente in sede va via di notte, torna alle quattro, il PC si
-    riaccende &mdash; e VESTA no, perche' nessuno era li' a farla partire. La
-    mattina non ha sorvegliato nessuno per qualche ora. E' cosi' che questi
-    impianti smettono di funzionare: non si rompono, si spengono e basta.</p>
-    <p>Si sistema una volta sola, sul computer della sede: si apre
-    <code>VESTA.bat</code> e si sceglie <b>6. Avvio automatico</b> (oppure si
-    spunta la stessa casella durante l'installazione).</p>
-    <p>Da li' in poi VESTA parte trenta secondi dopo l'accesso a Windows,
-    senza finestra nera, e <b>se il programma muore ci riprova da sola ogni
-    minuto</b>. Un semplice collegamento nella cartella Esecuzione automatica
-    avvierebbe il programma e poi se ne disinteresserebbe.</p>
-    <p><b>Attenzione a cosa copre davvero.</b> Il riavvio automatico riguarda
-    il caso in cui il programma <i>muore</i>: se invece resta vivo ma
-    piantato &mdash; per esempio dentro una lettura della telecamera che non
-    ritorna mai &mdash; Windows vede un processo sano e non riavvia niente.
-    Contro quel caso resta il <b>battito quotidiano</b> qui sotto: se un
-    giorno non arriva, e' quello a dire che VESTA si e' bloccata, non la
-    fascia sullo schermo &mdash; che nessuno sta guardando alle quattro di
-    notte.</p>
-    {_rilievo(p, "<b>Serve anche l'accesso automatico a Windows.</b> VESTA "
-                 "parte all'accesso dell'utente, non all'accensione: se dopo "
-                 "un blackout il PC si ferma alla schermata della password, "
-                 "aspetta li' e nessuno sorveglia niente. Sul computer della "
-                 "sede &mdash; che non contiene dati personali e sta in un "
-                 "locale chiuso a chiave &mdash; conviene togliere la "
+    <h3><a name="g8"></a>8. Avvio automatico dopo un'interruzione di corrente</h3>
+    <p>Se la corrente in sede manca di notte e torna alle quattro, il PC si
+    riaccende ma VESTA no, perché nessuno la avvia. Per alcune ore la
+    postazione resta senza sorveglianza. È il modo più comune in cui questi
+    impianti smettono di funzionare: non si guastano, restano spenti.</p>
+    <p>La configurazione si esegue una sola volta, sul computer della sede:
+    aprire <code>VESTA.bat</code> e scegliere <b>6. Avvio automatico</b> (oppure
+    spuntare la stessa opzione durante l'installazione).</p>
+    <p>Da quel momento VESTA si avvia trenta secondi dopo l'accesso a Windows,
+    senza finestra di console, e <b>se il programma si chiude viene riavviato
+    ogni minuto</b>. Un semplice collegamento nella cartella Esecuzione
+    automatica avvierebbe il programma una volta sola, senza controllarlo.</p>
+    <p><b>Limiti del riavvio automatico.</b> Il riavvio interviene quando il
+    programma <i>si chiude</i>: se invece resta in esecuzione ma bloccato
+    &mdash; per esempio in una lettura della telecamera che non termina &mdash;
+    Windows vede un processo attivo e non lo riavvia. Per questo caso esiste il
+    <b>rapporto giornaliero</b>: se un giorno non arriva, segnala che VESTA si
+    è bloccata, cosa che la barra di stato non può comunicare a nessuno alle
+    quattro di notte.</p>
+    {_riquadro_evidenziato(p, "<b>Serve anche l'accesso automatico a Windows.</b> VESTA "
+                 "si avvia all'accesso dell'utente, non all'accensione: se dopo "
+                 "un'interruzione di corrente il PC si ferma alla schermata "
+                 "della password, la sorveglianza resta ferma. Sul computer "
+                 "della sede &mdash; che non contiene dati personali e si trova "
+                 "in un locale chiuso a chiave &mdash; conviene disattivare la "
                  "richiesta della password all'avvio.")}
-    <p>Per sapere se e' installato, o per toglierlo, si riapre la stessa voce
-    di menu. La riga <code>ultimo esito</code> che compare li' dice come e'
-    andata l'ultima partenza.</p>
+    <p>Per verificare se è installato, o per rimuoverlo, si riapre la stessa
+    voce di menu. La riga <code>Ultimo esito</code> riporta il risultato
+    dell'ultimo avvio.</p>
     """
 
     g9 = f"""
-    <h3><a name="g9"></a>9. Quanto occupa sul disco</h3>
-    <p>VESTA guarda un fotogramma al minuto e <b>registra sempre</b>, anche i
-    minuti in cui non c'era niente: sono millequattrocentoquaranta righe al
-    giorno, piu' le foto. Lasciata correre, dopo qualche mese il disco del
-    computer in sede e' pieno e VESTA si ferma da sola. E' un guasto che non
-    fa rumore e arriva sempre nella stagione sbagliata.</p>
-    <p>Non serve fare niente: una volta al giorno VESTA fa pulizia da sola. In
-    <b>Impostazioni &rarr; Archivio</b> c'e' l'unico numero che decide quanto
-    tenere, <i>Giorni di diagnostica da conservare</i>, di fabbrica
+    <h3><a name="g9"></a>9. Spazio su disco</h3>
+    <p>VESTA analizza un fotogramma al minuto e <b>registra ogni ciclo</b>, anche
+    quelli senza eventi: sono 1440 righe al giorno, oltre alle immagini. Senza
+    manutenzione, dopo alcuni mesi il disco del computer in sede si
+    riempirebbe e VESTA si fermerebbe: un guasto silenzioso, che si presenta
+    sempre nella stagione peggiore.</p>
+    <p>Non è richiesto alcun intervento: VESTA esegue la pulizia una volta al
+    giorno. In <b>Impostazioni &rarr; Archivio</b> un solo valore stabilisce
+    il periodo di conservazione, <i>Giorni di conservazione</i>, predefinito a
     <b>60</b>.</p>
-    {_rilievo(p, "<b>Le allerte non si cancellano mai</b>, per quanto vecchie "
-                 "siano. Quel numero riguarda solo i minuti in cui non e' "
-                 "successo niente. Lo storico delle allerte e' il verbale di "
-                 "cosa ha visto VESTA e quando: e' l'unica cosa che si va a "
-                 "rileggere se qualcuno chiede conto di un intervento.")}
-    <p>Per dare un ordine di grandezza, misurato qui: una riga di storico pesa
-    circa <b>160 byte</b>, quindi sessanta giorni sono una quindicina di
-    megabyte. Le foto pesano di piu' (in media 57 KB l'una) ma vengono salvate
-    solo quando c'e' qualcosa da vedere &mdash; un'allerta, un cooldown, un
-    fotogramma respinto dalla verifica fisica &mdash; non a ogni minuto. Il
-    registro di funzionamento non supera mai gli <b>8 MB</b>: ruota da
-    solo.</p>
-    <p>Se il computer ha poco spazio si puo' scendere a 30 giorni; se serve
-    tenere piu' materiale per tarare le soglie si puo' salire, e non c'e' un
-    limite pratico oltre al disco.</p>
+    {_riquadro_evidenziato(p, "<b>Le allerte non vengono mai cancellate</b>, "
+                 "indipendentemente dall'eta'. Il valore riguarda solo i cicli "
+                 "senza eventi. Lo storico delle allerte documenta cosa ha "
+                 "rilevato VESTA e quando: è l'archivio da consultare se "
+                 "occorre rendere conto di un intervento.")}
+    <p>Come ordine di grandezza, misurato su questa installazione: una riga di
+    storico occupa circa <b>160 byte</b>, quindi sessanta giorni sono circa
+    quindici megabyte. Le immagini occupano di più (in media 57 KB ciascuna) ma
+    vengono salvate solo quando c'è qualcosa da documentare &mdash;
+    un'allerta, un'allerta ripetuta durante la pausa, un fotogramma scartato
+    dalla verifica temporale &mdash; non a ogni minuto. Il registro di
+    funzionamento non supera mai gli <b>8 MB</b>: la rotazione è
+    automatica.</p>
+    <p>Con poco spazio disponibile si può scendere a 30 giorni; per conservare
+    più materiale utile alla taratura delle soglie si può aumentare il valore,
+    senza limiti pratici oltre alla capacità del disco.</p>
     """
 
     g10 = """
-    <h3><a name="g10"></a>10. Quando arriva un'allerta</h3>
-    <p>Il messaggio contiene ora, <b>direzione bussola</b>, quante
-    rilevazioni in quanti minuti, i due punteggi, e la <b>foto con il
-    riquadro sul fumo</b>.</p>
+    <h3><a name="g10"></a>10. Gestione delle allerte</h3>
+    <p>Il messaggio contiene l'ora, la <b>direzione</b>, il numero di
+    rilevamenti e i minuti in cui sono avvenuti, i due punteggi e
+    l'<b>immagine con il riquadro sul fumo</b>.</p>
     <ol>
-      <li>Guarda la foto. Nove volte su dieci si capisce in due secondi se e'
-      fumo o no.</li>
-      <li>Guarda la direzione e incrociala con quello che sai del
-      territorio.</li>
-      <li><b>Verifica</b> &mdash; con gli occhi, con una telefonata, con
+      <li>Esamina l'immagine. Nella maggior parte dei casi si capisce in pochi
+      secondi se si tratta di fumo.</li>
+      <li>Confronta la direzione con la conoscenza del territorio.</li>
+      <li><b>Verifica</b> &mdash; con un'osservazione diretta, una telefonata,
       chiunque sia in zona.</li>
-      <li>Poi decidi. Mai muovere una squadra sulla sola allerta.</li>
+      <li>Solo dopo decidi. Non attivare mai una squadra sulla sola
+      allerta.</li>
     </ol>
-    <p>Dopo un'allerta VESTA entra in <b>cooldown</b> per qualche minuto:
-    continua a guardare e a registrare, ma non ripete la notifica. Serve a non
-    trasformare un incendio in cinquanta messaggi.</p>
+    <p>Dopo un'allerta VESTA entra in <b>pausa</b> per alcuni minuti: continua
+    ad analizzare e registrare, ma non ripete la notifica. Evita che un solo
+    incendio generi decine di messaggi.</p>
     """
 
     g11 = f"""
-    <h3><a name="g11"></a>11. Se qualcosa non va</h3>
-    {_tabella(p, ["sintomo", "cosa guardare"], [
-        ["&laquo;modello di prova attivo&raquo;",
-         "I pesi non sono stati scaricati: <code>vesta.py dati --scarica</code>. "
-         "Finche' compare questo avviso VESTA <b>non rileva incendi veri</b>."],
-        ["telecamera muta",
-         "Prova l'indirizzo in VLC. Di notte e' normale: i fotogrammi troppo "
+    <h3><a name="g11"></a>11. Risoluzione dei problemi</h3>
+    {_tabella(p, ["sintomo", "verifica"], [
+        ["&laquo;rilevatore simulato attivo&raquo;",
+         "I pesi del modello non sono stati scaricati: <code>vesta.py scarica --pesi</code>. "
+         "Finché compare questo avviso VESTA <b>non rileva incendi reali</b>."],
+        ["telecamera non raggiungibile",
+         "Prova l'indirizzo in VLC. Di notte è normale: i fotogrammi troppo "
          "scuri vengono scartati."],
-        ["nessuna allerta mai",
-         "Telecamera che si muove (PTZ o vento), inquadratura senza cielo, o "
+        ["nessuna allerta",
+         "Telecamera in movimento (PTZ o vento), inquadratura senza cielo, o "
          "persistenza K troppo alta."],
         ["troppe allerte",
-         "Alza K, oppure disegna le zone da ignorare sui camini e sulle "
-         "strade bianche. Non alzare la soglia della rete."],
-        ["&laquo;VESTA e' gia' in esecuzione&raquo;",
-         "Un'altra copia e' gia' aperta: cercala nella barra delle "
-         "applicazioni prima di riprovare, non serve avviarla due volte."],
+         "Alza K, oppure traccia le zone escluse su camini e strade sterrate. "
+         "Non alzare la soglia di rilevamento."],
+        ["&laquo;VESTA è già in esecuzione&raquo;",
+         "Un'altra istanza è già aperta: cercala nella barra delle "
+         "applicazioni prima di riprovare."],
     ])}
     """
 
     g12 = """
-    <h3><a name="g12"></a>12. La scatola nera</h3>
-    <p>Come quella degli aerei: tutto quello che e' stato <b>detto</b> e
-    tutto quello che e' stato <b>fatto</b> per costruire VESTA, in ordine di
-    tempo, in una pagina sola che si apre anche senza internet.</p>
-    <p>Si genera da <code>VESTA.bat</code> &rarr; <b>Scatola nera</b>, e
-    registra <b>la conversazione in corso</b>. In cima c'e' il resoconto
-    &laquo;Come e' andata&raquo;: un riquadro per ogni cosa chiesta, con
-    quante azioni sono seguite, quanti comandi sono falliti, quali file sono
-    stati toccati, che numero hanno dato le prove e che commit ne e' uscito.
-    Quei conti vengono dai comandi registrati, non dal racconto che ne e'
-    stato fatto: se qualcosa e' fallito, li' si vede lo stesso.</p>
-    <p>Sotto c'e' la cronologia per intero, con una casella di ricerca e tre
-    interruttori per nascondere le azioni, i ragionamenti e le voci di
-    servizio.</p>
-    <p>Serve alla domanda che arriva sempre dopo e mai durante: <i>perche'
-    quella soglia e non un'altra?</i> Fra due anni la risposta non sara' il
-    ricordo di qualcuno, sara' una riga con la sua data.</p>
-    <p>Le password non ci finiscono dentro: indirizzi di telecamere con
-    credenziali e chiavi Telegram vengono coperte prima che il file venga
-    scritto. La cartella <code>scatola-nera/</code> resta comunque fuori dal
+    <h3><a name="g12"></a>12. Cronologia dello sviluppo</h3>
+    <p>Raccoglie tutte le richieste e tutte le operazioni eseguite per
+    sviluppare VESTA, in ordine cronologico, in una sola pagina consultabile
+    anche senza connessione.</p>
+    <p>Si genera con <code>vesta.py cronologia</code> e documenta <b>la
+    sessione di sviluppo in corso</b>. In cima si trova il riepilogo: un
+    riquadro per ogni richiesta, con il numero di operazioni eseguite, i comandi
+    non riusciti, i file modificati, l'esito delle prove e il commit risultante.
+    I conteggi derivano dai comandi registrati, non dalla loro descrizione: un
+    errore resta visibile in ogni caso.</p>
+    <p>Sotto è riportata la cronologia completa, con un campo di ricerca e tre
+    filtri per nascondere operazioni, ragionamenti e voci di servizio.</p>
+    <p>Risponde alla domanda che arriva sempre a posteriori: <i>perché quella
+    soglia e non un'altra?</i> A distanza di anni la risposta sarà una voce
+    datata, non un ricordo.</p>
+    <p>Le credenziali non vengono incluse: indirizzi di telecamere con password
+    e token Telegram vengono mascherati prima della scrittura del file. La
+    cartella <code>cronologia/</code> resta comunque esclusa dal
     versionamento, come <code>config.json</code>.</p>
     """
 
@@ -368,7 +371,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
       avvistamento.</li>
       <li><b>Misure</b>: sequenze FIgLib di <b>HPWREN / UC San Diego</b>
-      &mdash; <code>https://www.hpwren.ucsd.edu/</code>. L'attribuzione e' una
+      &mdash; <code>https://www.hpwren.ucsd.edu/</code>. L'attribuzione è una
       condizione d'uso della raccolta.</li>
     </ul>
     """
@@ -386,8 +389,8 @@ def testo_completo_html(p: Palette, tipo_serif: str, tipo_sans: str) -> str:
     <html><body style="font-family:{tipo_sans}; color:{p.testo};">
     <div style="font-family:{tipo_serif}; font-size:22px; font-weight:600; color:{p.testo};">
     Guida a VESTA</div>
-    <p style="color:{p.testo_secondario};">Tutto quello che serve per farla
-    funzionare, e le tre cose che non sa fare.</p>
+    <p style="color:{p.testo_secondario};">Configurazione, funzionamento e
+    limiti del sistema.</p>
     {corpo}
     </body></html>
     """

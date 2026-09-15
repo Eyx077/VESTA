@@ -1,74 +1,80 @@
-# Piu' telecamere su una postazione
+# Più telecamere per postazione
 
-## Il problema
+## Problema
 
-VESTA sorveglia una sola telecamera. `Config` porta `sorgente`, `fov_gradi`,
-`azimut_centro` e `zone_ignorate` come campi piatti; `MotoreVesta` ne costruisce
-una sorgente sola, una pipeline sola, un cooldown solo. Una postazione che guarda
-due versanti oggi ha bisogno di due copie di VESTA, due database, due gruppi
-Telegram e due finestre.
+VESTA sorveglia una sola telecamera. `Config` contiene `sorgente`,
+`campo_visivo_gradi`, `azimut_centro` e `zone_escluse` come campi di primo
+livello; `MotoreTelecamera` costruisce una sola sorgente, una sola pipeline e
+una sola pausa dopo l'allerta. Una postazione che sorveglia due versanti oggi
+richiede due istanze di VESTA, due database, due gruppi Telegram e due finestre.
 
-## Cosa e' stato misurato prima di decidere
+## Misure preliminari
 
-**L'inferenza non e' il vincolo.** Un fotogramma 1280x720 con tiling attivo costa
-~950 ms su una macchina a 12 core (tre giri: 1140, 922, 938 ms). Con un fotogramma
-al minuto, tre telecamere occupano ~3 s su 60.
+**L'inferenza non è il vincolo.** Un fotogramma 1280x720 con l'analisi a
+tasselli richiede circa 950 ms su un computer a 12 core (tre esecuzioni: 1140,
+922, 938 ms). Con un fotogramma al minuto, tre telecamere occupano circa 3 s su
+60.
 
-**La cattura sì.** `SorgenteTelecamera.leggi()` riapre lo stream a ogni lettura e
-riprova 3 volte con 3 s di pausa e 20 s di timeout: una telecamera guasta puo'
-costare ~66 s. Un ciclo unico che gira sulle telecamere in fila farebbe affamare
-le sane dalla guasta -- e il sintomo sarebbe "VESTA non guarda piu' niente", non
-"la telecamera 2 e' rotta".
+**L'acquisizione lo è.** `SorgenteTelecamera.leggi()` riapre il flusso a ogni
+lettura e ritenta 3 volte con 3 s di pausa e 20 s di timeout: una telecamera
+guasta può richiedere circa 66 s. Un ciclo unico che scorre le telecamere in
+sequenza farebbe attendere quelle funzionanti a causa di quella guasta, e il
+sintomo apparirebbe come "VESTA non analizza più niente" invece di "la
+telecamera 2 non risponde".
 
-Conseguenza: **ogni telecamera ha il suo thread**. Il rilevatore ONNX resta uno
-solo, condiviso dietro un lucchetto, perche' la RAM non si moltiplichi.
+Conseguenza: **ogni telecamera ha un proprio thread**. Il rilevatore ONNX resta
+unico, condiviso e protetto da un lock, così la RAM non si moltiplica.
 
 ## Decisioni
 
-| Cosa | Scelta | Perche' |
+| Tema | Scelta | Motivo |
 |---|---|---|
-| Soglie (K, N, A, B, scadenza, cooldown) | uniche per tutte | scelta dell'utente; la taratura K6+scadenza5 vale per qualunque inquadratura |
-| Geometria (fov, azimut, zone) | per telecamera | e' geometria dell'inquadratura, non del sistema |
-| Cooldown e persistenza | per telecamera | sono due incendi diversi |
-| Rilevatore ONNX | uno condiviso, con lucchetto | la RAM non si moltiplica; l'inferenza e' corta |
-| Numero di telecamere | massimo 6 | oltre servirebbe rivedere intervallo e risoluzione |
-| Storico | un database, colonna `telecamera` | lo storico della postazione e' uno |
-| Telegram | un gruppo, il messaggio dice quale | chi riceve deve sapere dove guardare |
+| Soglie (K, N, rilevatore, verifica temporale, scadenza, pausa dopo l'allerta) | uniche per tutte | scelta dell'utente; la taratura K6 con scadenza 5 vale per qualsiasi inquadratura |
+| Geometria (campo visivo, azimut, zone escluse) | per telecamera | dipende dall'inquadratura, non dal sistema |
+| Pausa dopo l'allerta e persistenza | per telecamera | riguardano incendi diversi |
+| Rilevatore ONNX | uno condiviso, con lock | la RAM non si moltiplica; l'inferenza è breve |
+| Numero di telecamere | massimo 6 | oltre andrebbero rivisti intervallo e risoluzione |
+| Storico | un database, colonna `telecamera` | lo storico appartiene alla postazione |
+| Telegram | un gruppo, il messaggio indica la telecamera | chi riceve deve sapere quale inquadratura controllare |
 
-## Forma
+## Struttura
 
-`config.py` -- nuovo dataclass `Telecamera` (`nome`, `sorgente`, `attiva`,
-`fov_gradi`, `azimut_centro`, `zone_ignorate`) e `Config.telecamere`. I quattro
-campi piatti escono da `Config`. `_da_file` migra un `config.json` esistente in
-una lista di una voce: nessuno perde la telecamera gia' configurata.
+`config.py`: nuovo dataclass `Telecamera` (`nome`, `sorgente`, `attiva`,
+`campo_visivo_gradi`, `azimut_centro`, `zone_escluse`) e `Config.telecamere`. I
+quattro campi di primo livello escono da `Config`. `_da_file` converte un
+`config.json` esistente in una lista con una voce, così la telecamera già
+configurata non si perde.
 
-`motore.py` -- `MotoreVesta` diventa il motore **di una telecamera**: riceve
-storico, coda, notificatore e rilevatore invece di costruirli (li costruisce da
-solo se non glieli passano, cosi' resta usabile da solo nelle prove e in
-`collauda.py`). Nuovo `Supervisore`: possiede le parti condivise, la lista dei
-motori e i compiti che sono della postazione e non della singola telecamera --
-potatura, memoria, battito.
+`motore.py`: `MotoreTelecamera` diventa il motore **di una telecamera**: riceve
+storico, coda, notificatore e rilevatore invece di costruirli (li costruisce se
+non vengono passati, così resta utilizzabile da solo nelle prove e in
+`collauda.py`). Nuovo `Supervisore`: possiede le parti condivise, l'elenco dei
+motori e le operazioni della postazione, non della singola telecamera: pulizia,
+controllo della memoria, rapporto giornaliero.
 
-**Il motore non deve poter mentire, versione a piu' telecamere.** La fascia di
-stato prende l'aggregato **peggiore**, non la telecamera selezionata: altrimenti
-si guarda la 1 CALMA mentre la 2 e' ferma da un'ora. `Supervisore.istantanea()`
-espone `telecamere` (una voce per motore) e l'aggregato; la pagina Sorveglianza
-mostra quella scelta, la fascia mostra la peggiore.
+**Lo stato mostrato deve corrispondere al motore, anche con più telecamere.**
+La barra di stato mostra lo stato **peggiore** fra le telecamere, non quello
+della telecamera selezionata: altrimenti l'operatore vedrebbe la telecamera 1
+in stato NORMALE mentre la 2 è bloccata da un'ora. `Supervisore.istantanea()`
+espone `telecamere` (una voce per motore) e lo stato complessivo; la pagina
+Sorveglianza mostra la telecamera selezionata, la barra di stato la peggiore.
 
-`notifiche.py` -- il messaggio nomina la telecamera; il battito le riepiloga tutte.
+`notifiche.py`: il messaggio indica la telecamera; il rapporto giornaliero le
+riepiloga tutte.
 
-Interfaccia -- selettore in Sorveglianza; in Impostazioni una lista con aggiungi,
-rinomina, rimuovi e i campi geometrici per telecamera (l'editor delle zone esiste
-gia', va legato alla telecamera scelta); colonna e filtro nello Storico.
+Interfaccia: selettore della telecamera in Sorveglianza; in Impostazioni un
+elenco con aggiunta, rinomina e rimozione, e i campi geometrici per telecamera
+(l'editor delle zone esiste già e va collegato alla telecamera selezionata);
+colonna e filtro nello Storico.
 
 ## Verifica
 
-`python vesta.py prove` -- riferimento prima dell'intervento: 47 superate,
-0 fallite, 1 saltate. Prove nuove: la migrazione di un `config.json` vecchio, i
-nomi duplicati, il lucchetto sul rilevatore condiviso, l'aggregato peggiore della
-fascia di stato, la colonna `telecamera` aggiunta a un database esistente.
+`python vesta.py prove`. Riferimento prima dell'intervento: 47 superate,
+0 fallite, 1 saltate. Nuove prove: migrazione di un `config.json` precedente,
+nomi duplicati, lock sul rilevatore condiviso, stato peggiore nella barra di
+stato, colonna `telecamera` aggiunta a un database esistente.
 
-## Fuori scopo
+## Fuori dal perimetro
 
-Telecamere PTZ e ronde, telecamere su macchine diverse, un gruppo Telegram per
-telecamera, soglie per telecamera.
+Telecamere PTZ e giri di pattugliamento, telecamere su computer diversi, un
+gruppo Telegram per telecamera, soglie per telecamera.

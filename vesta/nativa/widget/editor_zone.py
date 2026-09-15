@@ -26,9 +26,9 @@ class EditorZone(QGraphicsView):
         self._sfondo_item: Optional[QGraphicsPixmapItem] = None
         self._sfondo_dimensione: Optional[QSize] = None
         self._poligoni: List[List[List[float]]] = []
-        self._rect_items: List[QGraphicsRectItem] = []
+        self._riquadri: List[QGraphicsRectItem] = []
         self._origine_disegno: Optional[QPointF] = None
-        self._rect_in_corso: Optional[QGraphicsRectItem] = None
+        self._riquadro_in_corso: Optional[QGraphicsRectItem] = None
 
         self.setRenderHint(QPainter.Antialiasing)
         self.setMinimumHeight(220)
@@ -66,14 +66,14 @@ class EditorZone(QGraphicsView):
     def conteggio(self) -> int:
         return len(self._poligoni)
 
-    def togli_ultima(self) -> None:
+    def rimuovi_ultima(self) -> None:
         if not self._poligoni:
             return
         self._poligoni.pop()
         self._ridisegna_zone()
         self.zoneModificate.emit()
 
-    def pulisci(self) -> None:
+    def rimuovi_tutte(self) -> None:
         if not self._poligoni:
             return
         self._poligoni.clear()
@@ -82,14 +82,14 @@ class EditorZone(QGraphicsView):
 
 
     def _ridisegna_zone(self) -> None:
-        for item in self._rect_items:
+        for item in self._riquadri:
             self._scena.removeItem(item)
-        self._rect_items.clear()
+        self._riquadri.clear()
         if not self._sfondo_dimensione:
             return
         larghezza, altezza = self._sfondo_dimensione.width(), self._sfondo_dimensione.height()
-        penna = QPen(QColor(self._palette.ember), 2)
-        riempimento = QColor(self._palette.ember)
+        penna = QPen(QColor(self._palette.accento), 2)
+        riempimento = QColor(self._palette.accento)
         riempimento.setAlpha(55)
         for poligono in self._poligoni:
             xs = [p[0] for p in poligono]
@@ -97,7 +97,7 @@ class EditorZone(QGraphicsView):
             rettangolo = QRectF(min(xs) * larghezza, min(ys) * altezza,
                                  (max(xs) - min(xs)) * larghezza,
                                  (max(ys) - min(ys)) * altezza)
-            self._rect_items.append(self._scena.addRect(rettangolo, penna, QBrush(riempimento)))
+            self._riquadri.append(self._scena.addRect(rettangolo, penna, QBrush(riempimento)))
 
     def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
@@ -105,7 +105,7 @@ class EditorZone(QGraphicsView):
             self.fitInView(self._sfondo_item, Qt.KeepAspectRatio)
 
 
-    def _vincola(self, punto: QPointF) -> QPointF:
+    def _limita_alla_scena(self, punto: QPointF) -> QPointF:
         if not self._sfondo_dimensione:
             return punto
         x = min(max(punto.x(), 0.0), float(self._sfondo_dimensione.width()))
@@ -116,27 +116,27 @@ class EditorZone(QGraphicsView):
         if self._sfondo_item is None or evento.button() != Qt.LeftButton:
             super().mousePressEvent(evento)
             return
-        punto = self._vincola(self.mapToScene(evento.pos()))
+        punto = self._limita_alla_scena(self.mapToScene(evento.pos()))
         self._origine_disegno = punto
-        penna = QPen(QColor(self._palette.ember), 2, Qt.DashLine)
-        riempimento = QColor(self._palette.ember)
+        penna = QPen(QColor(self._palette.accento), 2, Qt.DashLine)
+        riempimento = QColor(self._palette.accento)
         riempimento.setAlpha(55)
-        self._rect_in_corso = self._scena.addRect(QRectF(punto, punto), penna, QBrush(riempimento))
+        self._riquadro_in_corso = self._scena.addRect(QRectF(punto, punto), penna, QBrush(riempimento))
 
     def mouseMoveEvent(self, evento) -> None:
-        if self._rect_in_corso is None or self._origine_disegno is None:
+        if self._riquadro_in_corso is None or self._origine_disegno is None:
             super().mouseMoveEvent(evento)
             return
-        punto = self._vincola(self.mapToScene(evento.pos()))
-        self._rect_in_corso.setRect(QRectF(self._origine_disegno, punto).normalized())
+        punto = self._limita_alla_scena(self.mapToScene(evento.pos()))
+        self._riquadro_in_corso.setRect(QRectF(self._origine_disegno, punto).normalized())
 
     def mouseReleaseEvent(self, evento) -> None:
-        if self._rect_in_corso is None:
+        if self._riquadro_in_corso is None:
             super().mouseReleaseEvent(evento)
             return
-        rettangolo = self._rect_in_corso.rect()
-        self._scena.removeItem(self._rect_in_corso)
-        self._rect_in_corso = None
+        rettangolo = self._riquadro_in_corso.rect()
+        self._scena.removeItem(self._riquadro_in_corso)
+        self._riquadro_in_corso = None
         self._origine_disegno = None
         vista_rettangolo = self.mapFromScene(rettangolo).boundingRect()
         if (vista_rettangolo.width() < _TRASCINAMENTO_MINIMO

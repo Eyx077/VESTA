@@ -12,7 +12,7 @@ from typing import Any, List, Optional
 import cv2
 import numpy as np
 
-from .config import maschera_credenziali, maschera_credenziali_ovunque
+from .config import maschera_credenziali, maschera_credenziali_nel_testo
 
 ESTENSIONI_IMMAGINE = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -39,13 +39,13 @@ class SorgenteFrame:
 
 class SorgenteTelecamera(SorgenteFrame):
     def __init__(self, sorgente: str, scarta_iniziali: int = 4, tentativi: int = 3,
-                 attesa_sec: float = 3.0, timeout_sec: float = 20.0) -> None:
+                 attesa_secondi: float = 3.0, timeout_secondi: float = 20.0) -> None:
         self.sorgente_grezza = sorgente
         self.nome = f"telecamera {maschera_credenziali(str(sorgente))}"
         self.scarta_iniziali = scarta_iniziali
         self.tentativi = tentativi
-        self.attesa_sec = attesa_sec
-        self.timeout_sec = timeout_sec
+        self.attesa_secondi = attesa_secondi
+        self.timeout_secondi = timeout_secondi
         self.ultimo_errore = None
         self.catture_fallite = 0
 
@@ -56,10 +56,10 @@ class SorgenteTelecamera(SorgenteFrame):
     @ultimo_errore.setter
     def ultimo_errore(self, valore: Optional[str]) -> None:
         # il messaggio di OpenCV si porta dietro l'URL RTSP con la password
-        self._ultimo_errore = maschera_credenziali_ovunque(valore) if valore else valore
+        self._ultimo_errore = maschera_credenziali_nel_testo(valore) if valore else valore
 
     def _opzioni_ffmpeg(self) -> str:
-        microsecondi = int(max(1.0, self.timeout_sec) * 1_000_000)
+        microsecondi = int(max(1.0, self.timeout_secondi) * 1_000_000)
         return f"rtsp_transport;tcp|timeout;{microsecondi}|stimeout;{microsecondi}"
 
     def _apri_cattura(self):
@@ -82,9 +82,9 @@ class SorgenteTelecamera(SorgenteFrame):
             cap = self._apri_cattura()
             try:
                 if not cap.isOpened():
-                    raise FrameNonDisponibile("stream non apribile")
+                    raise FrameNonDisponibile("impossibile aprire lo stream")
                 frame = None
-                scaduto = time.monotonic() + self.timeout_sec
+                scaduto = time.monotonic() + self.timeout_secondi
                 for i in range(self.scarta_iniziali + 1):
                     if time.monotonic() > scaduto:
                         raise FrameNonDisponibile("timeout in lettura")
@@ -101,15 +101,15 @@ class SorgenteTelecamera(SorgenteFrame):
             except FrameNonDisponibile as exc:
                 self.ultimo_errore = str(exc)
                 if tentativo < self.tentativi:
-                    time.sleep(self.attesa_sec)
+                    time.sleep(self.attesa_secondi)
             except Exception as exc:
                 self.ultimo_errore = f"{type(exc).__name__}: {exc}"
                 if tentativo < self.tentativi:
-                    time.sleep(self.attesa_sec)
+                    time.sleep(self.attesa_secondi)
             finally:
                 cap.release()
         self.catture_fallite += 1
-        raise FrameNonDisponibile(self.ultimo_errore or "sorgente muta")
+        raise FrameNonDisponibile(self.ultimo_errore or "sorgente non raggiungibile")
 
     def stato(self) -> dict:
         return {"sorgente": self.nome, "tipo": "telecamera",
@@ -128,7 +128,7 @@ class SorgenteCartella(SorgenteFrame):
 
     def apri(self) -> None:
         if not self.cartella.is_dir():
-            raise FrameNonDisponibile(f"{self.cartella} non e' una cartella")
+            raise FrameNonDisponibile(f"{self.cartella} non è una cartella")
         self._file = sorted(
             p for p in self.cartella.iterdir()
             if p.suffix.lower() in ESTENSIONI_IMMAGINE
@@ -143,13 +143,13 @@ class SorgenteCartella(SorgenteFrame):
             self.apri()
         if self._i >= len(self._file):
             if not self.ciclico:
-                raise FrameNonDisponibile("sequenza esaurita")
+                raise FrameNonDisponibile("fine della sequenza")
             self._i = 0
         percorso = self._file[self._i]
         self._i += 1
         frame = cv2.imread(str(percorso))
         if frame is None:
-            raise FrameNonDisponibile(f"immagine illeggibile: {percorso.name}")
+            raise FrameNonDisponibile(f"immagine non leggibile: {percorso.name}")
         return frame
 
     def stato(self) -> dict:
@@ -160,10 +160,10 @@ class SorgenteCartella(SorgenteFrame):
 class SorgenteVideo(SorgenteFrame):
     tempo_simulato = True
 
-    def __init__(self, percorso: str, intervallo_sec: int = 60, ciclico: bool = False) -> None:
+    def __init__(self, percorso: str, intervallo_secondi: int = 60, ciclico: bool = False) -> None:
         self.percorso = Path(percorso)
         self.nome = f"video {self.percorso.name}"
-        self.intervallo_sec = intervallo_sec
+        self.intervallo_secondi = intervallo_secondi
         self.ciclico = ciclico
         self._cap = None
         self._fps = 25.0
@@ -172,7 +172,7 @@ class SorgenteVideo(SorgenteFrame):
     def apri(self) -> None:
         self._cap = cv2.VideoCapture(str(self.percorso))
         if not self._cap.isOpened():
-            raise FrameNonDisponibile(f"video non apribile: {self.percorso}")
+            raise FrameNonDisponibile(f"impossibile aprire il video: {self.percorso}")
         self._fps = self._cap.get(cv2.CAP_PROP_FPS) or 25.0
         self._secondo = 0.0
 
@@ -188,8 +188,8 @@ class SorgenteVideo(SorgenteFrame):
                 self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                 ok, frame = self._cap.read()
             if not ok or frame is None:
-                raise FrameNonDisponibile("video finito")
-        self._secondo += self.intervallo_sec
+                raise FrameNonDisponibile("fine del video")
+        self._secondo += self.intervallo_secondi
         return frame
 
     def chiudi(self) -> None:
@@ -232,29 +232,30 @@ class SorgenteSintetica(SorgenteFrame):
         cx = int(self.w * 0.42)
         raggio = 10 + 6 * k
         altezza_col = 30 + 26 * k
-        velo = img.copy()
+        strato = img.copy()
         passi = max(4, altezza_col // 12)
         for i in range(passi):
             t = i / float(passi - 1)
             y = int(self.orizzonte + 10 - t * altezza_col)
             r = int(raggio * (0.5 + 1.2 * t))
             dx = int(math.sin(t * 2.3) * raggio * 0.4)
-            cv2.circle(velo, (cx + dx, y), r, (170, 170, 172), -1)
-        velo = cv2.GaussianBlur(velo, (45, 45), 0)
-        return cv2.addWeighted(velo, 0.55, img, 0.45, 0)
+            cv2.circle(strato, (cx + dx, y), r, (170, 170, 172), -1)
+        strato = cv2.GaussianBlur(strato, (45, 45), 0)
+        return cv2.addWeighted(strato, 0.55, img, 0.45, 0)
 
     def stato(self) -> dict:
         return {"sorgente": self.nome, "tipo": "sintetica", "minuto": self._i}
 
 
-def costruisci_sorgente(specifica: str, intervallo_sec: int = 60) -> SorgenteFrame:
+def costruisci_sorgente(specifica: str, intervallo_secondi: int = 60) -> SorgenteFrame:
     s = (specifica or "").strip()
+    # "finta" è il nome usato nelle prime versioni: una config.json che lo
+    # porta ancora non deve fermare l'avvio
     if s.lower() in {"sintetica", "demo", "finta"}:
         return SorgenteSintetica()
     if s.lower() in {"remota", "nodi", "centrale"}:
-        print("[sorgente] 'remota' non esiste piu' (il modo a nodi e' stato "
-              "tolto): passo alla scena sintetica. Imposta una telecamera "
-              "vera dall'interfaccia.")
+        print("[sorgente] la sorgente 'remota' non è più supportata: uso la "
+              "scena sintetica. Configurare una telecamera dall'interfaccia.")
         return SorgenteSintetica()
     if s.lower().startswith(("rtsp://", "http://", "https://")) or s.isdigit():
         return SorgenteTelecamera(s)
@@ -262,10 +263,10 @@ def costruisci_sorgente(specifica: str, intervallo_sec: int = 60) -> SorgenteFra
     if percorso.is_dir():
         return SorgenteCartella(s, ciclico=True)
     if percorso.is_file():
-        return SorgenteVideo(s, intervallo_sec=intervallo_sec)
-    # non SystemExit: e' una BaseException e scavalca gli "except Exception"
-    # del supervisore, cosi' una sola telecamera con un percorso sbagliato
-    # ammazzava l'avvio di tutte le altre e del guardiano
+        return SorgenteVideo(s, intervallo_secondi=intervallo_secondi)
+    # non SystemExit: è una BaseException e scavalca gli "except Exception"
+    # del supervisore, così una sola telecamera con un percorso sbagliato
+    # interrompeva l'avvio di tutte le altre e del thread di manutenzione
     raise SorgenteSconosciuta(
         f"Sorgente non riconosciuta: '{specifica}'. "
         "Usa un URL rtsp://, un indice USB (0), una cartella, un file video "

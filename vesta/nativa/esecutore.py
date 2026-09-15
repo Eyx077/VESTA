@@ -9,12 +9,12 @@ from typing import Any, Callable, Set
 
 from PySide6.QtCore import QObject, QRunnable, QTimer, Signal, Slot
 
-registro = logging.getLogger("vesta.nativa.lavoro")
+registro = logging.getLogger("vesta.nativa.esecutore")
 
 # QThreadPool possiede il QRunnable e lo distrugge appena run() ritorna. Se il
 # chiamante non lo tiene, muore anche self.segnali e il segnale in coda verso il
-# thread grafico sparisce: chi aspettava finito/fallito resta spento per sempre.
-_in_volo: Set["ComandoWorker"] = set()
+# thread grafico sparisce: chi attende finito/fallito resta disabilitato per sempre.
+_in_esecuzione: Set["EsecutoreComando"] = set()
 
 
 class _SegnaliComando(QObject):
@@ -22,28 +22,28 @@ class _SegnaliComando(QObject):
     fallito = Signal(str)
 
 
-class ComandoWorker(QRunnable):
+class EsecutoreComando(QRunnable):
     def __init__(self, funzione: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
         super().__init__()
         self._funzione = funzione
         self._args = args
         self._kwargs = kwargs
         self.segnali = _SegnaliComando()
-        _in_volo.add(self)
-        self.segnali.finito.connect(self._congeda)
-        self.segnali.fallito.connect(self._congeda)
+        _in_esecuzione.add(self)
+        self.segnali.finito.connect(self._rilascia)
+        self.segnali.fallito.connect(self._rilascia)
 
-    def _congeda(self, *_: Any) -> None:
+    def _rilascia(self, *_: Any) -> None:
         # non adesso: siamo dentro l'emissione, e togliere l'ultimo riferimento
         # distruggerebbe self.segnali mentre Qt sta ancora chiamando gli slot
-        QTimer.singleShot(0, lambda: _in_volo.discard(self))
+        QTimer.singleShot(0, lambda: _in_esecuzione.discard(self))
 
     @Slot()
     def run(self) -> None:
         try:
             risultato = self._funzione(*self._args, **self._kwargs)
         except Exception as errore:
-            registro.error("comando fallito: %s", traceback.format_exc())
+            registro.error("comando non riuscito: %s", traceback.format_exc())
             self.segnali.fallito.emit(str(errore))
         else:
             self.segnali.finito.emit(risultato)

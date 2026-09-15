@@ -1,120 +1,131 @@
-# Rotta per l'estate 2027
+# Roadmap fino all'estate 2027
 
-Traguardo: una postazione che sorveglia il bosco alla prossima stagione degli
-incendi. Oggi VESTA gira su un portatile e non c'e' nessuna telecamera vera.
+Obiettivo: una postazione che sorvegli il bosco nella prossima stagione degli
+incendi. Oggi VESTA funziona su un portatile e nessuna telecamera reale è
+installata.
 
-Versione a schermo, con le stesse cose: https://claude.ai/code/artifact/fae1e5fe-46a0-4fc9-b1d6-ea7c8fa960cf
-
----
-
-## Il prossimo lavoro
-
-**Portare nel repository il rigioco dalla cache.**
-
-Il 13/09/2026 le uscite della rete sulle 30 sequenze FIgLib sono state salvate
-una volta, e da li' la pipeline si e' rigiocata in 20 secondi invece di 90
-minuti, con esiti identici fotogramma per fotogramma. Senza, capire perche' B
-scartava i dodici incendi (README, *Limiti dichiarati*) sarebbe costato una
-giornata di benchmark; con, sono bastate tredici varianti in un pomeriggio. Oggi
-e' uno script usa e getta fuori dal repository.
-
-Cosa deve fare:
-
-- `benchmark --registra-rete` salva, sequenza per sequenza, cosa ha risposto la
-  rete a ogni fotogramma;
-- `benchmark --da-cache` rigioca solo la pipeline, con la config del momento;
-- la cache porta l'impronta di quello che decide le uscite della rete (pesi,
-  `imgsz`, `tiling`, `tile_lato`, `conf_rilevatore`, `iou`) e si rifiuta di
-  rigiocare se non coincide;
-- la prima prova: rigiocata senza modifiche, ridà `misure/baseline_30.csv`
-  identica.
-
-Con quello in mano le altre misure d'autunno costano secondi, e in primavera
-ogni giro di taratura pure.
-
-**Da non fare:** abbassare `soglia_verifica_b` per recuperare incendi. Nessuno
-dei dodici mancati e' morto sul punteggio di B: la verifica rispondeva sempre
-`statico`, e una soglia piu' bassa non cambia quella risposta.
+Versione interattiva con gli stessi contenuti: https://claude.ai/code/artifact/fae1e5fe-46a0-4fc9-b1d6-ea7c8fa960cf
 
 ---
 
-## Le stagioni
+## Prossima attività
 
-Il calendario e' la risorsa scarsa, non il tempo di calcolo. Le sequenze sono
-gia' sul disco e si analizzano in qualunque momento. La nebbia di dicembre sul
-versante si raccoglie a dicembre.
+**Portare nel repository la riproduzione dalla cache.**
 
-### Autunno 2026 (set-nov) -- Capire i dodici
+Il 13/09/2026 le uscite del rilevatore sulle 30 sequenze FIgLib sono state
+salvate una volta; da quel momento la pipeline si riproduceva in 20 secondi
+invece di 90 minuti, con esiti identici fotogramma per fotogramma. Senza cache,
+capire perché la verifica temporale scartava i dodici incendi (README, *Limiti
+noti*) avrebbe richiesto una giornata di benchmark; con la cache sono bastate
+tredici varianti in un pomeriggio. Oggi è uno script temporaneo fuori dal
+repository.
 
-- [x] Rimisurare la baseline coi valori di fabbrica (13/09: zero differenze
-      rispetto al 2 settembre, parametri allegati)
-- [x] Perche' B dice no: sempre `statico`, mai il punteggio. Quattro cause, e
-      B a 2048 px con apertura 3x3 ne recupera uno senza falsi allarmi (2.0.10)
-- [ ] Il rigioco dalla cache nel repository
-- [ ] Il veto `statico` non distingue un cespuglio da un fumo che B non vede:
-      cercare una prova che li separi. Sono sei incendi su trenta
-- [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; la scadenza di B nella
-      baseline non scatta mai, capire se serve ancora
-- [ ] Rifare il confronto tiling alla soglia di serie, non a 0,05
+Requisiti:
 
-**Fatto se:** so su cosa lavorare invece di indovinare.
+- `benchmark --registra-rilevatore` salva, sequenza per sequenza, la risposta
+  del rilevatore a ogni fotogramma;
+- `benchmark --da-cache` riproduce solo la pipeline, con la configurazione
+  corrente;
+- la cache registra l'impronta dei parametri che determinano le uscite del
+  rilevatore (pesi, `risoluzione_inferenza`, `analisi_a_tasselli`,
+  `lato_tassello`, `soglia_inferenza`, `soglia_iou`) e rifiuta la riproduzione
+  se non coincide;
+- prima prova: la riproduzione senza modifiche restituisce
+  `misure/baseline_30.csv` identica.
 
-### Inverno 2026-27 (dic-feb) -- L'occhio
+Con la cache le altre misure dell'autunno richiedono secondi, e in primavera lo
+stesso vale per ogni ciclo di taratura.
 
-- [ ] Comprare e montare la telecamera (`docs/TELECAMERA.md`)
-- [ ] Corrente, rete, il PC in sede col pacchetto compilato: almeno 8 GB, o B
-      lavora a 960 px e conferma un incendio su trenta in meno
-- [ ] VESTA accesa con `invio_reale` spento: guarda, registra, non avvisa
-- [ ] La telecamera resta a colori di giorno: se all'alba, al tramonto o con la
-      nebbia passa in bianco e nero, la fascia dice SENZA COLORE e in quelle
-      ore VESTA non allerta
-- [ ] Il catalogo dei falsi positivi del versante: nebbia, camini, foschia in
+**Da evitare:** abbassare `soglia_verifica` per recuperare incendi. Nessuno dei
+dodici incendi non rilevati si è fermato sul punteggio della verifica temporale:
+la risposta era sempre `statico`, e una soglia più bassa non la modifica.
+
+---
+
+## Stagioni
+
+Il vincolo è il calendario, non il tempo di calcolo. Le sequenze sono già sul
+disco e si analizzano in qualsiasi momento; la nebbia di dicembre sul versante
+si registra solo a dicembre.
+
+### Autunno 2026 (set-nov): analisi degli incendi non rilevati
+
+- [x] Rimisurare la baseline con i valori predefiniti (13/09: nessuna
+      differenza rispetto al 2 settembre, parametri allegati)
+- [x] Capire perché la verifica temporale scarta: sempre `statico`, mai per
+      punteggio. Quattro cause; la verifica a 2048 px con apertura 3x3 recupera
+      un incendio senza falsi allarmi (2.0.10)
+- [ ] Portare nel repository la riproduzione dalla cache
+- [ ] Il veto `statico` non distingue un cespuglio da un fumo che la verifica
+      temporale non vede: trovare un criterio che li separi. Riguarda cinque
+      incendi su trenta
+- [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; nella baseline la scadenza
+      della verifica temporale non interviene mai: valutare se serve ancora
+- [ ] Ripetere il confronto dell'analisi a tasselli con la soglia predefinita,
+      invece di 0,05
+
+**Completata quando** le priorità di lavoro derivano da misure.
+
+### Inverno 2026-27 (dic-feb): installazione della telecamera
+
+- [ ] Acquistare e installare la telecamera (`docs/TELECAMERA.md`)
+- [ ] Alimentazione, rete e computer in sede con il programma compilato: almeno
+      8 GB di RAM, altrimenti la verifica temporale lavora a 960 px e conferma
+      un incendio su trenta in meno
+- [ ] VESTA in funzione con `invio_attivo` disattivato: analizza e registra
+      senza inviare allerte
+- [ ] Verificare che la telecamera resti a colori di giorno: se all'alba, al
+      tramonto o con la nebbia passa al bianco e nero, la barra di stato mostra
+      BIANCO E NERO e in quelle ore VESTA non genera allerte
+- [ ] Catalogare i falsi positivi del versante: nebbia, camini, foschia in
       controluce, polvere, ragnatele sull'obiettivo
-- [ ] Le zone da ignorare: strada bianca, case, ciminiere
+- [ ] Definire le zone escluse: strade sterrate, case, ciminiere
 
-**Fatto se:** ci sono tre mesi di cielo vero registrati e l'elenco scritto di
-cosa ha fatto sbagliare VESTA, con quante volte.
+**Completata quando** ci sono tre mesi di immagini reali registrate e l'elenco
+scritto degli errori di VESTA, con la frequenza di ciascuno.
 
-### Primavera 2027 (mar-mag) -- Fidarsi
+### Primavera 2027 (mar-mag): validazione
 
-- [ ] Tarare soglie, maschere e persistenza su quei negativi, rimisurando
-      FIgLib a ogni giro
-- [ ] Scegliere fra le varianti di B che recuperano piu' incendi (soglie a
-      meta': 24 su 30 con 5 falsi allarmi su FIgLib) guardando i falsi
-      allarmi veri del versante, non quelli di FIgLib
-- [ ] Gli abbruciamenti autorizzati *sono* fumo: finestra oraria o zona
-- [ ] Allerte accese verso **una** persona sola, che le verifica tutte
-- [ ] Scrivere alla squadra cosa VESTA non fa
+- [ ] Tarare soglie, zone escluse e persistenza su quelle immagini negative,
+      rimisurando FIgLib a ogni ciclo
+- [ ] Scegliere fra le varianti della verifica temporale che recuperano più
+      incendi (soglie dimezzate: 24 su 30 con 5 falsi allarmi su FIgLib) in base
+      ai falsi allarmi reali del versante, non a quelli di FIgLib
+- [ ] Gli abbruciamenti autorizzati producono fumo reale: gestirli con una
+      fascia oraria o una zona esclusa
+- [ ] Inviare le allerte a **una sola** persona, che le verifica tutte
+- [ ] Comunicare per iscritto alla squadra i limiti di VESTA
 
-**Fatto se:** una settimana senza un falso allarme, con una persona che ci ha
-messo la faccia su ogni messaggio arrivato.
+**Completata quando** passa una settimana senza falsi allarmi, con una persona
+che ha verificato ogni messaggio ricevuto.
 
-### Estate 2027 (giu-set) -- In servizio
+### Estate 2027 (giu-set): servizio operativo
 
-- [ ] Allerte al gruppo
-- [ ] Blackout: avvio automatico provato staccando la corrente davvero
-- [ ] Firmare il codice, o scrivere le istruzioni per SmartScreen
-- [ ] Chi guarda la postazione quando chi l'ha costruita non c'e'
-- [ ] A fine stagione: quante allerte vere, quante false, quanti incendi che
-      VESTA non ha visto e qualcun altro si'
+- [ ] Inviare le allerte al gruppo
+- [ ] Verificare l'avvio automatico dopo un'interruzione reale di corrente
+- [ ] Firmare il codice, oppure documentare la procedura per SmartScreen
+- [ ] Definire chi controlla la postazione in assenza di chi l'ha realizzata
+- [ ] A fine stagione: allerte corrette, falsi allarmi, incendi non rilevati da
+      VESTA ma segnalati da altri
 
-**Fatto se:** la squadra e' uscita almeno una volta su un'allerta di VESTA, e a
-fine stagione c'e' il verbale coi numeri veri.
+**Completata quando** la squadra è intervenuta almeno una volta su un'allerta
+di VESTA e a fine stagione esiste un resoconto con i numeri reali.
 
 ---
 
-## Cosa puo' far saltare il piano
+## Rischi
 
-**Sei incendi su trenta si perdono sul veto `statico`, e le correzioni provate
-costano falsi allarmi.** A 2048 px, le soglie di B a meta' portano gli incendi
-da 19 a 24 su 30 e i falsi allarmi da zero a cinque su 19,7 ore di negativo.
-Se i negativi del versante confermano quel ritmo, i 19 su 30 di oggi sono
-vicini al massimo che B puo' dare senza una prova nuova.
+**Cinque incendi su trenta si fermano sul veto `statico`, e le correzioni
+provate generano falsi allarmi.** A 2048 px, dimezzare le soglie della verifica
+temporale porta gli incendi rilevati da 19 a 24 su 30 e i falsi allarmi da zero
+a cinque su 19,7 ore di immagini negative. Se le immagini del versante
+confermano quella frequenza, i 19 su 30 attuali sono vicini al massimo
+ottenibile dalla verifica temporale senza un nuovo criterio.
 
-**Di notte VESTA e' cieca e non c'e' niente da correggere:** senza luce il fumo
-non si vede, e diversi inneschi dolosi sono notturni. Con l'infrarosso acceso la
-fascia diventa rossa ogni sera (SENZA COLORE): alla squadra va detto a dicembre
-che e' voluto, non a luglio.
+**Di notte VESTA non vede il fumo, e non esiste una correzione software:** senza
+luce il fumo non è visibile, e molti incendi dolosi iniziano di notte. Con
+l'infrarosso attivo la barra di stato mostra BIANCO E NERO ogni sera: la
+squadra deve saperlo da dicembre, non scoprirlo a luglio.
 
-**Nessuno ha ancora comprato la telecamera.** Tutto quello che sta da dicembre
-in poi aspetta quella decisione, e non e' una decisione tecnica.
+**La telecamera non è ancora stata acquistata.** Tutte le attività da dicembre
+in poi dipendono da questa decisione, che non è tecnica.

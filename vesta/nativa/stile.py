@@ -24,14 +24,14 @@ N_950, N_900, N_850, N_800 = "#060C13", "#0E141D", "#141B24", "#1A222C"
 N_700, N_600, N_500, N_400 = "#2B343E", "#434B55", "#656D76", "#899098"
 N_300, N_200, N_100, N_50 = "#AFB5BC", "#D1D5D9", "#E9EBEE", "#F7F8FA"
 N_0 = "#FFFFFF"
-N_INCASSATO_SCURO = "#03060B"
+N_SFONDO_INTERNO_SCURO = "#03060B"
 
 PINO_800, PINO_700, PINO_600 = "#003315", "#004B22", "#006732"
 PINO_500, PINO_400, PINO_300 = "#158445", "#53A36C", "#94C6A0"
 
-EMBER_700, EMBER_600, EMBER_500 = "#982F00", "#CE4700", "#EF5D0D"
-EMBER_400, EMBER_300 = "#FB9344", "#FFC98E"
-EMBER_FORTE_CHIARO = "#7F2400"
+ARANCIO_700, ARANCIO_600, ARANCIO_500 = "#982F00", "#CE4700", "#EF5D0D"
+ARANCIO_400, ARANCIO_300 = "#FB9344", "#FFC98E"
+ARANCIO_FORTE_CHIARO = "#7F2400"
 
 AMBRA_500, AMBRA_400 = "#EBB427", "#F4D576"
 ATTENZIONE_CHIARO = "#7A5400"
@@ -49,86 +49,86 @@ RAGGIO_XS, RAGGIO_SM, RAGGIO_MD, RAGGIO_LG = 6, 10, 14, 20
 T_2XS, T_XS, T_SM, T_BASE = 11, 12.5, 14, 15.5
 T_LG, T_XL, T_2XL, T_3XL, T_4XL = 18, 22, 28, 38, 52
 
-COLONNA = 1280
+LARGHEZZA_CONTENUTO = 1280
 
 
 @dataclass(frozen=True)
 class Palette:
     nome: str
-    bg: str
-    bg_incassato: str
+    sfondo: str
+    sfondo_interno: str
     superficie: str
-    superficie_alta: str
-    bordo_hairline: str
+    superficie_rialzata: str
+    bordo_sottile: str
     bordo: str
     bordo_forte: str
     testo: str
     testo_secondario: str
     testo_terziario: str
-    ember: str
-    ember_forte: str
-    ember_testo: str
-    pino: str
-    pino_forte: str
-    pino_testo: str
+    accento: str
+    accento_forte: str
+    testo_su_accento: str
+    primario: str
+    primario_forte: str
+    testo_su_primario: str
     successo: str
     attenzione: str
     pericolo: str
     neutro: str
-    ember_velo: str
-    pino_velo: str
-    successo_velo: str
-    attenzione_velo: str
-    pericolo_velo: str
-    neutro_velo: str
-    ombra_alfa: float
+    accento_tenue: str
+    primario_tenue: str
+    successo_tenue: str
+    attenzione_tenue: str
+    pericolo_tenue: str
+    neutro_tenue: str
+    opacita_ombra: float
 
 
-def _velo(colore: str, alfa: float) -> str:
+def _con_trasparenza(colore: str, alfa: float) -> str:
     c = QColor(colore)
     return f"rgba({c.red()},{c.green()},{c.blue()},{alfa})"
 
 
 CHIARA = Palette(
     nome="chiaro",
-    bg=N_100, bg_incassato=N_200, superficie=N_0, superficie_alta=N_0,
-    bordo_hairline="#D5D8DB", bordo="#C3C7CC", bordo_forte="#9DA2A8",
+    sfondo=N_100, sfondo_interno=N_200, superficie=N_0, superficie_rialzata=N_0,
+    bordo_sottile="#D5D8DB", bordo="#C3C7CC", bordo_forte="#9DA2A8",
     testo=N_950, testo_secondario=N_700, testo_terziario=N_600,
-    ember=EMBER_700, ember_forte=EMBER_FORTE_CHIARO, ember_testo=TESTO_SU_ACCENTO,
-    pino=PINO_700, pino_forte=PINO_800, pino_testo=N_0,
+    accento=ARANCIO_700, accento_forte=ARANCIO_FORTE_CHIARO, testo_su_accento=TESTO_SU_ACCENTO,
+    primario=PINO_700, primario_forte=PINO_800, testo_su_primario=N_0,
     successo=VERDE_700, attenzione=ATTENZIONE_CHIARO, pericolo=ROSSO_600, neutro=N_600,
-    ember_velo=_velo(EMBER_600, 0.12),
-    pino_velo=_velo(PINO_600, 0.10),
-    successo_velo=_velo(VERDE_600, 0.12),
-    attenzione_velo=_velo(AMBRA_500, 0.22),
-    pericolo_velo=_velo(ROSSO_600, 0.12),
-    neutro_velo=_velo(N_950, 0.06),
-    ombra_alfa=0.14,
+    accento_tenue=_con_trasparenza(ARANCIO_600, 0.12),
+    primario_tenue=_con_trasparenza(PINO_600, 0.10),
+    successo_tenue=_con_trasparenza(VERDE_600, 0.12),
+    attenzione_tenue=_con_trasparenza(AMBRA_500, 0.22),
+    pericolo_tenue=_con_trasparenza(ROSSO_600, 0.12),
+    neutro_tenue=_con_trasparenza(N_950, 0.06),
+    opacita_ombra=0.14,
 )
 
 SCURA = Palette(
     nome="scuro",
-    bg=N_950, bg_incassato=N_INCASSATO_SCURO, superficie=N_850, superficie_alta=N_800,
-    bordo_hairline="#272F38", bordo="#343C45", bordo_forte="#484F58",
+    sfondo=N_950, sfondo_interno=N_SFONDO_INTERNO_SCURO, superficie=N_850, superficie_rialzata=N_800,
+    bordo_sottile="#272F38", bordo="#343C45", bordo_forte="#484F58",
     testo=N_50, testo_secondario=N_300, testo_terziario=N_400,
-    ember=EMBER_500, ember_forte=EMBER_600, ember_testo=N_950,
-    pino=PINO_500, pino_forte=PINO_600, pino_testo=N_950,
+    accento=ARANCIO_500, accento_forte=ARANCIO_600, testo_su_accento=N_950,
+    primario=PINO_500, primario_forte=PINO_600, testo_su_primario=N_950,
     successo=VERDE_500, attenzione=AMBRA_500, pericolo=ROSSO_400, neutro=N_400,
-    ember_velo=_velo(EMBER_500, 0.16),
-    pino_velo=_velo(PINO_500, 0.16),
-    successo_velo=_velo(VERDE_500, 0.16),
-    attenzione_velo=_velo(AMBRA_500, 0.16),
-    pericolo_velo=_velo(ROSSO_500, 0.18),
-    neutro_velo=_velo(N_50, 0.10),
-    ombra_alfa=0.40,
+    accento_tenue=_con_trasparenza(ARANCIO_500, 0.16),
+    primario_tenue=_con_trasparenza(PINO_500, 0.16),
+    successo_tenue=_con_trasparenza(VERDE_500, 0.16),
+    attenzione_tenue=_con_trasparenza(AMBRA_500, 0.16),
+    pericolo_tenue=_con_trasparenza(ROSSO_500, 0.18),
+    neutro_tenue=_con_trasparenza(N_50, 0.10),
+    opacita_ombra=0.40,
 )
 
-FASCIA_STILI: Dict[str, Dict[str, object]] = {
-    "fermo":   {"velo": "neutro_velo",      "colore": "testo_terziario", "pulsa": False},
-    "calmo":   {"velo": "successo_velo",    "colore": "successo",        "pulsa": False},
-    "osserva": {"velo": "attenzione_velo",  "colore": "attenzione",      "pulsa": True},
-    "allerta": {"velo": "ember_velo",       "colore": "ember",           "pulsa": True},
-    "guasto":  {"velo": "pericolo_velo",    "colore": "pericolo",        "pulsa": False},
+STILI_STATO: Dict[str, Dict[str, object]] = {
+    "fermo":        {"sfondo": "neutro_tenue",     "colore": "testo_terziario", "lampeggia": False},
+    "normale":      {"sfondo": "successo_tenue",   "colore": "successo",        "lampeggia": False},
+    "osservazione": {"sfondo": "attenzione_tenue", "colore": "attenzione",      "lampeggia": True},
+    "allerta":      {"sfondo": "accento_tenue",    "colore": "accento",         "lampeggia": True},
+    "guasto":       {"sfondo": "pericolo_tenue",   "colore": "pericolo",        "lampeggia": False},
 }
 
 NOME_IMPOSTAZIONE_TEMA = "tema"
@@ -146,7 +146,8 @@ _movimento_ridotto: Optional[bool] = None
 
 
 def movimento_ridotto() -> bool:
-    # letta a ogni battito della fascia: senza cache sarebbe un accesso al registro ogni 3 secondi
+    # letta a ogni aggiornamento della barra di stato: senza cache sarebbe un
+    # accesso al registro ogni 3 secondi
     global _movimento_ridotto
     if _movimento_ridotto is None:
         from PySide6.QtCore import QSettings
@@ -193,7 +194,7 @@ def carica_tipografia() -> Tipografia:
         nomi = famiglie.get(chiave)
         if not nomi:
             return ripiego
-        # il nome piu' corto: Qt registra "IBM Plex Sans Medium" come famiglia a se'
+        # il nome più corto: Qt registra "IBM Plex Sans Medium" come famiglia a sé
         base = min(sorted(nomi), key=len)
         return f"'{base}', {ripiego}"
 
@@ -204,7 +205,7 @@ def carica_tipografia() -> Tipografia:
     )
 
 
-def spazia(widget: QWidget, em: float) -> None:
+def imposta_spaziatura(widget: QWidget, em: float) -> None:
     font = widget.font()
     font.setLetterSpacing(QFont.PercentageSpacing, 100 + em * 100)
     widget.setFont(font)
@@ -221,7 +222,7 @@ def applica_ombra(widget: QWidget, palette: Palette, livello: str = "md") -> Non
     effetto.setOffset(0, scostamento)
     effetto.setBlurRadius(sfocatura)
     colore = QColor(0, 0, 0)
-    colore.setAlphaF(min(0.85, palette.ombra_alfa * fattore))
+    colore.setAlphaF(min(0.85, palette.opacita_ombra * fattore))
     effetto.setColor(colore)
     widget.setGraphicsEffect(effetto)
 
@@ -232,19 +233,19 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     return f"""
     /* -- base --------------------------------------------------------------
        NIENTE `background` qui dentro: si applicherebbe anche a ogni QLabel,
-       che in Qt e' trasparente per natura, e ogni testo finirebbe dentro un
+       che in Qt è trasparente per natura, e ogni testo finirebbe dentro un
        rettangolo opaco. Lo sfondo si dichiara per widget, sotto. */
     QWidget {{
         color: {p.testo};
         font-family: {tipo.sans};
         font-size: {T_SM}px;
     }}
-    QMainWindow, QWidget#Root, QStackedWidget {{ background: {p.bg}; }}
+    QMainWindow, QWidget#Root, QStackedWidget {{ background: {p.sfondo}; }}
     QLabel {{ background: transparent; }}
     QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
     QToolTip {{
         background: {p.testo};
-        color: {p.bg};
+        color: {p.sfondo};
         border: none;
         padding: {S2}px {S3}px;
         border-radius: {RAGGIO_XS}px;
@@ -253,23 +254,23 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
 
     /* -- barra laterale ---------------------------------------------------
        Pattern nativo desktop: navigazione verticale, non i tab orizzontali
-       del web. Colore pino: e' l'identita' del progetto. */
-    QFrame#Sidebar {{
+       del web. Colore primario: identità del progetto. */
+    QFrame#BarraLaterale {{
         background: {p.superficie};
         border: none;
-        border-right: 1px solid {p.bordo_hairline};
+        border-right: 1px solid {p.bordo_sottile};
     }}
-    QLabel#Marchio {{
+    QLabel#Logo {{
         font-family: {tipo.serif};
         font-size: {T_XL}px;
         font-weight: 600;
-        color: {p.pino};
+        color: {p.primario};
     }}
-    QLabel#MarchioSotto {{
+    QLabel#LogoSottotitolo {{
         color: {p.testo_terziario};
         font-size: {T_2XS}px;
     }}
-    QPushButton#NavBottone {{
+    QPushButton#PulsanteNavigazione {{
         text-align: left;
         padding: {S3}px {S4}px;
         border: none;
@@ -279,17 +280,17 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         font-weight: 500;
         background: transparent;
     }}
-    QPushButton#NavBottone:hover {{
-        background: {p.bg_incassato};
+    QPushButton#PulsanteNavigazione:hover {{
+        background: {p.sfondo_interno};
         color: {p.testo};
     }}
-    QPushButton#NavBottone:focus {{
-        border: 2px solid {p.pino};
+    QPushButton#PulsanteNavigazione:focus {{
+        border: 2px solid {p.primario};
         padding: {S3 - 2}px {S4 - 2}px;
     }}
-    QPushButton#NavBottone:checked {{
-        background: {p.pino_velo};
-        color: {p.pino};
+    QPushButton#PulsanteNavigazione:checked {{
+        background: {p.primario_tenue};
+        color: {p.primario};
         font-weight: 600;
     }}
     QLabel#Postazione {{
@@ -297,27 +298,27 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         font-size: {T_2XS}px;
     }}
 
-    /* -- fascia di stato ---------------------------------------------------
-       L'elemento piu' importante dell'interfaccia: fissa sopra ogni
-       schermata, deve leggersi dall'altra parte della stanza. La velatura e
-       il colore della parola li mette fascia_stato.py, che sono gli unici
-       due valori che cambiano con lo stato. */
-    QFrame#Fascia {{
+    /* -- barra di stato ----------------------------------------------------
+       L'elemento più importante dell'interfaccia: fissa sopra ogni
+       schermata, deve leggersi dall'altra parte della stanza. Lo sfondo e il
+       colore del titolo li imposta barra_stato.py: sono gli unici due valori
+       che cambiano con lo stato. */
+    QFrame#BarraStato {{
         border: none;
-        border-bottom: 1px solid {p.bordo_hairline};
+        border-bottom: 1px solid {p.bordo_sottile};
     }}
-    QLabel#FasciaParola {{
+    QLabel#BarraStatoTitolo {{
         font-family: {tipo.serif};
         font-size: {T_3XL}px;
         font-weight: 600;
     }}
-    QLabel#FasciaSpiega {{
+    QLabel#BarraStatoDescrizione {{
         font-size: {T_SM}px;
         color: {p.testo_secondario};
         border-left: 1px solid {p.bordo};
         padding-left: {S4}px;
     }}
-    QLabel#FasciaOra {{
+    QLabel#BarraStatoOra {{
         font-family: {tipo.mono};
         font-size: {T_2XS}px;
         color: {p.testo_terziario};
@@ -326,12 +327,12 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     /* -- card ---------------------------------------------------------- */
     QFrame#Card {{
         background: {p.superficie};
-        border: 1px solid {p.bordo_hairline};
+        border: 1px solid {p.bordo_sottile};
         border-radius: {RAGGIO_MD}px;
     }}
-    QFrame#CardIncassata {{
-        background: {p.bg_incassato};
-        border: 1px solid {p.bordo_hairline};
+    QFrame#CardInterna {{
+        background: {p.sfondo_interno};
+        border: 1px solid {p.bordo_sottile};
         border-radius: {RAGGIO_SM}px;
     }}
     QLabel#CardTitolo {{
@@ -345,9 +346,9 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         font-weight: 600;
         color: {p.testo};
     }}
-    QLabel#CardValore[stato="acceso"] {{ color: {p.attenzione}; }}
-    QLabel#CardValore[stato="allarme"] {{ color: {p.ember}; }}
-    QLabel#CardSotto {{
+    QLabel#CardValore[stato="attenzione"] {{ color: {p.attenzione}; }}
+    QLabel#CardValore[stato="allerta"] {{ color: {p.accento}; }}
+    QLabel#CardDescrizione {{
         color: {p.testo_terziario};
         font-size: {T_XS}px;
     }}
@@ -364,12 +365,12 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
 
     /* -- avvisi ---------------------------------------------------------- */
     QFrame#Avviso {{
-        background: {p.attenzione_velo};
+        background: {p.attenzione_tenue};
         border: 1px solid {p.attenzione};
         border-radius: {RAGGIO_SM}px;
     }}
     QFrame#AvvisoGrave {{
-        background: {p.pericolo_velo};
+        background: {p.pericolo_tenue};
         border: 1px solid {p.pericolo};
         border-radius: {RAGGIO_SM}px;
     }}
@@ -379,8 +380,8 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     }}
 
     /* -- pulsanti ---------------------------------------------------------
-       Ember riservato all'azione primaria e alle allerte: e' il colore del
-       VAB, non un colore qualsiasi. */
+       L'arancio è riservato all'azione primaria e alle allerte: è il colore
+       del VAB. */
     QPushButton {{
         background: {p.superficie};
         color: {p.testo};
@@ -390,36 +391,36 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         font-size: {T_XS}px;
         font-weight: 500;
     }}
-    QPushButton:hover {{ background: {p.bg_incassato}; border-color: {p.testo_terziario}; }}
+    QPushButton:hover {{ background: {p.sfondo_interno}; border-color: {p.testo_terziario}; }}
     QPushButton:pressed {{ background: {p.bordo}; }}
     QPushButton:focus {{
-        border: 2px solid {p.pino};
+        border: 2px solid {p.primario};
         padding: {S2 - 1}px {S4 - 1}px;
     }}
     QPushButton:disabled {{
         background: transparent;
         color: {p.testo_terziario};
-        border-color: {p.bordo_hairline};
+        border-color: {p.bordo_sottile};
     }}
     QPushButton#Primario {{
-        background: {p.ember};
-        color: {p.ember_testo};
-        border: 1px solid {p.ember};
+        background: {p.accento};
+        color: {p.testo_su_accento};
+        border: 1px solid {p.accento};
         font-weight: 600;
         padding: {S3}px {S5}px;
     }}
-    QPushButton#Primario:hover {{ background: {p.ember_forte}; border-color: {p.ember_forte}; }}
+    QPushButton#Primario:hover {{ background: {p.accento_forte}; border-color: {p.accento_forte}; }}
     QPushButton#Primario:focus {{
-        border: 2px solid {p.ember_testo};
+        border: 2px solid {p.testo_su_accento};
         padding: {S3 - 1}px {S5 - 1}px;
     }}
     QPushButton#Primario:disabled {{
         background: transparent;
         color: {p.testo_terziario};
-        border-color: {p.bordo_hairline};
+        border-color: {p.bordo_sottile};
     }}
-    QPushButton#Piccolo {{ padding: {S1}px {S3}px; font-size: {T_2XS}px; }}
-    QPushButton#Piccolo:focus {{ padding: {S1 - 1}px {S3 - 1}px; }}
+    QPushButton#PulsantePiccolo {{ padding: {S1}px {S3}px; font-size: {T_2XS}px; }}
+    QPushButton#PulsantePiccolo:focus {{ padding: {S1 - 1}px {S3 - 1}px; }}
 
     /* -- campi -------------------------------------------------------- */
     QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
@@ -428,15 +429,15 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         border-radius: {RAGGIO_XS}px;
         padding: {S2}px {S3}px;
         color: {p.testo};
-        selection-background-color: {p.ember};
-        selection-color: {p.ember_testo};
+        selection-background-color: {p.accento};
+        selection-color: {p.testo_su_accento};
     }}
     QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{
-        border-color: {p.pino};
+        border-color: {p.primario};
     }}
     QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {{
         color: {p.testo_terziario};
-        border-color: {p.bordo_hairline};
+        border-color: {p.bordo_sottile};
     }}
     QComboBox::drop-down {{ border: none; width: {S6}px; }}
     /* Le frecce degli spinbox: senza geometria esplicita Fusion le schiaccia
@@ -448,13 +449,13 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         width: {S5}px;
         background: transparent;
         border: none;
-        border-left: 1px solid {p.bordo_hairline};
+        border-left: 1px solid {p.bordo_sottile};
     }}
     QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-position: top right; }}
     QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-position: bottom right; }}
     QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
     QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
-        background: {p.pino_velo};
+        background: {p.primario_tenue};
     }}
     QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
         image: url({freccia_su}); width: {S3}px; height: {S3}px;
@@ -465,10 +466,10 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     QComboBox QAbstractItemView {{
         background: {p.superficie};
         border: 1px solid {p.bordo};
-        selection-background-color: {p.pino_velo};
+        selection-background-color: {p.primario_tenue};
         selection-color: {p.testo};
-        /* qui il focus E' la voce evidenziata: l'anello sarebbe doppio.
-           Nella tabella e nell'indice invece serve, e infatti li' non c'e'. */
+        /* qui il focus È la voce evidenziata: l'anello sarebbe doppio.
+           Nella tabella e nell'indice invece serve, e infatti lì non c'è. */
         outline: none;
     }}
     QCheckBox {{ spacing: {S2}px; font-size: {T_XS}px; background: transparent; }}
@@ -478,18 +479,18 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         border-radius: {S1}px;
         background: {p.superficie};
     }}
-    QCheckBox::indicator:checked {{ background: {p.pino}; border-color: {p.pino}; }}
+    QCheckBox::indicator:checked {{ background: {p.primario}; border-color: {p.primario}; }}
     QLabel#EtichettaCampo {{ color: {p.testo_secondario}; font-size: {T_XS}px; }}
 
     /* -- tabella ------------------------------------------------------- */
     QTableView {{
         background: {p.superficie};
-        alternate-background-color: {p.bg_incassato};
+        alternate-background-color: {p.sfondo_interno};
         gridline-color: transparent;
-        border: 1px solid {p.bordo_hairline};
+        border: 1px solid {p.bordo_sottile};
         border-radius: {RAGGIO_SM}px;
         font-size: {T_XS}px;
-        selection-background-color: {p.pino_velo};
+        selection-background-color: {p.primario_tenue};
         selection-color: {p.testo};
     }}
     QTableView::item {{ padding: {S1}px {S2}px; border: none; }}
@@ -508,7 +509,7 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     /* -- guida ----------------------------------------------------------- */
     QTextBrowser {{
         background: {p.superficie};
-        border: 1px solid {p.bordo_hairline};
+        border: 1px solid {p.bordo_sottile};
         border-radius: {RAGGIO_MD}px;
         padding: {S3}px;
         font-size: {T_SM}px;
@@ -524,8 +525,8 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         color: {p.testo_secondario};
     }}
     QListWidget#IndiceGuida::item:selected {{
-        background: {p.pino_velo};
-        color: {p.pino};
+        background: {p.primario_tenue};
+        color: {p.primario};
     }}
 
     /* -- varie ------------------------------------------------------------ */
@@ -541,34 +542,34 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
     QScrollBar:horizontal {{ height: 0; }}
     /* #Registro senza prefisso di tipo: lo usa un QPlainTextEdit (storico.py),
-       non una QLabel -- un selettore "QLabel#Registro" non l'avrebbe presa. */
+       non una QLabel: un selettore "QLabel#Registro" non lo selezionerebbe. */
     #Registro {{
         font-family: {tipo.mono};
         font-size: {T_2XS}px;
         color: {p.testo_secondario};
-        background: {p.bg_incassato};
-        border: 1px solid {p.bordo_hairline};
+        background: {p.sfondo_interno};
+        border: 1px solid {p.bordo_sottile};
         border-radius: {RAGGIO_SM}px;
         padding: {S2}px;
     }}
     QFrame#Divisore {{
-        background: {p.bordo_hairline};
+        background: {p.bordo_sottile};
         border: none;
         max-height: 1px; min-height: 1px;
     }}
-    QLabel#Striscia {{
+    QLabel#RigaStato {{
         color: {p.testo_secondario};
         font-family: {tipo.mono};
         font-size: {T_2XS}px;
     }}
-    QLabel#Piede {{ color: {p.testo_terziario}; font-size: {T_2XS}px; }}
+    QLabel#PieDiPagina {{ color: {p.testo_terziario}; font-size: {T_2XS}px; }}
     """
 
 
-def colore_fascia(p: Palette, classe: str) -> Dict[str, object]:
-    voce = FASCIA_STILI.get(classe, FASCIA_STILI["fermo"])
+def colori_stato(p: Palette, classe: str) -> Dict[str, object]:
+    voce = STILI_STATO.get(classe, STILI_STATO["fermo"])
     return {
-        "sfondo": getattr(p, str(voce["velo"])),
-        "parola": getattr(p, str(voce["colore"])),
-        "pulsa": bool(voce["pulsa"]),
+        "sfondo": getattr(p, str(voce["sfondo"])),
+        "testo": getattr(p, str(voce["colore"])),
+        "lampeggia": bool(voce["lampeggia"]),
     }

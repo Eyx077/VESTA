@@ -1,69 +1,66 @@
-# Project VESTA (Alpha)
+# VESTA (alpha)
 
-Rilevamento precoce di incendi boschivi da telecamere fisse -- da una fino a
-sei sulla stessa postazione. Un fotogramma al minuto per telecamera, verifica
-temporale su piu' minuti, allerta su Telegram con la foto, la direzione e il
-nome della telecamera che l'ha vista.
+VESTA rileva il fumo degli incendi boschivi nelle immagini di telecamere fisse,
+da una a sei per postazione. Analizza un fotogramma al minuto per telecamera,
+conferma il rilevamento su più minuti e invia l'allerta su Telegram con
+l'immagine, la direzione e il nome della telecamera.
 
-Applicazione desktop, una versione sola: niente GPU, niente cloud, niente
-account da creare. Si installa dal codice sorgente con `vesta.py installa`, che
-scarica le dipendenze e i 38,5 MB dei pesi della rete; oppure si compila una
-volta con `vesta.py impacchetta` e sulle postazioni si copia la cartella che ne
-esce (351 MB, dentro c'e' anche Python), che si apre e basta.
+È un'applicazione desktop per Windows che funziona senza GPU, senza servizi
+cloud e senza account. Da sorgente si installa con `vesta.py installa`, che
+scarica le dipendenze e i pesi del modello (38,5 MB). In alternativa
+`vesta.py compila` produce un programma di installazione di circa 200 MB che
+include Python e guida l'installazione sulla postazione.
 
 ---
 
-## Il numero
+## Prestazioni misurate
 
-VESTA non ha mai avuto un numero di comodo. Quello vero, misurato su **30
-incendi reali** della raccolta FIgLib (HPWREN / UC San Diego — telecamere
-fisse, un fotogramma al minuto, esattamente la nostra cadenza), con i pesi
-Pyronear veri su CPU:
+La misura di riferimento usa **30 incendi reali** della raccolta FIgLib
+(HPWREN / UC San Diego): telecamere fisse, un fotogramma al minuto, la stessa
+cadenza di VESTA. I pesi sono quelli Pyronear, eseguiti su CPU.
 
 | | VESTA | SmokeyNet su FIgLib |
 |---|---:|---:|
-| incendi rilevati | 19 su 30 (63%) | — |
+| incendi rilevati | 19 su 30 (63%) | n/d |
 | ritardo medio | 12,8 min | 3,12 min |
-| ritardo mediano | 9 min | — |
-| falsi allarmi | 0 su 19,7 ore di negativo | — |
+| ritardo mediano | 9 min | n/d |
+| falsi allarmi | 0 su 19,7 ore senza incendi | n/d |
 
-**Va detto senza addolcirlo: su questa baseline VESTA perde 11 incendi su
-30.** Quando li rileva, i ritardi vanno da 2 a 36 minuti. Dove si fermano gli
-altri undici e' scritto piu' sotto in *Limiti dichiarati*: sette sono fumo
-pallido contro la foschia o immagini in bianco e nero, dove la verifica fisica
-non vede nessuna variazione. In cambio, zero falsi allarmi
-su quasi venti ore di cielo pulito ripreso dalle stesse telecamere prima
-dell'ignizione: se VESTA parla, ha ragione di parlare.
+**VESTA non rileva 11 dei 30 incendi.** Sui 19 rilevati il ritardo va da 2 a
+36 minuti. La sezione *Limiti noti* riporta le cause: in sette casi il fumo è
+chiaro contro la foschia oppure l'immagine è in bianco e nero, e la verifica
+temporale non registra variazioni. Sulle 19,7 ore di immagini senza incendi,
+riprese dalle stesse telecamere prima dell'ignizione, VESTA non ha generato
+nessun falso allarme.
 
-Misurato il 14/09/2026 con i valori di fabbrica (`--predefinita`) su una
-macchina da 16 GB, quindi con la verifica fisica a 2048 px. Su un PC con meno
-memoria il numero cambia: fra 5 e 8 GB B lavora a 960 px e rileva 18 incendi,
-sotto i 5 GB a 640 px e ne rileva 17. I parametri, lato compreso, sono accanto
-alla tabella in `misure/baseline_30.parametri.json`.
+La misura è del 14/09/2026, con i valori predefiniti (`--predefinita`) su un
+computer con 16 GB di RAM, quindi con la verifica temporale a 2048 px. Con meno
+memoria il risultato cambia: fra 5 e 8 GB la verifica lavora a 960 px e rileva
+18 incendi, sotto i 5 GB lavora a 640 px e ne rileva 17. I parametri usati,
+larghezza di analisi compresa, sono in `misure/baseline_30.parametri.json`.
 
-Rispetto alla 2.0.9: un incendio in piu' (`bi-w` del 2025, a 36 minuti), undici
-ritardi piu' corti, fino a 18 minuti in meno (`lp-s` del 2024, da 28 a 10), e
-uno piu' lungo. Su `dwpgm-s` l'allerta arriva a 26 minuti invece di 24: al
-ventiquattresimo minuto la verifica fisica dava 0,56 a 960 px e 0,49 a 2048,
-appena sotto la soglia di 0,55, e conferma due minuti dopo con 0,72. Il banco lo
-segna come peggioramento; e' stato tenuto, contro un incendio in piu' e i
-ritardi accorciati sugli altri.
+Rispetto alla 2.0.9 la 2.0.10 rileva un incendio in più (`bi-w` del 2025, a 36
+minuti), accorcia undici ritardi, fino a 18 minuti (`lp-s` del 2024, da 28 a
+10), e ne allunga uno. Su `dwpgm-s` l'allerta arriva a 26 minuti invece di 24:
+al ventiquattresimo minuto la verifica temporale restituiva 0,56 a 960 px e
+0,49 a 2048 px, sotto la soglia di 0,55, e conferma due minuti dopo con 0,72.
+Il benchmark lo segnala come peggioramento. La modifica è stata mantenuta per
+l'incendio in più e i ritardi più brevi sugli altri.
 
-Si rimisura con:
+Per ripetere la misura:
 
 ```
 python vesta.py benchmark --confronta misure/baseline_30.csv
 ```
 
-`misure/baseline_30.csv` e' la tabella completa, sequenza per sequenza, ed
-e' in git apposta: ogni modifica futura si confronta con questa, non con un
-ricordo.
+`misure/baseline_30.csv` contiene la tabella completa, sequenza per sequenza.
+È versionata in git perché ogni modifica futura si confronti con questi valori.
 
 ---
 
-## In due minuti
+## Avvio rapido
 
-**Doppio clic su `VESTA.bat`.** Si apre un menu:
+**Aprire `VESTA.bat`.** Il menu offre:
 
 ```
   SORVEGLIANZA
@@ -71,568 +68,585 @@ ricordo.
     2.  Dimostrazione
 
   PREPARAZIONE
-    3.  Installa o aggiorna
+    3.  Installa o aggiorna le dipendenze
     4.  Scarica i pesi del modello
-    5.  Scarica gli incendi veri per la dimostrazione
-    6.  Avvio automatico: che riparta da sola dopo un blackout
+    5.  Scarica gli incendi reali per la dimostrazione
+    6.  Avvio automatico all'accesso a Windows
 
-    7.  Diagnostica: cosa c'e' e cosa manca
+    7.  Diagnostica
 ```
 
-Collauda, benchmark, prove e scatola nera sono comandi da terminale: servono a
-chi tocca il codice, non a chi apre il menu in sede, e quindi non ci sono
-dentro.
+Collaudo, benchmark, prove e cronologia dello sviluppo servono a chi modifica
+il codice: si usano da terminale e non compaiono nel menu.
 
-La prima volta si sceglie **3**, poi **1**. Si apre una finestra sua — non una
-scheda del browser. Impostazioni → Telecamere: indirizzo RTSP, campo visivo e
-azimut; poi il token del bot Telegram, salva. Se la postazione ha piu' di una
-telecamera, *Aggiungi* e si ripete: ognuna ha la sua sorgente, la sua
-calibrazione e le sue zone da ignorare, le soglie valgono per tutte.
+Al primo avvio scegliere **3**, poi **1**. VESTA apre una propria finestra. In
+Impostazioni → Telecamere inserire l'indirizzo RTSP, il campo visivo e
+l'azimut, poi il token del bot Telegram, e salvare. Per ogni telecamera
+aggiuntiva usare *Aggiungi*: ciascuna ha sorgente, calibrazione e zone escluse
+proprie, mentre le soglie valgono per tutte.
 
-Da terminale c'e' un comando solo, con i suoi sottocomandi:
+Da terminale il comando è uno, con i suoi sottocomandi:
 
 ```
-python vesta.py                    avvia la sorveglianza
-python vesta.py dimostra           rigioca un incendio vero nell'interfaccia (senza telecamera)
-python vesta.py installa           installa o aggiorna le dipendenze
-python vesta.py dati --scarica     scarica i pesi Pyronear
-python vesta.py dati --figlib      scarica incendi veri per prove e dimostrazioni
-python vesta.py collauda ...       misura ritardo e falsi allarmi su una sequenza
-python vesta.py benchmark          rigioca tutte le sequenze, confronta con la baseline
-python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
-python vesta.py scatola --apri     registratore di bordo: cosa e' stato detto e fatto
-python vesta.py prove              esegue le prove automatiche
-python vesta.py diagnostica        cosa c'e' sulla macchina e cosa manca
-python vesta.py impacchetta        compila VESTA in un programma Windows
+python vesta.py                              avvia la sorveglianza
+python vesta.py dimostra                     riproduce un incendio reale nell'interfaccia
+python vesta.py installa                     installa o aggiorna le dipendenze
+python vesta.py scarica --pesi               scarica i pesi Pyronear
+python vesta.py scarica --figlib             scarica sequenze FIgLib di incendi reali
+python vesta.py collauda ...                 misura ritardo e falsi allarmi su una sequenza
+python vesta.py benchmark                    riproduce tutte le sequenze e confronta i risultati
+python vesta.py avvio-automatico --installa  avvia VESTA all'accesso a Windows
+python vesta.py cronologia --apri            genera la cronologia dello sviluppo
+python vesta.py prove                        esegue le prove automatiche
+python vesta.py diagnostica                  verifica dipendenze e ambiente
+python vesta.py compila                      compila VESTA e il programma di installazione
 ```
 
 ---
 
-## Il programma, senza installare Python
+## Il programma compilato
 
-`python vesta.py impacchetta` produce `dist\VESTA\`: una cartella da **351 MB**
-che si copia sulla postazione e si apre con un doppio clic su `VESTA.exe`.
-Dentro ci sono Python, Qt, OpenCV, ONNX Runtime e **i pesi della rete**, cioe'
-tutto quello che senza il pacchetto va installato a mano.
+`python vesta.py compila` crea due elementi in `dist\`.
 
-Non e' una versione ridotta: e' lo stesso codice. Cambiano tre cose.
+**`VESTA-2.0.11-alpha-setup.exe`**, un file unico di circa 200 MB da copiare
+sulla postazione. La procedura guidata chiede la cartella di destinazione, i
+collegamenti sul desktop e nel menu Start e l'avvio automatico all'accesso a
+Windows. Non richiede i permessi di amministratore: installa in
+`%LOCALAPPDATA%\Programs\VESTA` per l'utente corrente. VESTA compare poi fra le
+App installate di Windows, da cui si disinstalla.
 
-- **I comandi sono tre**, `avvia`, `avvio` e `diagnostica`. Gli altri otto
-  servono a chi sviluppa e dentro il pacchetto non funzionerebbero:
-  `installa` chiamerebbe `python -m pip`, che congelato non esiste.
-- **I dati restano fuori**, in `%USERPROFILE%\VESTA-dati` come sempre.
-  Aggiornare VESTA vuol dire sostituire la cartella del programma: storico,
-  impostazioni ed evidenze non si toccano.
-- **I pesi dentro il pacchetto si usano per ultimi.** Se sulla macchina c'e'
-  gia' una rete in `VESTA-dati\pesi`, o una riallenata nelle impostazioni,
-  vince quella: chi si riallena il modello non deve ricompilare niente.
+**`dist\VESTA\`**, la cartella del programma contenuta nel programma di
+installazione. Si può anche copiare su una chiavetta e avviare con `VESTA.exe`
+senza installare. Contiene Python, Qt, OpenCV, ONNX Runtime e i pesi del
+modello.
 
-Il pacchetto non e' firmato. **Al primo avvio su una macchina nuova SmartScreen
-avvisa** che l'editore e' sconosciuto: e' normale per un programma senza
-certificato, e il certificato si compra.
+**Perché il programma installato è una cartella.** Un eseguibile a file unico
+si estrae in una cartella temporanea a ogni avvio, e gli antivirus lo mettono
+in quarantena più spesso. Su un computer che sorveglia senza operatore, una
+quarantena ferma la sorveglianza senza segnalarlo. Il programma di
+installazione si estrae una sola volta e lascia sul disco la cartella. Dal
+doppio clic alla finestra passano circa sei secondi, durante i quali compare il
+logo.
 
-`impacchetta` non si fida della build: quando ha finito lancia il pacchetto con
-una cartella dati vuota -- la macchina di chi lo riceve -- e controlla che
-risponda, che sappia dire da quale revisione viene e che i pesi li abbia dentro.
-Se una di queste cose non torna, non dice che ha finito, e riporta le ultime
-righe di quello che l'exe ha detto morendo. La stessa cosa la fa la CI a ogni
-push, perche' l'exe e' compilato **senza console**: se muore, lanciarlo non
-stampa niente e non apre niente.
+Il codice è lo stesso della versione da sorgente, con tre differenze.
 
-**La revisione nel pacchetto non e' un'etichetta di cortesia.** Dentro non c'e'
-nessuna `.git`, quindi la build la incide in `vesta/_inciso.py`: e' quella che
-Storico e `diagnostica` mostrano, ed e' l'unico modo di sapere quale VESTA ha
-prodotto un certo evento. Per questo dice `abceeb6-sporco` quando si compila da
-un albero con modifiche non committate -- un pacchetto che dichiarasse un commit
-pulito manderebbe chi indaga a leggere righe che non sono quelle che hanno
-deciso. E per lo stesso motivo `VESTA.spec` si rifiuta di girare da solo:
-`pyinstaller VESTA.spec` a mano salterebbe i controlli sui pesi e produrrebbe un
-programma che sembra sorvegliare e non sorveglia.
+- **Quattro comandi disponibili**: `avvia`, `avvio-automatico`, `diagnostica` e
+  `disinstalla`. Gli altri richiedono il codice sorgente: `installa`, per
+  esempio, esegue `python -m pip`, che nel programma compilato non esiste.
+- **I dati restano separati**, in `%USERPROFILE%\VESTA-dati`. Per aggiornare si
+  esegue il programma di installazione della nuova versione, che sostituisce
+  l'intero programma. Se VESTA è aperta da quella cartella, l'installazione si
+  interrompe e chiede di chiuderla. Storico, impostazioni e immagini restano
+  intatti, anche dopo la disinstallazione.
+- **I pesi inclusi nel pacchetto hanno la priorità più bassa.** Se in
+  `VESTA-dati\pesi` ci sono altri pesi, o se le impostazioni indicano un modello
+  riaddestrato, VESTA usa quelli: aggiornare il modello non richiede di
+  ricompilare.
+
+Né il programma di installazione né il programma sono firmati. **Quando il file
+arriva da internet, SmartScreen segnala un editore sconosciuto**: per procedere
+scegliere *Ulteriori informazioni* e poi *Esegui comunque*. Un certificato di
+firma del codice eliminerebbe l'avviso, ma è a pagamento.
+
+Al termine della build, `compila` avvia il pacchetto con una cartella dati
+vuota, come sul computer di destinazione, e verifica che risponda, che riporti
+la revisione e che contenga i pesi. Poi verifica il programma di installazione:
+installa senza interfaccia in una cartella temporanea, avvia la VESTA
+installata, controlla i pesi e la disinstalla. Se un controllo fallisce,
+`compila` termina con errore e riporta le ultime righe stampate dall'eseguibile.
+La CI ripete la verifica a ogni push, perché gli eseguibili sono compilati
+**senza console** e un errore all'avvio non produrrebbe nessun output visibile.
+
+**Il pacchetto riporta la revisione del codice.** Il pacchetto non contiene la
+cartella `.git`, quindi la build scrive la revisione in
+`vesta/_revisione_build.py`. Storico e `diagnostica` la mostrano, e serve a
+stabilire quale versione di VESTA ha prodotto un evento. Una build da un albero
+con modifiche non committate riporta il suffisso `-dirty` (per esempio
+`abceeb6-dirty`), così nessuno attribuisce il comportamento a un commit che non
+lo contiene. Per lo stesso motivo `VESTA.spec` non funziona da solo:
+`pyinstaller VESTA.spec` salterebbe i controlli sui pesi e produrrebbe un
+programma che non sorveglia.
 
 ---
 
-## Niente GPU, e non e' una rinuncia
+## Esecuzione su CPU
 
-VESTA gira **solo su CPU**, con ONNX Runtime. Non e' una versione ridotta:
-e' l'unica versione.
+VESTA usa **solo la CPU**, tramite ONNX Runtime.
 
-A un fotogramma al minuto hai **60 secondi di budget**. Misurato su un i5-12400F
-con i pesi `rapid-raccoon`:
+Con un fotogramma al minuto il tempo disponibile per l'analisi è di **60
+secondi**. Tempi misurati su un i5-12400F con i pesi `rapid-raccoon`:
 
-| | senza tiling | con tiling |
+| | inquadratura intera | analisi a tasselli |
 |---|---:|---:|
-| CPU piena (12 thread) | 0,20 s | 0,61 s |
-| 2 thread (simula un PC datato) | 0,35 s | **1,05 s** |
+| tutti i core (12 thread) | 0,20 s | 0,61 s |
+| 2 thread (computer datato) | 0,35 s | **1,05 s** |
 
-Meno del 2% del minuto. Un PC del 2014 ha core piu' lenti — diciamo quattro
-volte — e siamo comunque a ~4 secondi su 60.
+L'analisi occupa meno del 2% del minuto. Un computer del 2014, con core circa
+quattro volte più lenti, resterebbe intorno ai 4 secondi.
 
-Quei numeri sono su 1280x720. Il costo del tiling cresce col numero di tasselli:
-sui fotogrammi FIgLib da 3072x2048 sono **2,6 s contro 0,20 s**, tredici volte.
+Le misure sono su 1280x720. Il costo dell'analisi a tasselli cresce con il
+numero di tasselli: sui fotogrammi FIgLib da 3072x2048 sale a **2,6 s contro
+0,20 s**, tredici volte tanto.
 
-**E il tiling non e' gratis nemmeno in precisione.** Misurato su 18 sequenze
-FIgLib (`strumenti/`, soglia 0,05, K=3):
+**L'analisi a tasselli è un compromesso anche sulla precisione.** Misura su 18
+sequenze FIgLib (soglia 0,05, K=3):
 
-| | rileva | ritardo medio | falsi su cielo pulito |
+| | incendi rilevati | ritardo medio | falsi positivi su cielo sereno |
 |---|---:|---:|---:|
-| con tiling | 17/18 | 3,7 min | 27 fotogrammi |
-| a inquadratura intera | 16/18 | 4,1 min | **10 fotogrammi** |
+| analisi a tasselli | 17/18 | 3,7 min | 27 fotogrammi |
+| inquadratura intera | 16/18 | 4,1 min | **10 fotogrammi** |
 
-Un incendio in piu' e mezzo minuto prima, pagati con quasi il triplo dei falsi
-positivi su cielo pulito e tredici volte il calcolo. Non e' la vittoria netta
-che questo README ha dichiarato per un anno senza misurarla: e' un compromesso,
-e su una postazione che deve restare credibile i falsi positivi pesano di piu'.
-Chi lo tiene acceso sappia che sta comprando quel mezzo minuto a quel prezzo.
+I tasselli guadagnano un incendio e mezzo minuto di anticipo, al costo di quasi
+tre volte i falsi positivi su cielo sereno e di tredici volte il calcolo. Le
+versioni precedenti di questo README la presentavano come un miglioramento
+netto senza averla misurata. L'impostazione predefinita resta attiva; chi la
+mantiene accetta questo compromesso.
 
-La tabella riga per riga e' in `misure/tiling_18.csv`. **Attenzione a una cosa
-che quella misura non dice:** e' stata fatta a soglia 0,05, che era il valore
-di quella postazione in quel momento e non quello di fabbrica. I conteggi di
-falsi positivi qui sopra sono percio' piu' alti di quelli che vedi a 0,30; il
-rapporto fra le due colonne regge, i valori assoluti no.
+La tabella completa è in `misure/tasselli_18.csv`. **La misura usa la soglia
+0,05**, il valore configurato su quella postazione in quel momento, non il
+valore predefinito. I falsi positivi assoluti sono quindi più alti di quelli
+che si osservano a 0,30; il rapporto fra le due colonne resta valido.
 
-C'era anche un profilo con PyTorch + CUDA + Ultralytics. Costava 2,5 GB di
-dipendenze invece di 70 MB, due percorsi di codice da provare invece di uno, e
-la licenza **AGPL-3.0** di Ultralytics addosso al progetto — per guadagnare
-tempo su un budget gia' vuoto al 98%. E' stato tolto.
+Una versione precedente supportava PyTorch, CUDA e Ultralytics. Richiedeva 2,5
+GB di dipendenze invece di 70 MB, due percorsi di codice da verificare e
+imponeva al progetto la licenza **AGPL-3.0** di Ultralytics, per ridurre un
+tempo di analisi che occupava già meno del 2% del minuto. È stata rimossa.
 
-**La GPU serve per addestrare, non per sorvegliare**, e si addestra su Colab
-una volta ogni tanto. E' la ragione per cui in sede non serve comprare niente.
+**La GPU serve all'addestramento, non alla sorveglianza.** L'addestramento si
+esegue su Colab quando serve, quindi la postazione non richiede hardware
+dedicato.
 
 ---
 
-## Come decide
+## Funzionamento
 
 ```
-   dorme
+   attesa
      │
-     ▼  allo scoccare del minuto
-   cattura un fotogramma ─────────── watchdog se la telecamera tace
-     │
-     ▼
-   Modello A — rete neurale (YOLO11s Pyronear), soglia BASSA di proposito
+     ▼  all'inizio di ogni minuto
+   acquisizione del fotogramma ────── watchdog se la telecamera non risponde
      │
      ▼
-   FILTRO DI PERSISTENZA — K rilevazioni su N minuti NELLA STESSA ZONA
-     │                     (predefinito: 3 su 10)
+   rilevatore: rete neurale YOLO11s Pyronear, soglia bassa per scelta
+     │
      ▼
-   Modello B — verifica temporale: cresce? sale? resta ancorata a terra?
-     │          bordi morbidi? la variazione e' locale o e' tutto il frame?
+   filtro di persistenza: K rilevamenti su N minuti nella stessa zona
+     │                    (predefinito: 3 su 10)
      ▼
-   storico (SEMPRE, anche gli scarti) → pausa admin → Telegram → cooldown
+   verifica temporale: la regione cresce, sale, resta ancorata al suolo?
+     │                 ha bordi sfumati? la variazione è locale o globale?
+     ▼
+   storico (sempre, anche gli scarti) → notifiche sospese? → Telegram → pausa dopo l'allerta
 ```
 
-**Perche' niente burst a 2 secondi.** In sei secondi un pennacchio e' identico a
-se stesso. Cio' che lo distingue da nebbia, nuvole basse, foschia e polvere e'
-la dinamica su 2-10 minuti. Al posto del burst c'e' un buffer degli ultimi 12
-fotogrammi al minuto.
+**Perché non si acquisiscono raffiche di fotogrammi.** In pochi secondi un
+pennacchio non cambia. Nebbia, nuvole basse, foschia e polvere si distinguono
+dal fumo per l'evoluzione su 2-10 minuti. VESTA conserva quindi un buffer degli
+ultimi 12 fotogrammi, uno al minuto.
 
-**Perche' il filtro di persistenza e' il pezzo piu' importante.** Una telecamera
-produce 1440 fotogrammi al giorno. Con l'1% di falsi positivi per fotogramma
-sono 14 allarmi falsi al giorno, e la squadra smette di guardare il telefono in
-una settimana. Con K=3 su N=10 e ancoraggio spaziale servono tre errori
-indipendenti nella stessa cella entro dieci minuti: la probabilita' crolla di
-ordini di grandezza.
+**Il filtro di persistenza.** Una telecamera produce 1440 fotogrammi al giorno.
+Con l'1% di falsi positivi per fotogramma si avrebbero 14 falsi allarmi al
+giorno, e dopo pochi giorni la squadra smetterebbe di considerarli. Con K=3 su
+N=10 e il vincolo spaziale servono tre errori indipendenti nella stessa cella
+entro dieci minuti, e la probabilità si riduce di ordini di grandezza.
 
-**Alzare K non e' gratis, e per un po' questo README ha scritto che lo era.**
-La frase diceva che costa «(K−1) minuti di ritardo, che su un incendio boschivo
-non cambiano niente». Misurato il 12/09/2026 su quattro sequenze FIgLib, stesso
-codice, solo K diverso (`misure/persistenza_k_4.csv`):
+**Aumentare K fa perdere incendi.** Una versione precedente del README
+sosteneva che K costasse soltanto «(K−1) minuti di ritardo». La misura del
+12/09/2026 su quattro sequenze FIgLib, con lo stesso codice e K diverso
+(`misure/persistenza_k_4.csv`), la smentisce:
 
 | | rilevati | ritardo |
 |---|---:|---:|
 | K=3 | 4 su 4 | 2, 3, 4, 38 min |
 | K=6 | **2 su 4** | 5, 5 min |
 
-Non costa (K−1) minuti: **perde incendi interi.** Un pennacchio che deriva fra
-le celle mette insieme tre colpi su dieci minuti e non sei, e a K=6 l'allerta
-non parte mai. Per questo il valore di serie e' 3, ed e' l'unico misurato.
+A K=6 due incendi non generano nessuna allerta: un pennacchio che si sposta fra
+celle vicine accumula tre rilevamenti in dieci minuti, non sei. Il valore
+predefinito è 3, l'unico misurato.
 
-**E dove il filtro di persistenza non protegge affatto.** Quel calcolo vale per
-errori *indipendenti*. Un sasso, un cespuglio, un tetto che la rete sbaglia a
-classificare non sono indipendenti: sono lo stesso errore, nello stesso punto,
-tutte le volte. La persistenza non li scarta — li conferma. Contro quelli
-servono due regole diverse, e ci sono: un gruppo di riquadri che dopo K minuti
-si sovrappongono ancora al 92% viene scartato come oggetto fermo (il fumo cambia
-forma a ogni fotogramma, sempre), e la verifica fisica quando dice "nella zona
-non si muove niente" ha diritto di veto che nessuna scadenza scavalca.
+**Il filtro di persistenza non protegge dagli oggetti fermi.** Il calcolo
+precedente vale per errori indipendenti. Un sasso, un cespuglio o un tetto che
+il rilevatore classifica come fumo generano lo stesso errore nello stesso punto
+a ogni fotogramma, e la persistenza li conferma. Due regole li gestiscono: un
+gruppo di riquadri che dopo K minuti si sovrappone ancora al 92% viene scartato
+come oggetto fermo, perché il fumo cambia forma a ogni fotogramma; e quando la
+verifica temporale non rileva variazioni nella zona, il suo veto non scade.
 
-**Perche' il Modello B non e' una seconda rete.** Due reti addestrate sugli
-stessi dati sbagliano insieme: la "doppia conferma" vale molto meno di quanto
-sembri. Il Modello B guarda una grandezza diversa — l'evoluzione geometrica
-della regione — quindi i suoi errori sono davvero scorrelati.
+**La verifica temporale non usa una seconda rete neurale.** Due reti addestrate
+sugli stessi dati tendono a sbagliare sugli stessi casi, e la doppia conferma
+aggiunge poca informazione. La verifica temporale misura l'evoluzione
+geometrica della regione, una grandezza diversa, quindi i suoi errori sono poco
+correlati con quelli del rilevatore.
 
-**Perche' il Modello B non puo' vietare per sempre.** Se la persistenza ha gia'
-confermato per cinque minuti di fila e B continua a non essere d'accordo,
-l'allerta parte lo stesso, dichiarando che la verifica fisica non ha confermato:
-su un pennacchio lontano e lento la geometria puo' restare sotto soglia per
-mezz'ora, e un veto senza scadenza vuol dire un incendio perso in silenzio. La
-scadenza si regola in Impostazioni, e a zero B torna a poter vietare per sempre.
+**Il veto della verifica temporale scade.** Se la persistenza resta confermata
+per cinque cicli consecutivi e la verifica temporale continua a non
+confermare, VESTA invia comunque l'allerta e nel messaggio dichiara la mancata
+conferma. Su un pennacchio lontano e lento la geometria può restare sotto
+soglia per mezz'ora, e un veto senza scadenza farebbe perdere l'incendio senza
+segnalarlo. La scadenza si imposta in Impostazioni; con valore zero il veto non
+scade.
 
-**Il veto di "nella zona non si muove niente" non distingue un cespuglio da un
-fumo che B non riesce a vedere.** B risponde cosi' quando la sua maschera di
-variazione resta vuota, e resta vuota anche su un pennacchio pallido contro la
-foschia o su un'immagine in bianco e nero. Nella baseline della 2.0.9 la
-scadenza non ha fatto partire nessuna allerta: tutti i dodici incendi mancati
-si sono fermati su quel veto, nessuno su un punteggio basso.
+**Il veto per assenza di variazioni non distingue un cespuglio da un fumo
+invisibile alla verifica.** La verifica temporale restituisce `statico` quando
+la maschera di variazione resta vuota, e questo accade anche con un pennacchio
+chiaro contro la foschia o con un'immagine in bianco e nero. Nella baseline
+della 2.0.9 la scadenza non ha generato nessuna allerta: tutti i dodici incendi
+mancati si sono fermati su questo veto, nessuno su un punteggio basso.
 
 ---
 
-## Quando decide una persona
+## Segnalazione manuale
 
-La catena qui sopra e' tarata per **non** gridare al lupo: K rilevazioni su N
-minuti, poi il Modello B, e solo allora Telegram. Costa qualche minuto, ed e'
-un prezzo giusto quando a guardare non c'e' nessuno.
+La catena descritta sopra privilegia l'assenza di falsi allarmi: K rilevamenti
+su N minuti, poi la verifica temporale, infine Telegram. Richiede alcuni
+minuti, un ritardo accettabile quando nessuno osserva lo schermo.
 
-Ma se davanti allo schermo c'e' qualcuno che il fumo lo **vede**, aspettare che
-la macchina si convinca e' assurdo. Il pulsante **Segnala a mano** manda
+Quando un operatore vede il fumo, il pulsante **Segnalazione manuale** invia
 l'allerta subito:
 
-1. si conferma in una finestrella -- parte un'allerta vera, non una prova;
-2. si marca la zona trascinando un rettangolo sull'immagine, oppure con le
-   frecce da tastiera (Maiusc per allargarlo, Ctrl per muoverlo piu' piano);
-3. si preme Invia. Prima di allora si puo' rifare il rettangolo o annullare
-   tutto: senza quel passaggio un rilascio di mouse sbagliato manderebbe
-   un'allerta a cui non si puo' piu' rimediare.
+1. una finestra di conferma avverte che l'allerta è reale, non un messaggio di
+   prova;
+2. l'operatore traccia un rettangolo sulla zona con il mouse, oppure con le
+   frecce (Maiusc ridimensiona, Ctrl sposta con precisione);
+3. **Invia segnalazione** spedisce l'allerta. Prima dell'invio l'operatore può
+   ridisegnare il rettangolo o annullare, così un clic sbagliato non genera
+   un'allerta irrevocabile.
 
-**Salta tutto:** Modello A, filtro di persistenza, Modello B. Salta anche la
-**pausa admin** e il **cooldown**, ed e' voluto: quei due esistono perche' il
-sistema automatico non si ripeta da solo, e qui a premere e' una persona. Se le
-notifiche sono sospese la finestrella lo dice prima di far partire l'invio. Il
-cooldown viene impostato *dopo*, cosi' la macchina non ricomincia sopra una
-segnalazione appena fatta.
+**La segnalazione manuale salta rilevatore, filtro di persistenza e verifica
+temporale.** Salta anche la sospensione delle notifiche e la pausa dopo
+l'allerta, che servono a evitare ripetizioni del sistema automatico. Se le
+notifiche sono sospese, la finestra di conferma lo segnala prima dell'invio.
+Dopo l'invio VESTA avvia la pausa, così il rilevamento automatico non ripete
+l'allerta.
 
-**Nessuno la puo' scambiare per una rilevazione della rete.** Il riquadro nella
-foto e' giallo invece che azzurro e porta scritto `A MANO`; il messaggio
-Telegram si apre con *ALLERTA FUMO -- SEGNALATA A MANO*, dichiara
-`Origine: operatore`, e non riporta nessuna confidenza -- non c'e' nessuna rete
-che l'abbia prodotta. Nello storico l'evento e' `allerta_manuale`, con la sua
-evidenza su disco come tutti gli altri.
+**La segnalazione manuale si distingue da un rilevamento automatico.** Il
+riquadro nell'immagine è giallo invece che arancione e riporta l'etichetta
+`MANUALE`. Il messaggio Telegram si apre con *ALLERTA FUMO: SEGNALAZIONE
+MANUALE*, indica `Origine: segnalazione dell'operatore` e non riporta
+confidenze. Nello storico l'evento ha stato `allerta_manuale` e la sua
+immagine su disco, come gli altri.
 
 ---
 
-## I pesi
+## I pesi del modello
 
-Vengono da [Pyronear](https://pyronear.org), associazione francese che gestisce
-una rete di telecamere antincendio con i vigili del fuoco (SDIS). Apache-2.0.
+I pesi provengono da [Pyronear](https://pyronear.org), associazione francese
+che gestisce una rete di telecamere antincendio insieme ai vigili del fuoco
+(SDIS). Licenza Apache-2.0.
 
-Sono addestrati su fumo ripreso da **torri di avvistamento**: telecamera fissa,
-pennacchio lontano, incendio nascente. E' esattamente questo caso d'uso.
+Il modello è addestrato su fumo ripreso da **torri di avvistamento**: telecamera
+fissa, pennacchio lontano, incendio agli inizi. È lo stesso caso d'uso di VESTA.
 
 ```
-python vesta.py dati --elenco      quali rilasci ci sono
-python vesta.py dati --scarica     scarica i pesi ONNX
-python vesta.py dati --figlib      scarica incendi veri per prove e dimostrazioni
+python vesta.py scarica --elenco-pesi     elenca i rilasci disponibili
+python vesta.py scarica --pesi            scarica i pesi ONNX
+python vesta.py scarica --figlib          scarica sequenze FIgLib di incendi reali
 ```
 
-Le sequenze FIgLib scaricate servono a tre cose: `dimostra` (rigioco dal vivo,
-tempo accelerato, per una dimostrazione in sala), `collauda` (una sequenza,
-un verdetto) e `benchmark` (tutte insieme, il numero qui sopra).
+Le sequenze FIgLib servono a tre comandi: `dimostra` (riproduzione accelerata
+nell'interfaccia), `collauda` (una sequenza, un verdetto) e `benchmark` (tutte
+le sequenze, i valori riportati sopra).
 
-> **Non usare FLAME.** E' ripreso da drone, su incendi gia' sviluppati, da
-> vicino. Dominio sbagliato: il modello valida bene e sul campo non vede
-> niente. E' l'errore piu' costoso di questo tipo di progetto.
-
----
-
-## Addestrare (fuori da VESTA)
-
-Il fine-tuning si fa **su Colab**, non su questa macchina: e' un lavoro che si
-fa una volta ogni tanto, richiede una GPU e 3,3 GB di dataset, e non ha senso
-tenerne le dipendenze installate in sede tutto l'anno. Si allena su
-`pyronear/pyro-sdis`, si esporta in ONNX, si copia il file e si punta
-`pesi_personali` dalle Impostazioni.
-
-Il salto vero lo fanno **i tuoi** fotogrammi: 200-500 immagini del tuo
-panorama, annotate in formato YOLO, meta' con fumo e meta' senza ma difficili
-(nebbia, controluce, polvere). Spostano l'accuratezza sul tuo sito piu' di
-altre diecimila immagini generiche — ed e' la prima cosa da provare contro i
-12 incendi persi nella tabella qui sopra.
+> **Non usare il dataset FLAME.** Le immagini sono riprese da drone, da vicino,
+> su incendi già sviluppati. Un modello addestrato su quel dominio ottiene buoni
+> risultati in validazione e non rileva il fumo dalle torri di avvistamento.
 
 ---
 
-## Misurare (la parte che quasi nessuno fa)
+## Addestramento
 
-L'accuratezza per fotogramma non dice niente. Le domande vere sono due:
-quanto ci mette e quanto rompe. Due strumenti, due scale diverse.
+Il fine-tuning si esegue **su Colab**: richiede una GPU e 3,3 GB di dataset, e
+serve di rado, quindi la postazione non deve ospitarne le dipendenze. Si
+addestra su `pyronear/pyro-sdis`, si esporta in ONNX, si copia il file e lo si
+indica nel campo `pesi_personalizzati` delle Impostazioni.
 
-**Una sequenza, un verdetto a parole:**
+Il miglioramento più grande viene dalle immagini della postazione: 200-500
+fotogrammi del panorama reale, annotati in formato YOLO, metà con fumo e metà
+senza ma con casi difficili (nebbia, controluce, polvere). Sul sito specifico
+contano più di diecimila immagini generiche, e sono il primo intervento da
+provare sugli incendi non rilevati della tabella iniziale.
+
+---
+
+## Misurare
+
+L'accuratezza per fotogramma dice poco. Le domande utili sono due: dopo quanto
+tempo arriva l'allerta e quanti falsi allarmi genera il sistema. Due strumenti
+rispondono a scale diverse.
+
+**Una sequenza, un verdetto:**
 
 ```
 python vesta.py collauda --incendio ./sequenza --ignizione auto
-python vesta.py collauda --negativo ./settimana_tranquilla
+python vesta.py collauda --negativo ./settimana_senza_incendi
 python vesta.py collauda --incendio A --negativo B --griglia
 ```
 
-**Tutte le sequenze insieme, il numero che conta davvero:**
+**Tutte le sequenze, il risultato complessivo:**
 
 ```
 python vesta.py benchmark                                    tutte le sequenze in figlib/
-python vesta.py benchmark --predefinita                      ignora config.json, misura i valori di fabbrica
-python vesta.py benchmark --imposta persistenza_k=3          forza un parametro solo per questa misura
+python vesta.py benchmark --predefinita                      ignora config.json e usa i valori predefiniti
+python vesta.py benchmark --imposta persistenza_k=3          modifica un parametro solo per questa misura
 python vesta.py benchmark --csv misure/nuova.csv             salva una nuova baseline
-python vesta.py benchmark --confronta misure/baseline_30.csv dice se sei peggiorato
+python vesta.py benchmark --confronta misure/baseline_30.csv confronta con la baseline
 ```
 
-La regola del progetto: **ogni modifica → prove + benchmark; se il confronto
-segna un peggioramento, si annulla la modifica.** Tre sequenze non bastano —
-la media nasce da numeri troppo sparsi — e trenta sono il minimo per fidarsi.
+Regola del progetto: **ogni modifica richiede prove e benchmark; se il
+confronto segnala un peggioramento, la modifica si annulla.** Tre sequenze non
+bastano perché la media dipende da pochi valori molto dispersi; trenta sono il
+minimo affidabile.
 
-**Il benchmark misura la tua `config.json`, non VESTA.** Una soglia diversa o
-una K diversa spostano i numeri quanto una modifica al codice. Per questo ogni
-CSV si porta accanto un `.parametri.json` con i valori che l'hanno prodotto, e
-`--confronta` avverte prima del confronto se la baseline e' stata misurata con
-altri parametri. `--predefinita` e' il modo per produrre una misura che
-qualcun altro possa rifare. Una tabella senza il suo file dei parametri non e'
-una misura: e' un aneddoto.
+**Il benchmark usa la `config.json` del computer.** Una soglia o una K diverse
+spostano i risultati quanto una modifica al codice. Per questo ogni CSV ha
+accanto un `.parametri.json` con i valori usati, e `--confronta` avvisa se la
+baseline è stata misurata con parametri diversi. `--predefinita` produce una
+misura ripetibile su un altro computer. Una tabella senza il file dei parametri
+non è confrontabile con le altre.
 
-Il set negativo migliore lo produci tu: lascia girare VESTA una settimana con
-l'invio spento e la cartella `evidenze` diventa il tuo banco di prova, con la
-tua nebbia e i tuoi camini.
+Le immagini negative più utili vengono dalla postazione: con VESTA in funzione
+per una settimana e l'invio disattivato, la cartella `immagini` raccoglie la
+nebbia, i camini e le condizioni reali del sito.
 
 ---
 
 ## L'azimut
 
-Ogni allerta riporta la direzione bussola della colonna. Per una squadra
-"fumo a 212°, SSO" vale dieci volte piu' di una foto.
+Ogni allerta riporta la direzione del fumo. Per una squadra "fumo a 212°, SSO"
+è molto più utile della sola immagine.
 
-Non e' una posizione, ed e' importante non farlo sembrare: un angolo da un
-punto e' una **semiretta**, il fuoco ci sta sopra a distanza ignota. Il
-messaggio porta il **settore** fra i due bordi del riquadro («fra 208° e 216°»,
-che e' quello che VESTA sa davvero) e, se le coordinate della telecamera sono
-nelle Impostazioni, il link alla mappa del punto di vista. Niente altro: un
-punto a una distanza scelta a caso, su una mappa, si legge come l'incendio.
+La direzione non è una posizione: da un solo punto di osservazione si ottiene
+una **semiretta**, e l'incendio si trova a una distanza sconosciuta lungo di
+essa. Il messaggio riporta quindi il **settore** fra i due bordi del riquadro
+(«settore 208°-216°») e, se le Impostazioni contengono le coordinate della
+telecamera, il link alla mappa del punto di osservazione. Un punto a distanza
+arbitraria su una mappa verrebbe letto come la posizione dell'incendio, quindi
+VESTA non lo genera.
 
-Per una posizione vera servirebbe o una seconda postazione lontana chilometri
-(a pochi metri di distanza le due direzioni differiscono di un decimo di grado,
-cioe' meno dell'errore di calibrazione) oppure un modello del terreno e una
-calibrazione verticale che oggi VESTA non ha.
+Una posizione richiederebbe una seconda postazione a qualche chilometro di
+distanza (a pochi metri le due direzioni differiscono di un decimo di grado,
+meno dell'errore di calibrazione), oppure un modello del terreno e una
+calibrazione verticale, che VESTA non ha.
 
-Si calibra una volta: punta due riferimenti noti sull'orizzonte, misurane la
-direzione con una bussola, e ricava campo visivo e azimut del centro.
-Impostazioni → Telecamere, telecamera per telecamera.
+La calibrazione si esegue una volta per telecamera: si inquadrano due
+riferimenti noti sull'orizzonte, se ne misura la direzione con una bussola e si
+ricavano campo visivo e azimut del centro. I valori si inseriscono in
+Impostazioni → Telecamere.
 
-Con **due** telecamere in punti diversi, l'intersezione dei due azimut ti da'
-la posizione dell'incendio — e la conferma piu' solida che esista, perche' due
-telecamere non condividono ne' l'ottica ne' gli artefatti. VESTA le fa girare
-insieme, una per thread, ma l'intersezione la fa ancora la persona che legge i
-due messaggi: non c'e' triangolazione automatica.
+Con **due** telecamere in punti diversi, l'intersezione dei due azimut fornisce
+la posizione dell'incendio, ed è la conferma più affidabile disponibile perché
+le telecamere non condividono ottica né artefatti. VESTA gestisce più
+telecamere in parallelo, un thread ciascuna, ma non calcola l'intersezione:
+la ricava l'operatore dai due messaggi.
 
 ---
 
-## Struttura
+## Struttura del repository
 
 ```
-VESTA.bat                   l'unico file da aprire: menu a numeri
-vesta.py                    l'unico comando: instrada i sottocomandi
-VESTA.spec                  come si impacchetta il programma (lo legge PyInstaller)
+VESTA.bat                   menu di avvio da sorgente
+vesta.py                    punto di ingresso: instrada i sottocomandi
+VESTA.spec                  configurazione PyInstaller del programma
+Installatore.spec           configurazione PyInstaller del programma di installazione
 vesta/
-  avvia.py       avvia la sorveglianza
-  config.py      configurazione persistente, e quali pesi verranno caricati
-  percorsi.py    dove stanno le cose: dall'albero del repo o da dentro l'exe
-  rilevatori.py  ONNX su CPU, piu' un ripiego senza pesi
-  sorgenti.py    RTSP, USB, cartella, video, sintetica
-  temporale.py   buffer, filtro di persistenza, Modello B
-  motore.py      il ciclo, storico SQLite, evidenze
-  notifiche.py   Telegram
-  nativa/        l'interfaccia PySide6: finestra, pagine, widget, risorse
+  avvia.py                  avvio della sorveglianza
+  config.py                 configurazione persistente e scelta dei pesi
+  percorsi.py               percorsi da sorgente e da programma compilato
+  rilevatori.py             inferenza ONNX su CPU e rilevatore simulato
+  sorgenti.py               RTSP, USB, cartella, video, sintetica
+  temporale.py              buffer, filtro di persistenza, verifica temporale
+  motore.py                 ciclo di analisi, storico SQLite, immagini
+  notifiche.py              Telegram
+  installatore.py           installazione, aggiornamento e disinstallazione
+  nativa/                   interfaccia PySide6: finestra, pagine, widget, risorse
 strumenti/
-  setup.py               verifica ambiente, scarica i pesi e le sequenze FIgLib
-  collauda.py            ritardo di rilevazione e falsi allarmi, una sequenza
-  benchmark_completo.py  tutte le sequenze, la baseline, il confronto
-  avvio_automatico.py    fa ripartire VESTA da sola dopo un blackout
-  scatola_nera.py        registratore di bordo: cosa e' stato detto e fatto
-  impacchetta.py         compila il programma e poi lo lancia per controllarlo
+  scarica.py                verifica l'ambiente, scarica pesi e sequenze FIgLib
+  collauda.py               ritardo di rilevamento e falsi allarmi su una sequenza
+  benchmark.py              tutte le sequenze, baseline e confronto
+  avvio_automatico.py       attività pianificata di Windows per l'avvio automatico
+  cronologia.py             cronologia dello sviluppo
+  compila.py                compila il programma e lo verifica
 prove/
   test_vesta.py             prove automatiche (python vesta.py prove)
 misure/
-  baseline_30.csv           la tabella del numero qui sopra, sequenza per sequenza
-  baseline_30.parametri.json  con quali parametri e' stata misurata
-  tiling_18.csv             il confronto tasselli / inquadratura intera
-  persistenza_k_4.csv       K=3 contro K=6 a parita' di codice
+  baseline_30.csv           risultati di riferimento, sequenza per sequenza
+  baseline_30.parametri.json  parametri della misura di riferimento
+  tasselli_18.csv           confronto fra analisi a tasselli e inquadratura intera
+  persistenza_k_4.csv       K=3 contro K=6 con lo stesso codice
 docs/
-  TELECAMERA.md             quale telecamera comprare
+  TELECAMERA.md             scelta della telecamera
 ```
 
-Dati, pesi, storico ed evidenze finiscono in `~/VESTA-dati` (cambiabile con la
-variabile d'ambiente `VESTA_DATI`).
+Dati, pesi, storico e immagini si trovano in `~/VESTA-dati` (percorso
+modificabile con la variabile d'ambiente `VESTA_DATI`).
 
-## Quanto resta sul disco
+## Spazio su disco
 
-A un fotogramma al minuto sono 1440 righe di storico al giorno, e per ognuna che
-supera il filtro di persistenza anche una foto. Senza potatura il disco del PC
-in sede si riempie dopo mesi, in silenzio, e VESTA si ferma da sola senza che
-nessuno colleghi le due cose.
+Con un fotogramma al minuto lo storico cresce di 1440 righe al giorno, più
+un'immagine per ogni fotogramma che supera il filtro di persistenza. Senza
+pulizia il disco della postazione si riempirebbe in alcuni mesi e VESTA si
+fermerebbe senza un motivo evidente.
 
-Una volta al giorno -- e una all'avvio -- il motore chiama `Storico.pota()`, che
-toglie righe e foto piu' vecchie di `giorni_diagnostica` (60 di fabbrica, campo
-nelle Impostazioni). Toglie anche le foto orfane, quelle scritte sul disco e mai
-arrivate a una riga perche' il processo e' morto in mezzo.
+All'avvio e poi una volta al giorno il thread di manutenzione chiama
+`Storico.elimina_scaduti()`, che elimina righe e immagini più vecchie di
+`giorni_conservazione` (60 per impostazione predefinita, modificabile in
+Impostazioni). Elimina anche le immagini orfane, salvate su disco senza la riga
+corrispondente perché il processo si è interrotto fra le due scritture.
 
-**Le allerte non si cancellano mai**, a nessuna eta'. Sono il verbale di cosa ha
-visto VESTA e quando: e' l'unica cosa che si va a rileggere se qualcuno chiede
-conto di un intervento, e sono poche. E' il resto -- i minuti in cui non c'era
-niente -- che cresce.
+**Le allerte non vengono mai eliminate.** Documentano cosa ha rilevato VESTA e
+quando, servono a ricostruire un intervento e occupano poco spazio. Lo spazio
+lo occupano le righe dei minuti senza eventi.
 
-Il log ruota da solo: 2 MB per file, 3 di scorta, **8 MB al massimo**.
+Il file di log ruota: 2 MB per file, 3 copie di riserva, **8 MB al massimo**.
 
-## La scatola nera
+## Cronologia dello sviluppo
 
-`python vesta.py scatola --apri`. Genera
-`scatola-nera/scatola-nera.html`: tutto quello che e' stato detto e tutto quello
-che e' stato fatto per costruire VESTA, in ordine di tempo, in una pagina sola
-che si apre **senza internet**.
+`python vesta.py cronologia --apri` genera `cronologia/cronologia.html`: le
+richieste e le operazioni svolte durante lo sviluppo di VESTA, in ordine
+cronologico, in una pagina che si apre **senza connessione a internet**.
 
-Di serie registra **la conversazione in corso**, che e' la domanda che si fa
-davvero: questa chat, cosa ti ho detto, cosa hai fatto, com'e' andata. Con
-`--tutte` si prendono tutte le conversazioni del progetto, con `--sessione ID`
-una precisa.
+Per impostazione predefinita include **la sessione in corso**. Con `--tutte`
+include tutte le sessioni del progetto, con `--sessione ID` una sessione
+specifica.
 
-In cima c'e' **Come e' andata**: un riquadro per ogni cosa chiesta da una
-persona, con quante azioni ne sono seguite, quanti comandi sono falliti, quali
-file sono stati toccati, che numero hanno dato le prove e che commit ne e'
-uscito. Quei conti sono presi dai comandi registrati e dai loro esiti, non dal
-resoconto scritto a fine lavoro: e' la parte che non si puo' addolcire. Il tempo
-indicato e' quello trascorso, pause comprese, non quello lavorato. Sotto, la
-cronologia per intero, con ricerca e tre interruttori (azioni, ragionamenti,
-voci di servizio).
+La pagina si apre con il **Riepilogo delle richieste**: un riquadro per ogni
+richiesta, con il numero di operazioni eseguite, i comandi falliti, i file
+modificati, l'esito delle prove e il commit risultante. I conteggi derivano dai
+comandi registrati e dai loro esiti, non dal resoconto finale. La durata
+indicata è il tempo trascorso, pause comprese. Segue la **Cronologia
+completa**, con ricerca e tre filtri: azioni, ragionamenti, voci di servizio.
 
-Serve a rispondere alla domanda che arriva sempre dopo, mai durante: *perche'
-quella soglia e non un'altra?* La risposta e' una riga con la data, non un
-ricordo.
+Serve a ricostruire le decisioni a posteriori, per esempio perché è stata
+scelta una certa soglia, con la data e il contesto.
 
-Le credenziali non ci finiscono dentro: URL RTSP con password, token Telegram e
-campi che si chiamano `token`, `password` o `chiave_accesso` vengono mascherati
-prima della scrittura. La cartella `scatola-nera/` e' in `.gitignore` per la
-stessa ragione per cui c'e' `config.json`.
+Le credenziali vengono mascherate prima della scrittura: URL RTSP con password,
+token Telegram e campi di nome `token`, `password`, `chiave_accesso` o
+`api_key`. La cartella `cronologia/` è in `.gitignore`, come `config.json`.
 
 ---
 
-## Chi puo' comandare
+## Accesso ai comandi
 
-Chi ha davanti la macchina. Nessun altro, e non per distrazione.
+Solo chi usa il computer della postazione può comandare VESTA.
 
-Fino alla 2.0.4 l'interfaccia era una pagina web servita da VESTA stessa, e
-si poteva farla uscire da `127.0.0.1` per il monitor in sede o per il telefono
-del caposquadra. Quella comodita' costava una porta aperta, una chiave da
-inventare, una distinzione fra chi puo' leggere e chi puo' comandare, e il
-codice che la teneva in piedi. Dalla 2.0.5 e' una finestra vera: la porta non
-c'e' piu' e con lei tutto il resto.
+Fino alla 2.0.4 l'interfaccia era una pagina web servita da VESTA, accessibile
+anche fuori da `127.0.0.1` per un monitor in sede o per il telefono del
+caposquadra. Questo richiedeva una porta aperta, una chiave di accesso, la
+distinzione fra lettura e comando e il codice per gestirle. Dalla 2.0.5
+l'interfaccia è un'applicazione desktop e la porta non esiste più.
 
-Chi vuole cambiare qualcosa siede davanti allo schermo -- e chi siede davanti
-allo schermo apre comunque `config.json` con un editor, quindi non ha senso
-chiedergli una password. **E' una semplificazione voluta, non una dimenticanza:
-si e' tolta una superficie che serviva a poche persone e poteva sbagliare per
-tutte.**
+Chi siede davanti al computer può comunque modificare `config.json` con un
+editor di testo, quindi una password nell'interfaccia non aggiungerebbe
+protezione. **La rimozione dell'accesso remoto è una scelta deliberata**: ha
+eliminato una superficie d'attacco utile a poche persone.
 
-Il guasto da cui ci si difende non e' il furto di dati, e' **il silenzio**: il
-danno vero e' qualcuno che toglie `invio_reale` e lascia VESTA verde,
-apparentemente sana, con le allerte che non partono piu'. Adesso per farlo
-bisogna essere in sede. Se un giorno il monitor remoto tornera' a servire, il
-conto da rifare e' questo, non la porta.
+Il rischio principale è **un'interruzione silenziosa degli invii**: qualcuno
+disattiva `invio_attivo` e VESTA continua a sembrare in funzione mentre le
+allerte non partono. Oggi questa modifica richiede l'accesso fisico alla
+postazione. Se il monitor remoto tornasse necessario, andrebbe rivalutato
+questo rischio prima della porta.
 
-## Una sola tabella di limiti
+## Limiti della configurazione
 
-`config.LIMITI` (`vesta/config.py`) e' l'unico posto dove sta scritto entro
-quali valori una configurazione ha senso. Da li' discendono tre cose:
+`config.LIMITI` (`vesta/config.py`) definisce in un solo punto gli intervalli
+validi della configurazione. Tre meccanismi lo usano:
 
-- `Config.errori()`, che `aggiorna()` consulta **prima** di toccare qualsiasi
-  campo: o si applica tutto, o non si applica niente e si solleva `ValueError`
-  con una frase leggibile, che le Impostazioni mostrano com'e';
-- `Config.ripara()`, chiamata da `carica()`: un `config.json` scritto a mano con
-  `persistenza_k=1` spegneva il filtro temporale in silenzio, adesso viene
-  riportato dentro i limiti e la correzione viene stampata;
-- i `min`/`max` dei campi numerici dell'interfaccia, che arrivano dal motore
-  (`_applica_limiti()` in `vesta/nativa/pagine/impostazioni.py`). Erano scritti
-  a mano nella pagina e avevano gia' preso strade diverse: una prova legge il
-  sorgente e non lascia che ricapiti.
+- `Config.errori()`, che `aggiorna()` consulta **prima** di modificare un
+  campo: applica tutte le modifiche o nessuna, e in caso di errore solleva
+  `ValueError` con un messaggio che le Impostazioni mostrano all'utente;
+- `Config.correggi_fuori_scala()`, chiamata da `carica()`: un `config.json`
+  modificato manualmente con `persistenza_k=1` disattivava il filtro temporale
+  senza avvisi; ora il valore rientra nei limiti e la correzione viene stampata;
+- i minimi e i massimi dei campi numerici dell'interfaccia, che arrivano dalla
+  configurazione (`_applica_limiti()` in `vesta/nativa/pagine/impostazioni.py`).
+  In passato erano definiti nella pagina e divergevano: una prova legge il
+  sorgente e impedisce che succeda di nuovo.
 
-`Config.avvertenze()` e' l'altra meta': quello che e' legale ma probabilmente
-non e' voluto (invio spento, soglia fuori banda, K basso, cooldown a zero). Non
-blocca niente, si legge nelle Impostazioni e nella schermata d'avvio.
+`Config.avvertenze()` segnala le configurazioni valide ma probabilmente non
+volute: invio disattivato, soglia fuori dall'intervallo consigliato, K basso,
+pausa dopo l'allerta a zero. Non blocca il salvataggio; le avvertenze compaiono
+in Impostazioni.
 
-C'e' un caso che nessuna delle due copre da sola: **una `config.json` gia'
-scritta non riceve mai un valore predefinito nuovo.** `_da_file` tiene quello
-che c'e', ed e' giusto -- nessuno vuole che un aggiornamento gli cambi le
-soglie sotto i piedi -- ma vuol dire che cambiare un default non cambia niente
-sulla postazione di chi VESTA ce l'ha gia' accesa. Per questo in Impostazioni
-c'e' **Riporta ai valori provati**: rimette i sei parametri dell'analisi come
-escono di fabbrica, dice riga per riga cosa cambia, e lascia a te il Salva.
+**Una `config.json` esistente non riceve i nuovi valori predefiniti.** `_da_file`
+conserva i valori presenti, così un aggiornamento non modifica le soglie di una
+postazione. Di conseguenza, cambiare un valore predefinito non ha effetto dove
+VESTA è già configurata. Il pulsante **Ripristina valori predefiniti** in
+Impostazioni reimposta i sei parametri dell'analisi, elenca le modifiche e
+lascia all'utente il salvataggio.
 
 ---
 
-## Limiti dichiarati
+## Limiti noti
 
-- **Il tasso di mancata rilevazione non e' zero.** Sulla baseline (30 incendi
-  FIgLib, `misure/baseline_30.csv`) 11 su 30 non fanno scattare nessuna
-  allerta in tutta la sequenza. Prima di una dimostrazione in sala conviene
-  scegliere una sequenza dalla colonna "rilevati".
+- **VESTA non rileva tutti gli incendi.** Nella baseline (30 incendi FIgLib,
+  `misure/baseline_30.csv`) 11 incendi non generano nessuna allerta. Per una
+  dimostrazione conviene scegliere una sequenza fra quelle rilevate.
 
-  **Perche' li perde.** Il 13/09/2026 i dodici incendi mancati dalla 2.0.9
-  sono stati rigiocati fotogramma per fotogramma, registrando cosa rispondeva
-  la verifica fisica e guardando le immagini:
+  **Le cause.** Il 13/09/2026 i dodici incendi non rilevati dalla 2.0.9 sono
+  stati riprodotti fotogramma per fotogramma, registrando la risposta della
+  verifica temporale ed esaminando le immagini:
 
-  | causa | quanti |
+  | causa | incendi |
   |---|---:|
-  | fumo pallido contro la foschia: B non vede la variazione | 6 |
-  | telecamera in bianco e nero: B non puo' vedere niente | 2 |
-  | la rete non vede il fumo, o resta sotto la soglia di 0,3 | 3 |
-  | notte, si vede solo il bagliore | 1 |
+  | fumo chiaro contro la foschia: la verifica temporale non rileva variazioni | 6 |
+  | telecamera in bianco e nero: la verifica temporale non può rilevare il fumo | 2 |
+  | il rilevatore non vede il fumo o resta sotto la soglia di 0,3 | 3 |
+  | notte: è visibile solo il bagliore | 1 |
 
-  In nessuno dei dodici B ha dato un punteggio basso. Dopo l'ignizione ha
-  sempre risposto `statico`, perche' la sua maschera pretende che lo stesso
-  pixel perda saturazione **e** cambi luce, e il fumo lontano fa una cosa o
-  l'altra. Abbassare `soglia_verifica_b` non ne recupera nessuno. Questo README
-  aveva scritto che "dieci arrivano alla verifica fisica e B le scarta tutte":
-  contava anche gli scarti prima dell'ignizione, ed era sbagliato.
+  In nessuno dei dodici casi la verifica temporale ha restituito un punteggio
+  basso. Dopo l'ignizione ha sempre risposto `statico`, perché la maschera
+  richiede che lo stesso pixel perda saturazione **e** cambi luminosità, mentre
+  il fumo lontano produce solo uno dei due effetti. Abbassare `soglia_verifica`
+  non ne recupera nessuno. Una versione precedente del README sosteneva che
+  dieci incendi arrivassero alla verifica e venissero scartati: il conteggio
+  includeva gli scarti precedenti all'ignizione ed era errato.
 
-  Da li' vengono le correzioni della 2.0.10: B lavora a 2048 px sulle
-  macchine con almeno 8 GB e con un'apertura morfologica di 3 px invece di 5.
-  Recupera uno dei sei incendi col fumo pallido (`bi-w`, a 36 minuti), e gli
-  undici mancati di oggi sono 5, 2, 3 e 1. Sotto i 5 GB B lavora a 640 px e
-  rileva 17 incendi su 30. Le altre varianti
-  provate recuperano piu' incendi ma portano falsi allarmi, e le 19,7 ore di
-  negativo di FIgLib sono troppo poche per sceglierne una: si decide con i
-  dati della telecamera.
-- **In bianco e nero VESTA non allerta da sola.** Infrarosso notturno,
-  telecamere monocromatiche: la verifica fisica riconosce il fumo da un calo di
-  saturazione, e senza colore non ce n'e'. La fascia lo dice, **SENZA COLORE**
-  in rosso, invece di restare su CALMO. La segnalazione a mano funziona.
-- **Di notte il sistema e' cieco.** Niente luce, niente fumo visibile. Diversi
-  inneschi dolosi sono notturni: va detto alla squadra, non nascosto.
-- **Non sostituisce la vigilanza umana.** Ogni allerta va verificata prima di
-  muovere una squadra. Il messaggio Telegram lo dice esplicitamente.
-- **I falsi positivi che incontrerai davvero**, in ordine: nebbia mattutina e
-  nubi basse, foschia in controluce all'alba, polvere da strade bianche e mezzi
-  agricoli, abbruciamenti autorizzati (che *sono* fumo: serve una whitelist),
-  camini d'inverno, ragnatele sull'obiettivo, auto-esposizione della telecamera.
-  Contro le zone fisse c'e' la maschera statica; contro il resto, il filtro
-  temporale.
+  La 2.0.10 corregge in parte il problema: la verifica temporale lavora a 2048
+  px sui computer con almeno 8 GB di RAM e usa un'apertura morfologica di 3 px
+  invece di 5. Recupera uno dei sei incendi con fumo chiaro (`bi-w`, a 36
+  minuti), e gli undici incendi non rilevati si ripartiscono in 5, 2, 3 e 1.
+  Sotto i 5 GB la verifica lavora a 640 px e rileva 17 incendi su 30. Le altre
+  varianti provate recuperano più incendi ma generano falsi allarmi, e le 19,7
+  ore di immagini negative FIgLib non bastano a sceglierne una: la scelta
+  richiede le immagini della telecamera reale.
+- **Con immagini in bianco e nero VESTA non genera allerte automatiche.**
+  Infrarosso notturno e telecamere monocromatiche non hanno colore, e la
+  verifica temporale riconosce il fumo da un calo di saturazione. La barra di
+  stato mostra **BIANCO E NERO** invece di NORMALE. La segnalazione manuale
+  resta disponibile.
+- **Di notte VESTA non vede il fumo.** Senza luce il fumo non è visibile, e
+  molti incendi dolosi iniziano di notte. La squadra deve saperlo.
+- **VESTA non sostituisce la sorveglianza umana.** Ogni allerta va verificata
+  prima di inviare una squadra, e il messaggio Telegram lo ricorda.
+- **Falsi positivi prevedibili**, in ordine di frequenza: nebbia mattutina e
+  nubi basse, foschia in controluce all'alba, polvere da strade sterrate e
+  mezzi agricoli, abbruciamenti autorizzati (che producono fumo reale e
+  richiederebbero un elenco di esclusioni), camini in inverno, ragnatele
+  sull'obiettivo, variazioni di esposizione automatica. Le zone escluse
+  gestiscono le sorgenti fisse; il filtro temporale gestisce le altre.
 
 ---
 
 ## Licenze
 
-Codice VESTA: usalo come vuoi.
+Codice di VESTA: uso libero.
 Pesi e dataset Pyronear: Apache-2.0.
 OpenCV: BSD. ONNX Runtime: MIT. **PySide6/Qt: LGPL-3.0.**
 
-La LGPL c'e' dalla 2.0.5, da quando l'interfaccia e' una finestra Qt e non
-piu' una pagina web. E' copyleft debole, e la differenza conta: chiede che chi
-riceve VESTA possa sostituire Qt con una sua versione, non che il codice di
-VESTA diventi LGPL. Il pacchetto lo permette per costruzione, perche' le
-librerie di Qt restano file separati accanto all'eseguibile invece di essere
-cucite dentro.
+La LGPL si applica dalla 2.0.5, da quando l'interfaccia usa Qt. È un copyleft
+debole: chi riceve VESTA deve poter sostituire Qt con un'altra versione, ma il
+codice di VESTA non diventa LGPL. Il pacchetto lo consente perché le librerie Qt
+restano file separati accanto all'eseguibile.
 
-**Ultralytics, invece, e' AGPL-3.0** -- copyleft forte, che si estende a chi
-offre il programma in rete -- ed e' uno dei motivi per cui e' uscito insieme al
-profilo GPU. Se un giorno VESTA passa a un'altra sezione VAB, l'unico obbligo
-che si porta dietro e' quello di Qt, ed e' gia' soddisfatto.
+**Ultralytics usa invece la AGPL-3.0**, un copyleft forte che si estende anche a
+chi offre il programma in rete, ed è uno dei motivi per cui è stato rimosso
+insieme al supporto GPU. Se VESTA passasse a un'altra sezione VAB, l'unico
+obbligo di licenza sarebbe quello di Qt, già soddisfatto.
 
 ---
 
 ## Altri documenti
 
-[`docs/ROADMAP.md`](docs/ROADMAP.md) — cosa manca da qui all'estate 2027, stagione per stagione.
-[`docs/TELECAMERA.md`](docs/TELECAMERA.md) — quale telecamera comprare, con i prezzi.
-[`CLAUDE.md`](CLAUDE.md) — comandi, trappole e regole per chi ci lavora dentro.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): attività previste fino all'estate 2027.
+- [`docs/TELECAMERA.md`](docs/TELECAMERA.md): scelta della telecamera, con i prezzi.
+- [`CLAUDE.md`](CLAUDE.md): comandi, problemi noti e regole per chi sviluppa.

@@ -11,7 +11,7 @@ from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from . import stile
-from .finestra import MainWindow
+from .finestra import FinestraPrincipale
 from .. import config as cfgmod
 from ..config import Config, FILE_CONFIG
 from ..motore import Supervisore, configura_log, log
@@ -28,12 +28,12 @@ def _gia_in_esecuzione() -> bool:
     errore = kernel32.GetLastError()
     if not handle:
         log.warning("mutex di istanza singola non creato (errore %s): "
-                    "il doppio avvio non e' piu' protetto", errore)
+                    "l'avvio di una seconda istanza non è impedito", errore)
         return False
     return errore == _ERROR_ALREADY_EXISTS
 
 
-def _cifre_allineate(applicazione: QApplication) -> None:
+def _cifre_tabellari(applicazione: QApplication) -> None:
     font = applicazione.font()
     try:
         font.setFeature(QFont.Tag("lnum"), 1)
@@ -43,7 +43,7 @@ def _cifre_allineate(applicazione: QApplication) -> None:
     applicazione.setFont(font)
 
 
-def _eccezioni_nel_registro() -> None:
+def _registra_eccezioni_non_gestite() -> None:
     precedente = sys.excepthook
 
     def su_registro(tipo, valore, traccia):
@@ -58,7 +58,7 @@ def _eccezioni_nel_registro() -> None:
     sys.excepthook = su_registro
 
 
-def _icona(applicazione: QApplication) -> None:
+def _imposta_icona(applicazione: QApplication) -> None:
     if sys.platform == "win32":
         try:
             import ctypes
@@ -72,33 +72,33 @@ def _icona(applicazione: QApplication) -> None:
     if file_icona.exists():
         applicazione.setWindowIcon(QIcon(str(file_icona)))
     else:
-        log.warning("manca %s: la finestra parte senza logo", file_icona)
+        log.warning("file %s mancante: la finestra si apre senza icona", file_icona)
 
 
 def esegui(config: Optional[Config] = None) -> int:
     if _gia_in_esecuzione():
         applicazione = QApplication.instance() or QApplication(sys.argv)
-        QMessageBox.warning(None, "VESTA", "VESTA e' gia' in esecuzione.")
+        QMessageBox.warning(None, "VESTA", "VESTA è già in esecuzione.")
         return 3
 
     configura_log()
-    cfgmod.prepara_cartelle()
+    cfgmod.crea_cartelle()
     config = config or Config.carica()
     if not FILE_CONFIG.exists():
         config.salva()
 
-    _eccezioni_nel_registro()
+    _registra_eccezioni_non_gestite()
 
     applicazione = QApplication(sys.argv)
     applicazione.setApplicationName("VESTA")
     applicazione.setOrganizationName("VAB-CM")
-    _icona(applicazione)
+    _imposta_icona(applicazione)
 
-    # Fusion prima del QSS: altrimenti su Windows meta' del foglio di stile e' ignorata
+    # Fusion prima del QSS: altrimenti su Windows metà del foglio di stile è ignorata
     applicazione.setStyle("Fusion")
 
     tipografia = stile.carica_tipografia()
-    _cifre_allineate(applicazione)
+    _cifre_tabellari(applicazione)
     palette = stile.palette_preferita()
     applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia))
 
@@ -106,13 +106,13 @@ def esegui(config: Optional[Config] = None) -> int:
     try:
         motore.avvia()
     except SystemExit as errore:
-        log.warning("il motore non e' partito: %s -- la finestra si apre comunque", errore)
+        log.warning("motore non avviato: %s. La finestra si apre comunque", errore)
     except Exception:
-        log.exception("avvio motore fallito -- la finestra si apre comunque")
+        log.exception("avvio del motore non riuscito. La finestra si apre comunque")
 
     applicazione.aboutToQuit.connect(motore.ferma)
 
-    finestra = MainWindow(motore, tipografia)
+    finestra = FinestraPrincipale(motore, tipografia)
     finestra.show()
 
     return applicazione.exec()

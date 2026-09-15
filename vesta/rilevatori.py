@@ -33,6 +33,7 @@ class RisultatoInferenza:
 class Rilevatore:
     nome: str = "rilevatore"
     pronto: bool = False
+    simulato: bool = False
 
     def carica(self) -> None:
         raise NotImplementedError
@@ -61,8 +62,8 @@ def decodifica_yolo(
     dx: int,
     dy: int,
     forma_originale: Tuple[int, int],
-    conf: float,
-    iou: float,
+    soglia_confidenza: float,
+    soglia_iou: float,
     nomi_classi: Optional[Dict[int, str]] = None,
 ) -> List[Rilevamento]:
     a = np.asarray(uscita)
@@ -80,7 +81,7 @@ def decodifica_yolo(
     classi = np.argmax(punteggi, axis=1)
     confidenze = punteggi[np.arange(punteggi.shape[0]), classi]
 
-    tieni = confidenze >= conf
+    tieni = confidenze >= soglia_confidenza
     if not np.any(tieni):
         return []
     riquadri, classi, confidenze = riquadri[tieni], classi[tieni], confidenze[tieni]
@@ -92,7 +93,7 @@ def decodifica_yolo(
     caselle = np.stack([x1, y1, w, h], axis=1).astype(np.float32)
     indici = cv2.dnn.NMSBoxes(
         caselle.tolist(), confidenze.astype(np.float32).tolist(),
-        score_threshold=float(conf), nms_threshold=float(iou),
+        score_threshold=float(soglia_confidenza), nms_threshold=float(soglia_iou),
     )
     if indici is None or len(indici) == 0:
         return []
@@ -120,17 +121,17 @@ class RilevatoreONNX(Rilevatore):
     def __init__(
         self,
         percorso: Path,
-        nome: str = "Modello A (ONNX CPU)",
-        imgsz: int = 1024,
-        conf: float = 0.20,
-        iou: float = 0.01,
+        nome: str = "Rilevatore ONNX (CPU)",
+        risoluzione_inferenza: int = 1024,
+        soglia: float = 0.20,
+        soglia_iou: float = 0.01,
         thread: Optional[int] = None,
     ) -> None:
         self.percorso = Path(percorso)
         self.nome = nome
-        self.imgsz = imgsz
-        self.conf = conf
-        self.iou = iou
+        self.risoluzione_inferenza = risoluzione_inferenza
+        self.soglia = soglia
+        self.soglia_iou = soglia_iou
         self.thread = thread
         self._sessione = None
         self._ingresso = None
@@ -140,7 +141,7 @@ class RilevatoreONNX(Rilevatore):
         try:
             import onnxruntime as ort
         except ImportError as exc:
-            raise SystemExit("Manca onnxruntime. Installa con: pip install onnxruntime") from exc
+            raise SystemExit("Modulo onnxruntime mancante. Per installarlo: pip install onnxruntime") from exc
 
         percorso = estrai_onnx(self.percorso)
         opzioni = ort.SessionOptions()
@@ -154,12 +155,12 @@ class RilevatoreONNX(Rilevatore):
         self._ingresso = ingresso.name
         forma = list(ingresso.shape)
         if len(forma) == 4 and isinstance(forma[2], int) and forma[2] > 0:
-            if forma[2] != self.imgsz:
-                print(f"[{self.nome}] il modello vuole {forma[2]} px, adeguo imgsz")
-                self.imgsz = int(forma[2])
+            if forma[2] != self.risoluzione_inferenza:
+                print(f"[{self.nome}] il modello richiede {forma[2]} px: risoluzione di inferenza adeguata")
+                self.risoluzione_inferenza = int(forma[2])
         self._leggi_metadati()
         self.pronto = True
-        print(f"[{self.nome}] pronto: {percorso.name} imgsz={self.imgsz} conf={self.conf}")
+        print(f"[{self.nome}] pronto: {percorso.name} risoluzione={self.risoluzione_inferenza} soglia={self.soglia}")
 
     def _leggi_metadati(self) -> None:
         try:
@@ -178,12 +179,12 @@ class RilevatoreONNX(Rilevatore):
             self.carica()
         avvio = time.perf_counter()
         try:
-            tela, scala, dx, dy = letterbox(frame, self.imgsz)
+            tela, scala, dx, dy = letterbox(frame, self.risoluzione_inferenza)
             x = cv2.cvtColor(tela, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
             x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
             uscite = self._sessione.run(None, {self._ingresso: x})
             rilevamenti = decodifica_yolo(
-                uscite[0], scala, dx, dy, frame.shape, self.conf, self.iou, self._nomi_classi
+                uscite[0], scala, dx, dy, frame.shape, self.soglia, self.soglia_iou, self._nomi_classi
             )
         except Exception as exc:
             return RisultatoInferenza(modello=self.nome, errore=f"{type(exc).__name__}: {exc}")
@@ -200,7 +201,7 @@ def estrai_onnx(percorso: Path) -> Path:
     if percorso.suffix == ".onnx":
         return percorso
     if not percorso.exists():
-        raise SystemExit(f"Pesi non trovati: {percorso}. Esegui prima: python -m strumenti.setup --scarica")
+        raise SystemExit(f"Pesi non trovati: {percorso}. Per scaricarli: python vesta.py scarica --pesi")
 
     percorso.parent.mkdir(parents=True, exist_ok=True)
     cartella = percorso.parent / (percorso.name.split(".")[0] + "_estratto")
@@ -224,8 +225,10 @@ def estrai_onnx(percorso: Path) -> Path:
     return trovati[0]
 
 
-class RilevatoreFinto(Rilevatore):
-    def __init__(self, nome: str = "Modello A (FINTO - solo prove)") -> None:
+class RilevatoreSimulato(Rilevatore):
+    simulato = True
+
+    def __init__(self, nome: str = "Rilevatore simulato (solo prove)") -> None:
         self.nome = nome
         self.pronto = True
 
@@ -260,16 +263,16 @@ class RilevatoreFinto(Rilevatore):
         )
 
 
-def costruisci_rilevatore(config, percorso_pesi: Optional[Path], forza_finto: bool = False) -> Rilevatore:
-    if forza_finto or percorso_pesi is None or not Path(percorso_pesi).exists():
-        motivo = "richiesto" if forza_finto else "pesi non ancora scaricati"
-        print(f"[rilevatore] uso il modello FINTO ({motivo}). "
-              f"Esegui 'VESTA.bat' -> 'Scarica dati e pesi' per quello vero.")
-        return RilevatoreFinto()
+def costruisci_rilevatore(config, percorso_pesi: Optional[Path], forza_simulato: bool = False) -> Rilevatore:
+    if forza_simulato or percorso_pesi is None or not Path(percorso_pesi).exists():
+        motivo = "richiesto" if forza_simulato else "pesi non disponibili"
+        print(f"[rilevatore] uso il rilevatore simulato ({motivo}). "
+              f"Per il modello reale: python vesta.py scarica --pesi")
+        return RilevatoreSimulato()
 
     return RilevatoreONNX(
         Path(percorso_pesi),
-        imgsz=config.imgsz,
-        conf=config.conf_rilevatore,
-        iou=config.iou,
+        risoluzione_inferenza=config.risoluzione_inferenza,
+        soglia=config.soglia_inferenza,
+        soglia_iou=config.soglia_iou,
     )

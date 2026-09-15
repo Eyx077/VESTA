@@ -1,4 +1,4 @@
-# runs-on windows: schtasks, pythonw, kernel32 e os.replace sono codice Windows
+# runs-on windows: schtasks, pythonw, kernel32 e os.replace esistono solo su Windows
 name: prove
 
 on:
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          # senza questa riga setup-python cerca requirements.txt e fallisce il job
+          # senza questa riga setup-python cerca requirements.txt e il job fallisce
           cache-dependency-path: requisiti.txt
 
       - name: Installa le dipendenze
@@ -33,7 +33,7 @@ jobs:
       - name: Prove con l'output rediretto (cp1252)
         run: python vesta.py prove > prove.txt 2>&1
 
-      - name: Il registro delle prove
+      - name: Registro delle prove
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -41,9 +41,9 @@ jobs:
           path: prove.txt
           if-no-files-found: ignore
 
-  # l'exe e' compilato senza console: se la build muore, lanciarla non stampa
-  # niente e non si apre niente. Questo job e' l'unico modo di accorgersene
-  # senza copiare la cartella su una macchina e provarla a mano
+  # l'eseguibile è compilato senza console: se la build è difettosa, avviarlo
+  # non stampa niente e non apre nessuna finestra. Questo job lo rileva senza
+  # copiare la cartella su un altro computer
   pacchetto:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -64,34 +64,33 @@ jobs:
           pip install pyinstaller
 
       # i pesi non stanno nel repository (.gitignore contiene *.onnx) e senza
-      # di loro il pacchetto avrebbe un rilevatore finto: vanno scaricati qui.
-      # In cache perche' un disservizio di HuggingFace non tinga di rosso un
-      # commit che non ha toccato niente: il rosso di questo job deve voler
-      # dire "la build e' morta", che e' l'unico motivo per cui esiste
-      - name: I pesi dalla cache
+      # di loro il pacchetto avrebbe un rilevatore simulato: vanno scaricati qui.
+      # La cache evita che un disservizio di HuggingFace faccia fallire un commit
+      # che non c'entra: questo job deve fallire solo per una build difettosa
+      - name: Pesi dalla cache
         id: cache_pesi
         uses: actions/cache/restore@v6
         with:
           path: ~/VESTA-dati/pesi
           key: pesi-rapid-raccoon-v8.1.0
 
-      - name: Scarica i pesi della rete
-        run: python vesta.py dati --scarica
+      - name: Scarica i pesi del modello
+        run: python vesta.py scarica --pesi
 
       - name: Compila e controlla il pacchetto
-        run: python vesta.py impacchetta
+        run: python vesta.py compila
 
-      # si salva SOLO se il pacchetto e' venuto bene: actions/cache scrive anche
-      # quando il job fallisce, e un .tar.gz troncato in cache setup.py lo
-      # considera valido e non lo riscarica mai piu'
-      - name: Tieni i pesi per la prossima volta
+      # si salva SOLO se il pacchetto è corretto: actions/cache scrive anche
+      # quando il job fallisce, e scarica.py considera valido un .tar.gz troncato
+      # in cache e non lo scarica più
+      - name: Salva i pesi in cache
         if: success() && steps.cache_pesi.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/VESTA-dati/pesi
           key: pesi-rapid-raccoon-v8.1.0
 
-      - name: Gli avvisi di PyInstaller
+      - name: Avvisi di PyInstaller
         if: always()
         uses: actions/upload-artifact@v7
         with:

@@ -1,192 +1,194 @@
-# Che telecamera comprare per VESTA
+# Scelta della telecamera per VESTA
 
-Scritto il 31/08/2026, quando la telecamera non c'era ancora.
-Ogni numero qui dentro e' stato verificato nel codice, non stimato.
+Documento del 31/08/2026, scritto prima dell'acquisto della telecamera. I
+valori tecnici sono verificati sul codice.
 
 ---
 
-## 1. La cosa che decide tutto: i megapixel arrivano davvero al modello
+## 1. La risoluzione del sensore arriva al rilevatore
 
-Prima di consigliare qualcosa ho verificato una cosa sola, perche' se la
-risposta fosse stata l'opposto tutta questa pagina cambiava:
+Il consiglio dipende da una verifica preliminare:
 
-> **il fotogramma viene rimpicciolito prima di essere analizzato?**
+> **VESTA riduce il fotogramma prima dell'analisi?**
 
-**No.** Il fotogramma grezzo della telecamera va dritto al rilevatore
-(`vesta/motore.py:292`), e il rilevatore lo ritaglia in tasselli **a piena
-risoluzione** dal fotogramma originale (`vesta/temporale.py:641-645`). L'unico
-ridimensionamento a 1024 px che si trova nel motore (`motore.py:386-388`) serve
-solo a fare la fotina JPEG per l'interfaccia: non tocca l'analisi.
+**No.** Il fotogramma acquisito dalla telecamera arriva intero al rilevatore
+(`MotoreTelecamera._esegui_ciclo`), e l'analisi a tasselli ritaglia i tasselli
+**a piena risoluzione** dal fotogramma originale (`RilevatoreATasselli`). La
+riduzione a 1024 px nel motore (`_aggiorna_anteprima`) produce solo l'anteprima
+JPEG per l'interfaccia e non influisce sull'analisi.
 
-Quindi **una 4K non e' un vezzo: quadruplica i pixel sul pennacchio.**
+**Una telecamera 4K porta quindi sul pennacchio quattro volte i pixel di una
+1080p.**
 
-Il tiling analizza solo la fascia dell'orizzonte, dal 25% all'85%
-dell'altezza (`FASCIA_ORIZZONTE`, `temporale.py:96`), in tasselli da 640 px
-sovrapposti al 25%. Contati:
+L'analisi a tasselli esamina solo la banda dell'orizzonte, dal 25% all'85%
+dell'altezza (`BANDA_ORIZZONTE` in `temporale.py`), con tasselli da 640 px
+sovrapposti al 25%.
 
-Misurato il 31/08/2026 su questa macchina, con i pesi veri e un fotogramma
-FIgLib riscalato (`RilevatoreATile.tile()` per il conteggio, `analizza()` per il
-tempo). La colonna "PC datato" applica il rapporto 1,7x fra 12 e 2 thread gia'
-misurato in `config.py`.
+Misura del 31/08/2026, con i pesi reali e un fotogramma FIgLib ridimensionato
+(`RilevatoreATasselli.tasselli()` per il conteggio, `analizza()` per il tempo).
+La colonna "computer datato" applica il rapporto di 1,7 fra 12 e 2 thread
+misurato nella tabella dei tempi del README.
 
-| sensore | tasselli per ciclo | tempo misurato | su PC datato (x1,7) |
+| sensore | tasselli per ciclo | tempo misurato | computer datato (x1,7) |
 |---|---:|---:|---:|
 | 720p (1280x720) | 3 | 0,61 s | ~1,0 s |
 | 1080p (1920x1080) | 8 | 1,8 s | ~3,0 s |
 | **4K (3840x2160)** | **24** | **5,0 s** | **~8,6 s** |
 
-Su 60 secondi di budget al minuto, la 4K costa l'**8% qui, il 14% su un PC
-datato**. Te la puoi permettere senza pensarci -- ma il numero e' questo, non
-lo 0,61 s che vale solo a 720p.
+Su 60 secondi disponibili per ciclo, una 4K occupa l'**8% del minuto, il 14% su
+un computer datato**. Il costo è sostenibile, ma va calcolato su questi valori:
+gli 0,61 s valgono solo a 720p.
 
-## 2. La cosa che quasi nessuno ti direbbe: NON prendere una PTZ
+## 2. Evitare le telecamere PTZ
 
-Sembra che una telecamera motorizzata che ruota sia meglio: vede di piu'.
-**Per VESTA e' il contrario, e la romperebbe.**
+Una telecamera motorizzata copre un'area più ampia, ma **con VESTA impedisce le
+allerte.**
 
-Il filtro di persistenza non conta solo *quante* volte ha visto qualcosa:
-conta quante volte l'ha visto **nello stesso punto dell'inquadratura**. Divide
-l'immagine in una griglia 16x9 e pretende K=3 rilevazioni entro N=10 minuti
-nella stessa cella (tolleranza 1 cella). Se la telecamera si e' mossa fra un
-minuto e l'altro, lo stesso pennacchio cade in celle diverse, non accumula mai
-le tre rilevazioni **e l'allerta non parte mai.**
+Il filtro di persistenza conta i rilevamenti **nella stessa posizione
+dell'inquadratura**. Divide l'immagine in una griglia 16x9 e richiede K=3
+rilevamenti entro N=10 minuti nella stessa cella, con tolleranza di una cella.
+Se la telecamera si muove fra un minuto e l'altro, lo stesso pennacchio cade in
+celle diverse, i rilevamenti non si accumulano **e l'allerta non parte.**
 
-Pyronear le PTZ le usa (montano due `RLC-823A 16X` su tralicci, ~290 EUR l'una)
-ma per un mestiere diverso dal nostro: scandagliano 360 gradi a 30-60 km di
-distanza con lo zoom 16x, e il loro software sa a quale preset e' puntata la
-telecamera in ogni istante. VESTA guarda **un settore fisso**. Non ci serve.
+Pyronear usa telecamere PTZ (due `RLC-823A 16X` per traliccio, circa 290 EUR
+l'una) per un compito diverso: esplora 360 gradi fino a 30-60 km con zoom 16x,
+e il software conosce in ogni istante il preset inquadrato. VESTA sorveglia **un
+settore fisso**.
 
-**Serve un corpo fisso.** Se poi ha lo zoom motorizzato (varifocale) e' un
-vantaggio: regoli l'inquadratura una volta dal telefono senza risalire sul
-tetto, e poi resta ferma li'.
+**Serve una telecamera a posizione fissa.** Uno zoom motorizzato (obiettivo
+varifocale) è utile: l'inquadratura si regola una volta dall'app, senza salire
+sul tetto, e poi non cambia.
 
-## 3. Cosa comprare
+## 3. Modelli consigliati
 
-### Consigliata — Reolink RLC-811A, ~120-135 EUR
+### Consigliata: Reolink RLC-811A, circa 120-135 EUR
 
-Prezzi rilevati il 31/08/2026 (Trovaprezzi, Kaufland): **117-137 EUR** secondo il
-rivenditore, ~104 EUR con coupon. Il listino oscilla: riverificalo il giorno
-che compri.
+Prezzi rilevati il 31/08/2026 (Trovaprezzi, Kaufland): **117-137 EUR** secondo
+il rivenditore, circa 104 EUR con coupon. Il prezzo varia: va verificato al
+momento dell'acquisto.
 
 - 8 MP / 4K (3840x2160), sensore 1/2.8"
 - obiettivo **varifocale motorizzato 2,7-13,5 mm**: campo visivo regolabile da
-  **105 gradi a 31 gradi** senza toccare la telecamera
-- PoE (un solo cavo di rete porta corrente e dati), IP67
-- RTSP standard, che e' l'unica cosa che a VESTA interessa davvero
+  **105 a 31 gradi** senza intervenire sulla telecamera
+- PoE (un solo cavo di rete per alimentazione e dati), IP67
+- RTSP standard, l'unico requisito di VESTA
 
-E' il punto di equilibrio: corpo fisso (la persistenza funziona) ma
-inquadratura regolabile (punti esattamente il crinale che ti interessa).
+Combina una posizione fissa, necessaria alla persistenza, con un'inquadratura
+regolabile sul crinale da sorvegliare.
 
-Quanti pixel prende un pennacchio largo 30 m, a 4K:
+Pixel occupati da un pennacchio largo 30 m, in 4K:
 
-| distanza | a 105 gradi (tutto aperto) | a 60 gradi (consigliato) | a 31 gradi (tutto chiuso) |
+| distanza | a 105 gradi (grandangolo) | a 60 gradi (consigliato) | a 31 gradi (tele) |
 |---|---:|---:|---:|
 | 3 km | 21 px | 37 px | 71 px |
 | 5 km | 13 px | 22 px | 43 px |
 | 8 km | 8 px | 14 px | 27 px |
 
-E ricorda che ogni tassello da 640 px viene poi dato in pasto al modello a
-1024 px: e' un ingrandimento di 1,6x. I 22 px a 5 km diventano ~35 px sotto gli
-occhi della rete. Sono sufficienti.
+Ogni tassello da 640 px viene analizzato dal modello a 1024 px, con un
+ingrandimento di 1,6x: i 22 px a 5 km diventano circa 35 px per il rilevatore,
+una dimensione sufficiente.
 
-**Impostazione consigliata: zoom a meta' circa, ~60 gradi**, inquadrando il
-crinale con **un po' di cielo sopra** -- il fumo si vede perche' sale contro il
-cielo, non contro il bosco.
+**Impostazione consigliata: zoom intermedio, circa 60 gradi**, con il crinale
+inquadrato e **una porzione di cielo sopra**: il fumo si distingue meglio contro
+il cielo che contro il bosco.
 
-### Se il budget e' stretto — Reolink RLC-810A, ~90-110 EUR
+### Alternativa economica: Reolink RLC-810A, circa 90-110 EUR
 
-Stessa 4K, stesso PoE, stesso IP67, ma **obiettivo fisso**: l'inquadratura te
-la tieni com'e'. Funziona benissimo, semplicemente devi azzeccare il
-puntamento a mano quando la monti.
+Stessa risoluzione 4K, PoE e IP67, con **obiettivo fisso**: l'inquadratura non
+si regola dopo l'installazione, quindi l'orientamento va scelto con cura al
+montaggio.
 
-### Prima di spendere un euro — la prova a costo zero
+### Prova senza costi prima dell'acquisto
 
-Hai un vecchio telefono Android in un cassetto? Installaci un'app che espone
-RTSP, appoggialo a una finestra che guarda il bosco, e metti il suo indirizzo
-nel campo **Sorgente** di VESTA. Fai girare la catena completa per qualche
-giorno.
+Un vecchio telefono Android con un'app che trasmette in RTSP, appoggiato a una
+finestra con vista sul bosco, può fare da sorgente di VESTA: basta inserirne
+l'indirizzo nel campo **Sorgente** e lasciare in funzione la catena completa
+per qualche giorno.
 
-Serve a rispondere a domande che nessuna scheda tecnica risponde: da dove si
-vede davvero il crinale, quante ore al giorno il sole ti sta in faccia, quanti
-falsi allarmi genera quel punto di vista. **Poi** compri, sapendo dove metterla.
+La prova risponde a domande che la scheda tecnica non copre: da quale punto il
+crinale è visibile, per quante ore al giorno il sole è in controluce, quanti
+falsi allarmi genera quell'inquadratura. L'acquisto viene dopo, con la
+posizione già scelta.
 
-## 4. Quando la avrai in mano
+## 4. Configurazione dopo l'acquisto
 
-1. **Attaccala alla rete** e trova il suo indirizzo IP (dall'app Reolink o dal
-   pannello del router).
-2. **In Impostazioni -> Telecamere**, nel campo Sorgente, metti:
+1. **Collegare la telecamera alla rete** e individuarne l'indirizzo IP (dall'app
+   Reolink o dal pannello del router).
+2. **In Impostazioni → Telecamere**, nel campo Sorgente, inserire:
    `rtsp://utente:password@INDIRIZZO_IP:554/h264Preview_01_main`
-   (`_main` = flusso a piena risoluzione, quello che ci serve. `_sub` e' il
-   flusso ridotto: non usarlo, butti via i pixel del punto 1.)
-3. **Se non si connette**, prima prova quello stesso indirizzo in VLC. Se non
-   va in VLC non e' colpa di VESTA.
-4. **Calibra la geometria** della telecamera: campo visivo e azimut del centro. Il
-   valore predefinito di 60 gradi ha scritto nel codice `(da calibrare!)`
-   (`temporale.py:99`). Senza calibrazione l'allerta ti dice una direzione
-   bussola sbagliata, ed e' peggio di non dirtela.
-5. **Disegna le zone da ignorare** su camini, case, strade bianche: risparmiano
-   mesi di falsi allarmi.
-6. **Se ne colleghi piu' d'una**, ripeti dal punto 1 con *Aggiungi*: sorgente,
-   calibrazione e zone sono di ogni telecamera, le soglie valgono per tutte.
+   (`_main` è il flusso a piena risoluzione; `_sub` è il flusso ridotto e
+   perde i pixel descritti al punto 1.)
+3. **Se VESTA non si connette**, provare lo stesso indirizzo in VLC. Se non
+   funziona neanche in VLC, il problema è nella telecamera o nella rete.
+4. **Calibrare la geometria**: campo visivo e azimut del centro. Il valore
+   predefinito di 60 gradi (`CAMPO_VISIVO_GRADI`) non corrisponde a nessuna
+   telecamera specifica. Senza calibrazione l'allerta riporta una direzione
+   sbagliata, che può inviare la squadra nel posto sbagliato.
+5. **Disegnare le zone escluse** su camini, case e strade sterrate: evitano mesi
+   di falsi allarmi.
+6. **Per ogni telecamera aggiuntiva**, ripetere dal punto 1 con *Aggiungi*:
+   sorgente, calibrazione e zone escluse sono specifiche di ogni telecamera, le
+   soglie valgono per tutte.
 
-## 5. Tre cose che devi sapere prima, non dopo
+## 5. Limiti da conoscere prima dell'acquisto
 
-**VESTA e' cieca di notte.** Riconosce il fumo perche' lo *vede*: al buio non
-c'e' niente da vedere, e i LED infrarossi della telecamera arrivano a 30 metri,
-non a 5 km. Peggio: il controllo sul fotogramma nero (`sorgenti.py:115-116`)
-scarta i fotogrammi troppo scuri, quindi di notte vedrai errori di cattura.
-Vigilanza reale: **dall'alba al tramonto.** Per la notte servirebbe una
-termica, che e' un altro ordine di prezzo.
+**Di notte VESTA non vede il fumo.** Il rilevamento è visivo: al buio il fumo
+non è visibile, e i LED infrarossi della telecamera illuminano fino a 30 metri,
+non fino a 5 km. La sorgente scarta i fotogrammi completamente neri (luminosità
+media sotto 1), che compaiono come errori di acquisizione. Copertura reale:
+**dall'alba al tramonto.** Per la notte servirebbe una termocamera, con costi di
+un altro ordine di grandezza.
 
-**Di giorno deve restare a colori.** La verifica fisica riconosce il fumo da un
-calo di saturazione: se la telecamera passa in bianco e nero (infrarosso acceso
-all'alba, al tramonto, con la nebbia) nessuna allerta automatica puo' partire.
-Misurato su FIgLib il 13/09/2026: le due sequenze da telecamere monocromatiche
-su trenta sono mancate tutte e due. VESTA se ne accorge e la fascia dice
-**SENZA COLORE** invece di CALMO; se succede di giorno, nelle impostazioni
-dell'immagine va tolto il passaggio automatico al notturno.
+**Di giorno l'immagine deve restare a colori.** La verifica temporale riconosce
+il fumo da un calo di saturazione: se la telecamera passa al bianco e nero
+(infrarosso attivo all'alba, al tramonto o con la nebbia) nessuna allerta
+automatica può partire. Nella misura su FIgLib del 13/09/2026, entrambe le
+sequenze da telecamere monocromatiche su trenta non sono state rilevate. VESTA
+riconosce la situazione e la barra di stato mostra **BIANCO E NERO** invece di
+NORMALE; se accade di giorno, va disattivato il passaggio automatico alla
+modalità notturna nelle impostazioni immagine della telecamera.
 
-**Punta il bosco, non il paese.** Se l'inquadratura prende case, giardini o
-strade con persone riconoscibili, entri nella normativa sulla videosorveglianza
-con tutto quello che comporta per un'associazione. Puntata su un crinale
-boscato a chilometri, il problema semplicemente non esiste. E' anche la
-posizione che funziona meglio.
+**Inquadrare il bosco, non il paese.** Un'inquadratura che riprende case,
+giardini o strade con persone riconoscibili ricade nella normativa sulla
+videosorveglianza, con i relativi obblighi per un'associazione. Un crinale
+boscato a qualche chilometro evita il problema ed è anche l'inquadratura più
+efficace.
 
-**La password della telecamera non esce piu' in chiaro** -- ma c'e' voluta una
-correzione. Scrivendo questa pagina avevo trovato che `Config.pubblica()`
-mascherava il token di Telegram ma **non** il campo `sorgente`, che contiene
-`rtsp://utente:password@...`: chiunque aprisse l'interfaccia la leggeva.
-Corretto il 31/08/2026 (commit `6cf3e82`): la password esce sempre come
-`rtsp://utente:***@...`, e risalvare le impostazioni non sovrascrive il valore
-vero con la maschera.
+**La password della telecamera non compare in chiaro.** Durante la stesura di
+questo documento è emerso che la funzione che prepara i dati per l'interfaccia
+mascherava il token Telegram ma **non** il campo `sorgente`, che contiene
+`rtsp://utente:password@...`: la password era visibile nell'interfaccia. La
+correzione del 31/08/2026 (commit `6cf3e82`) maschera sempre la password come
+`rtsp://utente:***@...` (oggi in `Config.dati_mascherati()`), e salvare di nuovo
+le impostazioni non sostituisce il valore reale con la maschera.
 
-Il consiglio che stava qui -- tenere spenta l'interfaccia in LAN -- non serve
-piu': dalla 2.0.5 VESTA e' una finestra e non apre nessuna porta. Per
-leggere o cambiare qualcosa bisogna essere seduti davanti alla macchina.
+Questo documento consigliava di non esporre l'interfaccia sulla rete locale.
+Dalla 2.0.5 VESTA è un'applicazione desktop e non apre porte di rete: leggere o
+modificare la configurazione richiede l'accesso al computer della postazione.
 
-## 6. Quante comprarne
+## 6. Numero di telecamere
 
-Sulla stessa postazione ne stanno **fino a sei**, ognuna con il suo nome, il
-suo indirizzo e la sua direzione. Non serve un secondo PC: il rilevatore e'
-uno solo per tutte e le telecamere si mettono in coda, quindi la memoria non
-si moltiplica. Il tempo si somma: sei telecamere 4K con i tasselli accesi
-consumano circa un quarto del minuto disponibile.
+Una postazione gestisce **fino a sei telecamere**, ciascuna con nome, indirizzo
+e direzione propri. Non serve un secondo computer: il rilevatore è condiviso e
+le telecamere accedono a turno, quindi la memoria non si moltiplica. I tempi di
+analisi invece si sommano: sei telecamere 4K con l'analisi a tasselli occupano
+circa un quarto del minuto disponibile.
 
-**Il secondo acquisto migliore non e' una telecamera migliore: e' una
-telecamera altrove.** VESTA da un punto solo sa dire *da che parte*, non *a
-che distanza* -- un angolo non e' una posizione. Due telecamere che
-inquadrano la stessa valle da punti diversi danno due angoli che si
-incrociano, e quell'incrocio e' il fuoco. Il conto lo fai tu sulla mappa con
-le due direzioni che arrivano su Telegram; VESTA non lo fa da sola. Ma e'
-l'unico modo per passare da una direzione a un luogo, e costa quanto la
-seconda telecamera piu' economica di questa pagina.
+**Il secondo acquisto più utile è una telecamera in un'altra posizione.** Da un
+solo punto VESTA indica la direzione del fumo, non la distanza: un angolo non è
+una posizione. Due telecamere che inquadrano la stessa valle da punti diversi
+forniscono due direzioni che si intersecano nel punto dell'incendio.
+L'intersezione la calcola l'operatore sulla mappa, con le due direzioni
+ricevute su Telegram; VESTA non la calcola. È comunque l'unico modo per passare
+da una direzione a una posizione, e costa quanto la telecamera più economica di
+questa pagina.
 
-Se invece le punti tutte nella stessa direzione, non guadagni un incrocio:
-guadagni solo altri occhi sullo stesso pezzo di bosco.
+Più telecamere orientate nella stessa direzione non forniscono un'intersezione:
+aumentano solo la copertura dello stesso settore.
 
 ---
 
-Fonti per modelli e prezzi (verifica il prezzo del giorno su Trovaprezzi):
+Fonti per modelli e prezzi (prezzo aggiornato su Trovaprezzi):
 Reolink [RLC-811A](https://reolink.com/product/rlc-811a/),
 [RLC-810A](https://reolink.com/product/rlc-810a/),
 [RLC-823A 16X](https://reolink.com/product/rlc-823a-16x/),

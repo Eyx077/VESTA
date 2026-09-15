@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 RADICE = Path(__file__).resolve().parent.parent
-CARTELLA = RADICE / "scatola-nera"
+CARTELLA = RADICE / "cronologia"
 
 TAGLIO_ESITO = 1600
 
@@ -171,7 +171,7 @@ def leggi(percorso: Path) -> Dict[str, Any]:
     }
 
 
-_CHIUSURE_FINTE = ("You've hit your session limit", "No response requested",
+_CHIUSURE_AUTOMATICHE = ("You've hit your session limit", "No response requested",
                    "[Request interrupted", "Ho raggiunto il mio limite di utilizzo")
 _FILE_TOCCATO = re.compile(r"^(?:file_path|notebook_path): (.+)$", re.MULTILINE)
 _PROVE = re.compile(r"(\d+) superate, (\d+) fallite")
@@ -217,7 +217,7 @@ def capitoli(sessione: Dict[str, Any]) -> List[Dict[str, Any]]:
         risposte = [e["testo"] for e in f["dopo"]
                     if e["genere"] == "messaggio" and e.get("chi") == "assistant"]
         piene = [r for r in risposte
-                 if len(r) > 60 and not r.startswith(_CHIUSURE_FINTE)]
+                 if len(r) > 60 and not r.startswith(_CHIUSURE_AUTOMATICHE)]
         risposte = piene or risposte
         istanti = [e["quando"] for e in f["dopo"] if e["quando"]] or [f["quando"]]
         capitoli_.append({
@@ -307,12 +307,12 @@ details.servizio summary{cursor:pointer;font-size:12px;color:var(--tenue)}
 .salta{font-size:11.5px;color:var(--tenue);text-decoration:none;white-space:nowrap}
 .salta:hover{color:var(--voce);text-decoration:underline}
 .chiesto{margin:6px 0 9px;font-size:15.5px;line-height:1.5}
-.segni{display:flex;flex-wrap:wrap;gap:6px}
-.segno{font-size:11.5px;font-family:var(--mono);padding:2px 8px;border-radius:20px;
+.indicatori{display:flex;flex-wrap:wrap;gap:6px}
+.indicatore{font-size:11.5px;font-family:var(--mono);padding:2px 8px;border-radius:20px;
   background:var(--carta-2);color:var(--tenue);border:1px solid var(--bordo)}
-.segno.bene{color:var(--voce);border-color:var(--voce)}
-.segno.male{color:#b3261e;border-color:#b3261e}
-@media (prefers-color-scheme:dark){.segno.male{color:#ff8a80;border-color:#ff8a80}}
+.indicatore.ok{color:var(--voce);border-color:var(--voce)}
+.indicatore.errore{color:#b3261e;border-color:#b3261e}
+@media (prefers-color-scheme:dark){.indicatore.errore{color:#ff8a80;border-color:#ff8a80}}
 .dettaglio{margin-top:7px;font-size:13px;color:var(--tenue);line-height:1.55}
 .dettaglio b{color:var(--testo);font-weight:600;letter-spacing:.04em;
   text-transform:uppercase;font-size:11px;margin-right:6px}
@@ -344,7 +344,7 @@ function applica(){
     el.hidden = !ok;
     if (ok) visti++;
   }
-  // Un'intestazione di giorno senza niente sotto e' rumore: sparisce con loro.
+  // Un'intestazione di giorno senza niente sotto è rumore: sparisce con loro.
   // Le due intestazioni di sezione (.sezione) racchiudono contenuto avvolto
   // in un div (.riepilogo) o punteggiato di sotto-intestazioni per data: per
   // loro si guarda dentro ogni fratello, senza fermarsi al primo giorno per
@@ -380,7 +380,7 @@ def _taglia(testo: Optional[str]) -> str:
         return testo
     resto = len(testo) - TAGLIO_ESITO
     return (testo[:TAGLIO_ESITO] +
-            f"\n\n[... altri {resto} caratteri, per intero in scatola-nera.json]")
+            f"\n\n[... altri {resto} caratteri, per intero in cronologia.json]")
 
 
 def _blocco_html(e: Dict[str, Any]) -> str:
@@ -438,32 +438,32 @@ def _plurale(n: int, uno: str, molti: str) -> str:
 
 
 def _capitolo_html(c: Dict[str, Any]) -> str:
-    segni = [f'<span class="segno">{_plurale(c["azioni"], "azione", "azioni")}</span>']
+    indicatori = [f'<span class="indicatore">{_plurale(c["azioni"], "azione", "azioni")}</span>']
     if c["falliti"]:
-        segni.append(f'<span class="segno male">'
-                     f'{_plurale(c["falliti"], "comando fallito", "comandi falliti")}</span>')
+        indicatori.append(f'<span class="indicatore errore">'
+                          f'{_plurale(c["falliti"], "comando fallito", "comandi falliti")}</span>')
     if c["file"]:
-        segni.append(f'<span class="segno">'
-                     f'{_plurale(len(c["file"]), "file toccato", "file toccati")}</span>')
+        indicatori.append(f'<span class="indicatore">'
+                          f'{_plurale(len(c["file"]), "file modificato", "file modificati")}</span>')
     if c["prove"]:
         superate, fallite = c["prove"]
-        classe = "male" if fallite else "bene"
-        segni.append(f'<span class="segno {classe}">prove {superate}/{superate + fallite}'
-                     f'</span>')
+        classe = "errore" if fallite else "ok"
+        indicatori.append(f'<span class="indicatore {classe}">prove {superate}/{superate + fallite}'
+                          f'</span>')
     for oggetto in c["commit"]:
-        segni.append(f'<span class="segno bene">commit</span>')
+        indicatori.append(f'<span class="indicatore ok">commit</span>')
         break
     durata = _durata(c["quando"], c["fino"])
     if durata:
-        segni.append(f'<span class="segno" title="tempo trascorso fra la richiesta '
-                     f'e l\'ultima azione, pause comprese">{durata}</span>')
+        indicatori.append(f'<span class="indicatore" title="tempo trascorso fra la richiesta '
+                          f'e l\'ultima azione, pause comprese">{durata}</span>')
 
     parti = [f'<div class="capitolo" data-genere="capitolo">',
              f'<div class="cap-testa"><span class="ora">{html.escape(_quando(c["quando"]))}'
              f'</span> <a class="salta" href="#{c["ancora"]}">vai al punto</a></div>',
              f'<div class="chiesto">{html.escape(_riassunto_richiesta(c["richiesta"], 600))}'
              f'</div>',
-             f'<div class="segni">{"".join(segni)}</div>']
+             f'<div class="indicatori">{"".join(indicatori)}</div>']
     if c["file"]:
         elenco = ", ".join(html.escape(Path(f).name) for f in c["file"][:12])
         se_altri = f" e altri {len(c['file']) - 12}" if len(c["file"]) > 12 else ""
@@ -472,7 +472,7 @@ def _capitolo_html(c: Dict[str, Any]) -> str:
         parti.append(f'<div class="dettaglio"><b>commit</b> '
                      f'{html.escape(oggetto)}</div>')
     if c["risposta"]:
-        parti.append(f'<div class="dettaglio"><b>com\'e\' finita</b> '
+        parti.append(f'<div class="dettaglio"><b>esito</b> '
                      f'{html.escape(_riassunto_richiesta(c["risposta"], 400))}</div>')
     parti.append("</div>")
     return "".join(parti)
@@ -498,11 +498,11 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
             f'&middot; {richieste} richieste &middot; {azioni} azioni</div>')
 
         if capi:
-            corpo.append('<div class="giorno sezione">Come e\' andata</div>')
+            corpo.append('<div class="giorno sezione">Riepilogo delle richieste</div>')
             corpo.append('<div class="riepilogo">')
             corpo.extend(_capitolo_html(c) for c in capi)
             corpo.append('</div>')
-            corpo.append('<div class="giorno sezione">La cronologia, per intero</div>')
+            corpo.append('<div class="giorno sezione">Cronologia completa</div>')
 
         ultimo = None
         for e in eventi:
@@ -522,10 +522,10 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
     pagina = f"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Scatola Nera -- Project VESTA</title>
+<title>Cronologia dello sviluppo di VESTA</title>
 <style>{_STILE}</style></head><body>
 <header>
-  <h1>Scatola Nera<span>Project VESTA &middot; {len(archivio)} sessioni &middot;
+  <h1>Cronologia dello sviluppo<span>VESTA &middot; {len(archivio)} sessioni &middot;
   {tot_messaggi} messaggi &middot; {tot_azioni} azioni &middot;
   generata il {datetime.now():%d/%m/%Y %H:%M}</span></h1>
   <div class="barra">
@@ -540,34 +540,34 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
 {chr(10).join(corpo)}
 </main>
 <footer>
-  <p><b>Che cos'e'.</b> Il registratore di bordo di VESTA: tutto quello che e'
-  stato chiesto, risposto ed eseguito mentre il progetto veniva costruito. Il
-  codice dice cosa fa VESTA; questo dice <b>perche' e' fatta cosi'</b>.</p>
-  <p><b>Come e' andata.</b> In cima, un riquadro per ogni cosa chiesta da una
-  persona: quante azioni sono seguite, quanti comandi sono falliti, quali file
-  sono stati toccati, che numero hanno dato le prove, se ne e' uscito un commit.
-  Quei conti sono presi <b>dai fatti registrati</b>, non da come li ho
-  raccontati io: se una cosa e' fallita, li' si vede lo stesso. Il tempo indicato
-  e' quello trascorso, pause comprese, non quello lavorato.</p>
-  <p><b>Le due tracce.</b> I <i>messaggi</i> sono il registratore delle voci: le
-  decisioni. Le <i>azioni</i> sono il registratore dei dati di volo: ogni comando
-  con i suoi parametri e il suo esito, per rispondere a "questa cosa e' stata
-  provata davvero?". I <i>ragionamenti</i> sono spenti di serie perche' sono
-  lunghi; la spunta in alto li accende. Le <i>voci di servizio</i> sono quello
-  che il programma si e' infilato da solo nella conversazione &mdash; notifiche,
-  riassunti automatici, comandi barra &mdash; tenute da parte perche' non le ha
-  scritte nessuno.</p>
+  <p><b>Contenuto.</b> La cronologia dello sviluppo di VESTA: tutte le richieste,
+  le risposte e le operazioni eseguite durante la costruzione del progetto. Il
+  codice descrive cosa fa VESTA; questa pagina documenta <b>perché è fatta
+  così</b>.</p>
+  <p><b>Riepilogo delle richieste.</b> In cima, un riquadro per ogni richiesta:
+  numero di operazioni eseguite, comandi non riusciti, file modificati, esito
+  delle prove ed eventuale commit. I conteggi derivano <b>dagli eventi
+  registrati</b>, non dalla loro descrizione: un errore resta visibile in ogni
+  caso. Il tempo indicato è quello trascorso, pause comprese.</p>
+  <p><b>Tipi di voce.</b> I <i>messaggi</i> contengono le decisioni. Le
+  <i>azioni</i> riportano ogni comando con i suoi parametri e il suo esito, per
+  verificare che una modifica sia stata effettivamente provata. I
+  <i>ragionamenti</i> sono nascosti per impostazione predefinita perché sono
+  lunghi; il filtro in alto li mostra. Le <i>voci di servizio</i> sono gli
+  elementi inseriti automaticamente nella sessione &mdash; notifiche, riassunti
+  automatici, comandi &mdash; tenuti separati perché non scritti da una
+  persona.</p>
   <p><b>Password e token</b> sono mascherati prima della scrittura. La cartella
-  resta comunque fuori da git, come <code>config.json</code>.</p>
-  <p><b>Cosa non c'e'.</b> Le schermate e le immagini restituite dai comandi
-  compaiono come <code>[immagine]</code>: erano dieci megabyte di dati binari
-  travestiti da testo, illeggibili sia qui sia nel JSON. Il testo invece c'e'
-  tutto: quello che in questa pagina e' tagliato sta intero in
-  <code>scatola-nera.json</code>.</p>
-  <p><b>Si rigenera</b> con <code>vesta.py scatola</code>, che registra la
-  conversazione in corso. Per rivedere anche quelle vecchie:
-  <code>vesta.py scatola --tutte</code>. Non si aggiorna da sola: e' una
-  fotografia del momento in cui e' stata fatta.</p>
+  resta comunque esclusa da git, come <code>config.json</code>.</p>
+  <p><b>Esclusioni.</b> Le schermate e le immagini restituite dai comandi
+  compaiono come <code>[immagine]</code>: occupavano dieci megabyte di dati
+  binari codificati come testo, illeggibili sia qui sia nel JSON. Il testo è
+  invece completo: quanto in questa pagina è troncato si trova per intero in
+  <code>cronologia.json</code>.</p>
+  <p><b>Aggiornamento.</b> <code>vesta.py cronologia</code> rigenera la pagina
+  per la sessione in corso; <code>vesta.py cronologia --tutte</code> include
+  anche le sessioni precedenti. La pagina non si aggiorna automaticamente:
+  rappresenta lo stato al momento della generazione.</p>
 </footer>
 <script>{_SCRIPT}</script>
 </body></html>
@@ -592,24 +592,23 @@ def genera(senza_esiti: bool = False, apri: bool = False,
     if not trovate and quale:
         print()
         print(f"  Nessuna sessione che cominci per '{quale}'.")
-        print(f"  Cercavo in: {cartella}")
+        print(f"  Cartella cercata: {cartella}")
         print()
         return 1
     if not trovate:
         print()
-        print("  Nessuna trascrizione da registrare.")
+        print("  Nessuna sessione da registrare.")
         print()
-        print(f"  Cercavo in: {cartella}")
-        print("  E' la cartella dove Claude Code tiene le conversazioni di questo")
-        print("  progetto. Se hai lavorato da un'altra cartella, la scatola nera")
-        print("  di quel lavoro sta li', non qui.")
+        print(f"  Cartella cercata: {cartella}")
+        print("  È la cartella in cui Claude Code conserva le sessioni di questo")
+        print("  progetto. Le sessioni avviate da un'altra cartella si trovano lì.")
         print()
         return 1
 
     CARTELLA.mkdir(parents=True, exist_ok=True)
     print()
-    quali = "tutte le sessioni" if tutte else "la conversazione in corso"
-    print(f"  Leggo {quali} ({len(trovate)}) da {cartella}")
+    quali = "tutte le sessioni" if tutte else "la sessione in corso"
+    print(f"  Lettura di {quali} ({len(trovate)}) da {cartella}")
 
     archivio = []
     for f in trovate:
@@ -625,18 +624,18 @@ def genera(senza_esiti: bool = False, apri: bool = False,
                   if s["righe_illeggibili"] else "")
         print(f"    {s['id'][:8]}  {richieste:4d} richieste  {azioni:5d} azioni{avviso}")
 
-    pagina = scrivi_html(archivio, CARTELLA / "scatola-nera.html")
-    dati = CARTELLA / "scatola-nera.json"
+    pagina = scrivi_html(archivio, CARTELLA / "cronologia.html")
+    dati = CARTELLA / "cronologia.json"
     dati.write_text(json.dumps(archivio, ensure_ascii=False, indent=1), encoding="utf-8")
 
     print()
-    print("  Scatola nera scritta.")
+    print("  Cronologia scritta.")
     print()
-    print(f"    da leggere    {pagina}  ({pagina.stat().st_size / 1_048_576:.1f} MB)")
-    print(f"    da consultare {dati}  ({dati.stat().st_size / 1_048_576:.1f} MB)")
+    print(f"    pagina  {pagina}  ({pagina.stat().st_size / 1_048_576:.1f} MB)")
+    print(f"    dati    {dati}  ({dati.stat().st_size / 1_048_576:.1f} MB)")
     print()
-    print("  Sta dentro la cartella di VESTA: chi copia la cartella si porta")
-    print("  dietro anche il perche' di ogni scelta, non solo il codice.")
+    print("  Si trova nella cartella di VESTA: chi copia la cartella conserva")
+    print("  anche le motivazioni di ogni scelta, non solo il codice.")
     print()
 
     if apri:
@@ -646,15 +645,15 @@ def genera(senza_esiti: bool = False, apri: bool = False,
 
 def main(resto: list) -> int:
     p = argparse.ArgumentParser(
-        prog="vesta.py scatola",
-        description="Il registratore di bordo: messaggi, comandi ed esiti")
-    p.add_argument("--apri", action="store_true", help="aprila nel browser")
+        prog="vesta.py cronologia",
+        description="Cronologia dello sviluppo: richieste, comandi ed esiti")
+    p.add_argument("--apri", action="store_true", help="apre la pagina nel browser")
     p.add_argument("--senza-esiti", action="store_true",
-                   help="solo decisioni e comandi, senza l'output: molto piu' leggera")
+                   help="solo richieste e comandi, senza output: file molto più leggero")
     p.add_argument("--tutte", action="store_true",
-                   help="tutte le conversazioni del progetto, non solo quella in corso")
+                   help="tutte le sessioni del progetto, non solo quella in corso")
     p.add_argument("--sessione", metavar="ID",
-                   help="una conversazione precisa (bastano le prime lettere del suo id)")
+                   help="una sessione specifica (sono sufficienti le prime lettere dell'id)")
     args = p.parse_args(resto)
     return genera(senza_esiti=args.senza_esiti, apri=args.apri,
                   tutte=args.tutte, quale=args.sessione)

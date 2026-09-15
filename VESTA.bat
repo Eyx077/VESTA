@@ -1,29 +1,24 @@
 @echo off
 chcp 65001 >nul
-title Project VESTA
+title VESTA
 cd /d "%~dp0"
 
 rem ============================================================================
-rem  Project VESTA - l'unico file da aprire.
+rem  VESTA - menu di avvio da sorgente.
 rem
-rem  Prima ce n'erano sette. Chi doveva usare VESTA in sede doveva sapere
-rem  QUALE cliccare, e non era mai ovvio. Adesso si apre questo e si sceglie
-rem  un numero.
-rem
-rem  DUE REGOLE PER CHI TOCCA QUESTO FILE
-rem  1. Va salvato con fine riga CRLF (Windows). Con i fine riga Unix cmd
-rem     spezza i blocchi fra parentesi ed esegue pezzi di riga come comandi.
-rem  2. Solo caratteri ASCII qui dentro. Niente accenti, niente trattini
-rem     lunghi, niente caratteri di disegno: il parser di cmd li taglia a
-rem     meta' e il file smette di funzionare in modi incomprensibili.
-rem     (L'italiano con gli accenti va bene nell'output di Python, non qui.)
+rem  REGOLE PER CHI MODIFICA QUESTO FILE
+rem  1. Fine riga CRLF. Con i fine riga LF cmd spezza i blocchi fra parentesi
+rem     ed esegue frammenti di riga come comandi.
+rem  2. Solo caratteri ASCII. Con lettere accentate, trattini lunghi o
+rem     caratteri di disegno il parser di cmd tronca le righe e il file smette
+rem     di funzionare senza un errore comprensibile. Gli accenti vanno
+rem     nell'output di Python.
 rem ============================================================================
 
-rem --- trova un Python vero ---------------------------------------------------
-rem  Su Windows 'python' sul PATH e' spesso lo stub del Microsoft Store: un file
-rem  da zero byte che risponde a 'where python' ma non esegue niente e apre lo
-rem  Store. Va riconosciuto ed escluso, altrimenti ogni comando fallisce con un
-rem  errore che non spiega nulla.
+rem --- ricerca dell'interprete Python ----------------------------------------
+rem  Su Windows 'python' nel PATH e' spesso l'alias del Microsoft Store: risponde
+rem  a 'where python' ma non esegue nulla e apre lo Store. Va escluso, altrimenti
+rem  ogni comando fallisce con un errore che non indica la causa.
 set "PYEXE="
 where py >nul 2>nul
 if not errorlevel 1 (
@@ -38,17 +33,17 @@ if not defined PYEXE (
 )
 if not defined PYEXE (
     echo.
-    echo   [!] Python non trovato, oppure sul PATH c'e' solo lo stub del
-    echo       Microsoft Store, che non conta: risponde ma non esegue nulla.
+    echo   [!] Python non trovato. Nel PATH c'e' solo l'alias del Microsoft
+    echo       Store, oppure nessun interprete.
     echo.
-    echo       Installalo da python.org spuntando "Add Python to PATH",
-    echo       oppure da un terminale:  winget install Python.Python.3.12
+    echo       Installare Python da python.org selezionando "Add Python to PATH",
+    echo       oppure da terminale:  winget install Python.Python.3.12
     echo.
     pause
     exit /b 1
 )
 
-rem --- se sono stati passati argomenti, si va diretti -------------------------
+rem --- con argomenti il menu non compare ----------------------------------------
 if not "%~1"=="" (
     %PYEXE% vesta.py %*
     exit /b %errorlevel%
@@ -58,7 +53,7 @@ if not "%~1"=="" (
 cls
 echo.
 echo   ============================================================
-echo     PROJECT VESTA - rilevamento precoce di incendi boschivi
+echo     VESTA - rilevamento precoce di incendi boschivi
 echo   ============================================================
 echo.
 echo     SORVEGLIANZA
@@ -66,39 +61,37 @@ echo       1.  Avvia VESTA
 echo       2.  Dimostrazione
 echo.
 echo     PREPARAZIONE
-echo       3.  Installa o aggiorna
+echo       3.  Installa o aggiorna le dipendenze
 echo       4.  Scarica i pesi del modello
-echo       5.  Scarica gli incendi veri per la dimostrazione
-echo       6.  Avvio automatico: che riparta da sola dopo un blackout
+echo       5.  Scarica gli incendi reali per la dimostrazione
+echo       6.  Avvio automatico all'accesso a Windows
 echo.
-echo       7.  Diagnostica: cosa c'e' e cosa manca
+echo       7.  Diagnostica
 echo.
 echo     0.  Esci
 echo.
 set "SCELTA="
-set /p "SCELTA=  Scegli e premi Invio:  "
+set /p "SCELTA=  Scelta:  "
 
 if "%SCELTA%"=="1" ( %PYEXE% vesta.py avvia & goto fine )
 if "%SCELTA%"=="2" goto dimostrazione
 if "%SCELTA%"=="3" ( %PYEXE% vesta.py installa & goto fine )
-if "%SCELTA%"=="4" ( %PYEXE% vesta.py dati --scarica & goto fine )
-if "%SCELTA%"=="5" ( %PYEXE% vesta.py dati --figlib & goto fine )
-if "%SCELTA%"=="6" goto avvioauto
+if "%SCELTA%"=="4" ( %PYEXE% vesta.py scarica --pesi & goto fine )
+if "%SCELTA%"=="5" ( %PYEXE% vesta.py scarica --figlib & goto fine )
+if "%SCELTA%"=="6" goto avvioautomatico
 if "%SCELTA%"=="7" ( %PYEXE% vesta.py diagnostica & goto fine )
 if "%SCELTA%"=="0" exit /b 0
 goto menu
 
 rem --- dimostrazione ---------------------------------------------------------
-rem Rigioca un incendio vero della raccolta FIgLib (HPWREN / UC San Diego)
-rem alla stessa cadenza della telecamera, un fotogramma al minuto, ma con il
-rem tempo accelerato: ottanta minuti d'incendio stanno in poco piu' di un
-rem minuto reale, cioe' dentro una riunione.
+rem Riproduce un incendio reale della raccolta FIgLib (HPWREN / UC San Diego),
+rem un fotogramma per ogni minuto registrato.
 :dimostrazione
 echo.
 %PYEXE% vesta.py dimostra --elenco
-echo   Invio = il primo della lista.
+echo   Invio: la prima sequenza dell'elenco.
 set "SEQ="
-set /p "SEQ=  Quale incendio:  "
+set /p "SEQ=  Sequenza:  "
 if "%SEQ%"=="" (
     %PYEXE% vesta.py dimostra
 ) else (
@@ -108,19 +101,19 @@ goto fine
 
 
 rem --- avvio automatico ------------------------------------------------------
-rem Prima dice com'e' adesso, poi chiede. Si usa una volta sola, ma chi riapre
-rem la voce per curiosita' non deve rischiare di disinstallarlo premendo Invio.
-:avvioauto
+rem Mostra lo stato attuale prima di chiedere: premere Invio non deve rimuovere
+rem un'attivita' pianificata gia' installata.
+:avvioautomatico
 echo.
-%PYEXE% vesta.py avvio
-echo     1.  Installa: VESTA parte da sola trenta secondi dopo l'accesso
-echo     2.  Togli: torna a partire solo a mano
-echo     Invio per lasciare le cose come stanno.
+%PYEXE% vesta.py avvio-automatico
+echo     1.  Installa: VESTA si avvia trenta secondi dopo l'accesso a Windows
+echo     2.  Rimuovi: VESTA va avviata manualmente
+echo     Invio: nessuna modifica.
 echo.
 set "AA="
-set /p "AA=  Scegli:  "
-if "%AA%"=="1" %PYEXE% vesta.py avvio --installa
-if "%AA%"=="2" %PYEXE% vesta.py avvio --rimuovi
+set /p "AA=  Scelta:  "
+if "%AA%"=="1" %PYEXE% vesta.py avvio-automatico --installa
+if "%AA%"=="2" %PYEXE% vesta.py avvio-automatico --rimuovi
 goto fine
 
 

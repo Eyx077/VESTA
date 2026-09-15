@@ -21,7 +21,7 @@ from vesta import config as cfgmod
 from vesta.config import Config
 from vesta.motore import percorso_pesi_configurati
 from vesta.rilevatori import costruisci_rilevatore
-from vesta.temporale import MascheraStatica, PipelineTemporale, RilevatoreATile
+from vesta.temporale import ZoneEscluse, PipelineTemporale, RilevatoreATasselli
 
 ESTENSIONI = {".jpg", ".jpeg", ".png", ".bmp"}
 
@@ -47,33 +47,33 @@ def ignizione_dal_nome(cartella: Path) -> Optional[int]:
     return migliore
 
 
-def rigioca(cartella: Path, rilevatore, config: Config) -> List[dict]:
+def riproduci(cartella: Path, rilevatore, config: Config) -> List[dict]:
     pipeline = PipelineTemporale(
-        soglia_modello_a=config.soglia_modello_a,
-        soglia_verifica=config.soglia_verifica_b,
+        soglia_rilevamento=config.soglia_rilevamento,
+        soglia_verifica=config.soglia_verifica,
         k=config.persistenza_k, n=config.persistenza_n,
-        maschera=MascheraStatica(config.telecamere[0].zone_ignorate),
-        fov_gradi=config.telecamere[0].fov_gradi,
+        zone_escluse=ZoneEscluse(config.telecamere[0].zone_escluse),
+        campo_visivo_gradi=config.telecamere[0].campo_visivo_gradi,
         azimut_centro=config.telecamere[0].azimut_centro,
-        lato_analisi=config.lato_analisi_effettivo(),
+        larghezza_analisi=config.larghezza_analisi_effettiva(),
     )
     t0 = datetime(2026, 1, 1, 0, 0, 0)
     esiti = []
-    cooldown_fino: Optional[datetime] = None
+    pausa_allerte_fino: Optional[datetime] = None
     for minuto, percorso in enumerate(_immagini(cartella)):
         frame = cv2.imread(str(percorso))
         if frame is None:
             continue
         adesso = t0 + timedelta(minutes=minuto)
         risultato = rilevatore.analizza(frame)
-        e = pipeline.passo(adesso, frame, risultato)
+        e = pipeline.elabora(adesso, frame, risultato)
         e["minuto"] = minuto
         e["file"] = percorso.name
-        if e["allerta"] and cooldown_fino and adesso < cooldown_fino:
+        if e["allerta"] and pausa_allerte_fino and adesso < pausa_allerte_fino:
             e["allerta"] = False
-            e["stato"] = "in_cooldown"
+            e["stato"] = "in_pausa"
         elif e["allerta"]:
-            cooldown_fino = adesso + timedelta(minutes=config.cooldown_minuti)
+            pausa_allerte_fino = adesso + timedelta(minutes=config.pausa_allerte_minuti)
         esiti.append(e)
     return esiti
 
@@ -87,7 +87,7 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
         "allerte": len(allerte),
         "minuti_allerta": [e["minuto"] for e in allerte],
         "scartati_fermo": sum(1 for e in esiti if e["stato"] == "oggetto_fermo"),
-        "scartati_da_B": sum(1 for e in esiti if e["stato"] == "scartato_da_B"),
+        "scartati_verifica": sum(1 for e in esiti if e["stato"] == "scartato_verifica"),
         "confermati": sum(1 for e in esiti if e.get("conteggio")),
     }
     if ignizione is None:
@@ -107,12 +107,12 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
 
 def _verdetto_incendio(ritardo: Optional[int]) -> str:
     if ritardo is None:
-        return "NON RILEVATO — inaccettabile: abbassa la soglia A o K"
+        return "NON RILEVATO: inaccettabile, abbassare la soglia di rilevamento o K"
     if ritardo <= 5:
-        return f"ottimo — allerta {ritardo} min dopo l'ignizione"
+        return f"ottimo: allerta {ritardo} min dopo l'ignizione"
     if ritardo <= 12:
-        return f"accettabile — {ritardo} min: in linea con i sistemi in esercizio"
-    return f"lento — {ritardo} min: rischi che l'incendio sia gia' grande"
+        return f"accettabile: {ritardo} min, in linea con i sistemi in esercizio"
+    return f"lento: {ritardo} min, l'incendio potrebbe essere già esteso"
 
 
 def _verdetto_negativo(al_giorno: Optional[float]) -> str:
@@ -121,43 +121,45 @@ def _verdetto_negativo(al_giorno: Optional[float]) -> str:
     if al_giorno == 0:
         return "nessun falso allarme sulla sequenza"
     if al_giorno <= 1:
-        return f"{al_giorno}/giorno — sostenibile"
+        return f"{al_giorno}/giorno: sostenibile"
     if al_giorno <= 3:
-        return f"{al_giorno}/giorno — fastidioso: alza K o la soglia B"
-    return f"{al_giorno}/giorno — insostenibile, la squadra ignorera' le notifiche"
+        return f"{al_giorno}/giorno: eccessivo, alzare K o la soglia della verifica"
+    return f"{al_giorno}/giorno: insostenibile, la squadra finirebbe per ignorare le notifiche"
 
 
 def griglia(cartella_incendio: Path, cartella_negativo: Path, config: Config,
             rilevatore, ignizione: Optional[int] = None) -> List[dict]:
     righe = []
-    for k, n, soglia_b in itertools.product((2, 3, 4), (5, 10, 15), (0.45, 0.55, 0.65)):
+    for k, n, soglia_verifica in itertools.product((2, 3, 4), (5, 10, 15), (0.45, 0.55, 0.65)):
         prova = replace(config, telecamere=deepcopy(config.telecamere),
-                        persistenza_k=k, persistenza_n=n, soglia_verifica_b=soglia_b)
-        inc = misura(rigioca(cartella_incendio, rilevatore, prova), ignizione)
-        neg = misura(rigioca(cartella_negativo, rilevatore, prova), None)
+                        persistenza_k=k, persistenza_n=n, soglia_verifica=soglia_verifica)
+        incendio = misura(riproduci(cartella_incendio, rilevatore, prova), ignizione)
+        negativo = misura(riproduci(cartella_negativo, rilevatore, prova), None)
         righe.append({
-            "K": k, "N": n, "soglia_B": soglia_b,
-            "ritardo_min": inc.get("ritardo_minuti"),
-            "falsi_al_giorno": neg.get("falsi_allarmi_al_giorno"),
+            "K": k, "N": n, "soglia_verifica": soglia_verifica,
+            "ritardo_min": incendio.get("ritardo_minuti"),
+            "falsi_al_giorno": negativo.get("falsi_allarmi_al_giorno"),
         })
-    print("\n   K    N   soglia B   ritardo   falsi/giorno")
+    print("\n   K    N   verifica   ritardo   falsi/giorno")
     print("  " + "-" * 48)
     for r in righe:
         ritardo = "MAI" if r["ritardo_min"] is None else f"{r['ritardo_min']} min"
-        print(f"   {r['K']}   {r['N']:>3}     {r['soglia_B']:.2f}     {ritardo:>7}   {r['falsi_al_giorno']}")
-    print("\n  Scegli la riga con il ritardo piu' basso fra quelle sotto 1 falso/giorno.\n")
+        print(f"   {r['K']}   {r['N']:>3}     {r['soglia_verifica']:.2f}     {ritardo:>7}   {r['falsi_al_giorno']}")
+    print("\n  Scegliere la riga con il ritardo minore fra quelle sotto 1 falso allarme al giorno.\n")
     return righe
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Misura ritardo di rilevazione e falsi allarmi")
-    p.add_argument("--incendio", help="cartella con una sequenza che contiene un incendio")
+    p = argparse.ArgumentParser(prog="vesta.py collauda",
+                                description="Misura il ritardo di rilevamento e i falsi allarmi")
+    p.add_argument("--incendio", help="cartella di una sequenza che contiene un incendio")
     p.add_argument("--ignizione", default=None,
-                   help="a quale fotogramma inizia l'incendio; 'auto' lo deduce "
-                        "dal nome dei file (convenzione FIgLib: _+00000)")
-    p.add_argument("--negativo", help="cartella con una sequenza senza incendi")
-    p.add_argument("--griglia", action="store_true", help="prova diverse K e soglie B")
-    p.add_argument("--json", metavar="FILE", help="salva i risultati")
+                   help="fotogramma in cui inizia l'incendio; 'auto' lo deduce "
+                        "dai nomi dei file (convenzione FIgLib: _+00000)")
+    p.add_argument("--negativo", help="cartella di una sequenza senza incendi")
+    p.add_argument("--griglia", action="store_true",
+                   help="prova diverse combinazioni di K, N e soglia della verifica")
+    p.add_argument("--json", metavar="FILE", help="file JSON in cui salvare i risultati")
     args = p.parse_args(argv)
 
     if not (args.incendio or args.negativo):
@@ -171,7 +173,7 @@ def main(argv=None) -> int:
         print()
         if args.ignizione is None:
             print("  [!] i nomi dei file non seguono la convenzione FIgLib "
-                  "(_+00000): misuro senza ignizione.")
+                  "(_+00000): misura senza ignizione.")
         else:
             print(f"  ignizione dedotta dal nome dei file: "
                   f"fotogramma {args.ignizione}")
@@ -179,13 +181,13 @@ def main(argv=None) -> int:
     elif args.ignizione is not None:
         args.ignizione = int(args.ignizione)
 
-    cfgmod.prepara_cartelle()
+    cfgmod.crea_cartelle()
     config = Config.carica()
     base = costruisci_rilevatore(config, percorso_pesi_configurati(config))
     base.carica()
-    rilevatore = RilevatoreATile(base, lato=config.tile_lato) if config.tiling else base
-    if "FINTO" in getattr(rilevatore, "nome", ""):
-        print("\n  ATTENZIONE: stai collaudando con il modello finto. I numeri non valgono.\n")
+    rilevatore = RilevatoreATasselli(base, lato=config.lato_tassello) if config.analisi_a_tasselli else base
+    if getattr(rilevatore, "simulato", False):
+        print("\n  ATTENZIONE: collaudo con il rilevatore simulato. I risultati non sono validi.\n")
 
     risultati = {}
     if args.griglia and args.incendio and args.negativo:
@@ -193,7 +195,7 @@ def main(argv=None) -> int:
                                        config, rilevatore, args.ignizione)
     else:
         if args.incendio:
-            r = misura(rigioca(Path(args.incendio), rilevatore, config), args.ignizione)
+            r = misura(riproduci(Path(args.incendio), rilevatore, config), args.ignizione)
             risultati["incendio"] = r
             print(f"\n  SEQUENZA CON INCENDIO ({args.incendio})")
             print(f"    fotogrammi        {r['fotogrammi']}")
@@ -203,9 +205,9 @@ def main(argv=None) -> int:
             print(f"    minuti d'allerta  {r['minuti_allerta'][:10]}")
             print(f"    -> {r['verdetto']}")
         if args.negativo:
-            r = misura(rigioca(Path(args.negativo), rilevatore, config), None)
+            r = misura(riproduci(Path(args.negativo), rilevatore, config), None)
             risultati["negativo"] = r
-            print(f"\n  SEQUENZA TRANQUILLA ({args.negativo})")
+            print(f"\n  SEQUENZA SENZA INCENDIO ({args.negativo})")
             print(f"    fotogrammi        {r['fotogrammi']}  ({r['ore_simulate']} ore)")
             print(f"    falsi allarmi     {r['allerte']}")
             print(f"    -> {r['verdetto']}")

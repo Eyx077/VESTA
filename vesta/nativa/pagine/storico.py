@@ -12,12 +12,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from ..lavoro import ComandoWorker
+from ..esecutore import EsecutoreComando
 from ..stile import S1, S2, S3, S4, S5, Palette, applica_ombra
 from ..widget.colonna import Colonna
 from ..widget.tabella_eventi import COLONNA_TELECAMERA, COLONNE, ModelloEventi
 from ... import config as cfgmod
-from ...config import FILE_LOG, maschera_credenziali_ovunque
+from ...config import FILE_LOG, maschera_credenziali_nel_testo
 from ...motore import Supervisore
 
 PERIODO_AGGIORNAMENTO_MS = 3000
@@ -29,13 +29,13 @@ def _diagnostica_completa(motore=None) -> Dict[str, Any]:
     # config.json rotto riscrivendolo, e una pagina che voleva solo guardare non
     # deve toccare la configurazione della postazione
     d = cfgmod.diagnostica(getattr(motore, "config", None))
-    # il rilevatore che gira DAVVERO, non quello che la config farebbe caricare:
-    # se i pesi spariscono dopo l'avvio il motore ripiega sul finto, e un
-    # pannello che intanto nomina un .onnx direbbe che VESTA sorveglia
+    # il rilevatore effettivamente in esecuzione, non quello che la config farebbe
+    # caricare: se i pesi spariscono dopo l'avvio il motore passa al rilevatore
+    # simulato, e un pannello che intanto nomina un .onnx direbbe che VESTA sorveglia
     rilevatore = getattr(motore, "rilevatore", None)
     if rilevatore is not None:
         d["modello_in_uso"] = getattr(rilevatore, "nome", "?")
-        d["finto"] = "FINTO" in str(getattr(rilevatore, "nome", ""))
+        d["simulato"] = bool(getattr(rilevatore, "simulato", False))
     d["cartella_dati"] = str(cfgmod.CARTELLA_DATI)
     d["pesi_trovati"] = [str(p.relative_to(cfgmod.CARTELLA_PESI))
                          for p in sorted(cfgmod.CARTELLA_PESI.glob("**/*"))
@@ -45,23 +45,23 @@ def _diagnostica_completa(motore=None) -> Dict[str, Any]:
 
 def _leggi_registro(righe: int = 200) -> List[str]:
     if not FILE_LOG.exists():
-        return ["il registro non e' ancora stato creato"]
+        return ["il registro non è ancora stato creato"]
     testo = FILE_LOG.read_text(encoding="utf-8", errors="replace")
     ultime = testo.splitlines()[-righe:]
-    return [maschera_credenziali_ovunque(r) for r in ultime] or ["il registro e' vuoto"]
+    return [maschera_credenziali_nel_testo(r) for r in ultime] or ["il registro è vuoto"]
 
 
-class _Kpi(QFrame):
+class _IndicatoreRiepilogo(QFrame):
     def __init__(self, etichetta: str, parent=None) -> None:
         super().__init__(parent)
-        self.setObjectName("CardIncassata")
+        self.setObjectName("CardInterna")
         disposizione = QVBoxLayout(self)
         disposizione.setContentsMargins(S4, S3, S4, S3)
         disposizione.setSpacing(S1)
         self._valore = QLabel("—", self)
         self._valore.setObjectName("CardValore")
         nome = QLabel(etichetta, self)
-        nome.setObjectName("CardSotto")
+        nome.setObjectName("CardDescrizione")
         nome.setWordWrap(True)
         disposizione.addWidget(self._valore)
         disposizione.addWidget(nome)
@@ -87,15 +87,15 @@ class PaginaStorico(QWidget):
         radice = colonna.disposizione
 
         pannello_misure = self._pannello("Misure", "ultimi 7 giorni")
-        riga_kpi = QHBoxLayout()
-        riga_kpi.setSpacing(S3)
-        self._kpi_cicli = _Kpi("fotogrammi analizzati")
-        self._kpi_allerte = _Kpi("allerte inviate")
-        self._kpi_algiorno = _Kpi("allerte al giorno")
-        self._kpi_scartati = _Kpi("fermate dalla verifica fisica")
-        for kpi in (self._kpi_cicli, self._kpi_allerte, self._kpi_algiorno, self._kpi_scartati):
-            riga_kpi.addWidget(kpi, 1)
-        pannello_misure.layout().addLayout(riga_kpi)
+        riga_indicatori = QHBoxLayout()
+        riga_indicatori.setSpacing(S3)
+        self._ind_cicli = _IndicatoreRiepilogo("fotogrammi analizzati")
+        self._ind_allerte = _IndicatoreRiepilogo("allerte inviate")
+        self._ind_al_giorno = _IndicatoreRiepilogo("allerte al giorno")
+        self._ind_scartati = _IndicatoreRiepilogo("scartati dalla verifica temporale")
+        for indicatore in (self._ind_cicli, self._ind_allerte, self._ind_al_giorno, self._ind_scartati):
+            riga_indicatori.addWidget(indicatore, 1)
+        pannello_misure.layout().addLayout(riga_indicatori)
         radice.addWidget(pannello_misure)
 
         self._solo_allerte = QCheckBox("solo allerte")
@@ -108,7 +108,7 @@ class PaginaStorico(QWidget):
         riga_filtri.setSpacing(S3)
         riga_filtri.addWidget(self._scelta_telecamera)
         riga_filtri.addWidget(self._solo_allerte)
-        pannello_eventi = self._pannello("Flusso eventi", "", extra=filtri)
+        pannello_eventi = self._pannello("Eventi", "", extra=filtri)
 
         self._modello_eventi = ModelloEventi(palette)
         self._tabella = QTableView()
@@ -141,10 +141,10 @@ class PaginaStorico(QWidget):
         pannello_registro = self._pannello("Registro", "")
         riga_registro = QHBoxLayout()
         riga_registro.addWidget(QLabel(
-            "Quello che VESTA scrive quando qualcosa non va. Le password della "
-            "telecamera non ci finiscono.", objectName="SezioneNota"), 1)
+            "Messaggi di funzionamento e di errore di VESTA. Le password delle "
+            "telecamere vengono mascherate.", objectName="SezioneNota"), 1)
         self._btn_log = QPushButton("Mostra le ultime righe")
-        self._btn_log.setObjectName("Piccolo")
+        self._btn_log.setObjectName("PulsantePiccolo")
         riga_registro.addWidget(self._btn_log)
         pannello_registro.layout().addLayout(riga_registro)
         self._registro = QPlainTextEdit()
@@ -157,7 +157,7 @@ class PaginaStorico(QWidget):
         radice.addWidget(pannello_registro)
 
         self._tabella.setColumnHidden(COLONNA_TELECAMERA, True)
-        self._telecamere_viste: List[str] = []
+        self._telecamere_registrate: List[str] = []
 
         self._solo_allerte.toggled.connect(lambda _: self._aggiorna_eventi())
         self._scelta_telecamera.currentIndexChanged.connect(lambda _: self._aggiorna_eventi())
@@ -177,22 +177,22 @@ class PaginaStorico(QWidget):
         disposizione = QVBoxLayout(riquadro)
         disposizione.setContentsMargins(S5, S4, S5, S4)
         disposizione.setSpacing(S3)
-        testa = QHBoxLayout()
-        testa.addWidget(QLabel(titolo, objectName="SezioneTitolo"))
-        testa.addStretch(1)
+        intestazione = QHBoxLayout()
+        intestazione.addWidget(QLabel(titolo, objectName="SezioneTitolo"))
+        intestazione.addStretch(1)
         if nota:
-            testa.addWidget(QLabel(nota, objectName="SezioneNota"))
+            intestazione.addWidget(QLabel(nota, objectName="SezioneNota"))
         if extra is not None:
-            testa.addWidget(extra)
-        disposizione.addLayout(testa)
+            intestazione.addWidget(extra)
+        disposizione.addLayout(intestazione)
         return riquadro
 
 
     def showEvent(self, evento) -> None:
         super().showEvent(evento)
         self._aggiorna_tutto()
-        # non nel timer da tre secondi: costa un giro di CARTELLA_PESI, e la
-        # riga dice cosa gira adesso, che cambia solo riavviando il motore
+        # non nel timer da tre secondi: costa una scansione di CARTELLA_PESI, e la
+        # riga mostra il modello in uso, che cambia solo riavviando il motore
         self._aggiorna_diagnostica()
         self._timer.start()
 
@@ -206,39 +206,39 @@ class PaginaStorico(QWidget):
 
 
     def _aggiorna_tutto(self) -> None:
-        self._aggiorna_kpi()
+        self._aggiorna_indicatori()
         self._aggiorna_telecamere()
         self._aggiorna_eventi()
 
     def _aggiorna_telecamere(self) -> None:
         try:
-            viste = self._motore.storico.telecamere_viste()
+            registrate = self._motore.storico.telecamere_registrate()
         except Exception:
             return
-        if viste == self._telecamere_viste:
+        if registrate == self._telecamere_registrate:
             return
-        self._telecamere_viste = viste
+        self._telecamere_registrate = registrate
         scelta = self._scelta_telecamera.currentData()
         # ricostruire la lista fa scattare currentIndexChanged: senza il blocco
-        # ogni giro d'aggiornamento rileggerebbe lo storico due volte
+        # ogni aggiornamento rileggerebbe lo storico due volte
         self._scelta_telecamera.blockSignals(True)
         self._scelta_telecamera.clear()
         self._scelta_telecamera.addItem("tutte le telecamere", None)
-        for nome in viste:
+        for nome in registrate:
             self._scelta_telecamera.addItem(nome, nome)
         indice = self._scelta_telecamera.findData(scelta)
         self._scelta_telecamera.setCurrentIndex(max(0, indice))
         self._scelta_telecamera.blockSignals(False)
-        una_sola = len(viste) < 2
+        una_sola = len(registrate) < 2
         self._scelta_telecamera.setVisible(not una_sola)
         self._tabella.setColumnHidden(COLONNA_TELECAMERA, una_sola)
 
-    def _aggiorna_kpi(self) -> None:
+    def _aggiorna_indicatori(self) -> None:
         r = self._motore.storico.riepilogo(7)
-        self._kpi_cicli.imposta(r.get("cicli", "—"))
-        self._kpi_allerte.imposta(r.get("allerte", "—"))
-        self._kpi_algiorno.imposta(r.get("allerte_al_giorno", "—"))
-        self._kpi_scartati.imposta(r.get("scartati_da_B", "—"))
+        self._ind_cicli.imposta(r.get("cicli", "—"))
+        self._ind_allerte.imposta(r.get("allerte", "—"))
+        self._ind_al_giorno.imposta(r.get("allerte_al_giorno", "—"))
+        self._ind_scartati.imposta(r.get("scartati_verifica", "—"))
 
     def _aggiorna_eventi(self) -> None:
         eventi = self._motore.storico.ultimi(LIMITE_RIGHE, self._solo_allerte.isChecked(),
@@ -259,24 +259,23 @@ class PaginaStorico(QWidget):
         if d.get("revisione"):
             versione += f" · {d['revisione']}"
         _riga("VESTA", versione)
-        _riga("macchina", str(d.get("macchina", "?")))
+        _riga("computer", str(d.get("computer", "?")))
         _riga("sistema", str(d.get("sistema", "?")))
         _riga("python", str(d.get("python", "?")))
-        _riga("CPU / RAM", f"{d.get('cpu_nuclei', '?')} nuclei · {d.get('ram_gb', '?')} GB")
-        _riga("buffer analisi", f"{d.get('lato_analisi_consigliato', '?')} px")
+        _riga("CPU / RAM", f"{d.get('cpu_core', '?')} core · {d.get('ram_gb', '?')} GB")
+        _riga("larghezza di analisi", f"{d.get('larghezza_analisi_consigliata', '?')} px")
         _riga("onnxruntime", m.get("onnxruntime") or "assente")
         _riga("opencv", m.get("opencv") or "assente")
         _riga("PySide6", m.get("PySide6") or "assente")
-        # requests non serve ad analizzare ma a spedire: senza, VESTA rileva e
-        # non avvisa, e chi sta in sede legge questo pannello, non un terminale
-        _riga("requests", m.get("requests") or "assente — nessuna allerta partira'")
-        # QUALE rete e' caricata, non quali file ci sono in VESTA-dati: nel
-        # pacchetto compilato i pesi stanno dentro il programma, e "nessuno --
-        # esegui installa" sarebbe falso due volte, perche' congelata
-        # "installa" non e' nemmeno un comando che esiste
-        _riga("rete in uso",
-              "il modello di prova: NON rileva incendi veri" if d.get("finto")
-              else str(d.get("pesi") or "nessuna — VESTA non sta sorvegliando"))
+        # requests non serve all'analisi ma all'invio: senza, VESTA rileva e non
+        # avvisa, e chi è in sede legge questo pannello, non un terminale
+        _riga("requests", m.get("requests") or "assente: le allerte non possono essere inviate")
+        # QUALE modello è caricato, non quali file ci sono in VESTA-dati:
+        # nell'eseguibile i pesi sono inclusi nel programma, e "nessuno, eseguire
+        # installa" sarebbe falso due volte: lì il comando "installa" non esiste
+        _riga("modello in uso",
+              "rilevatore simulato: non rileva incendi reali" if d.get("simulato")
+              else str(d.get("pesi") or "nessuno: VESTA non sta sorvegliando"))
         pesi = d.get("pesi_trovati") or []
         if pesi:
             _riga("altri pesi sul disco", "\n".join(pesi))
@@ -286,7 +285,7 @@ class PaginaStorico(QWidget):
         self._btn_log.setEnabled(False)
         self._registro.show()
         self._registro.setPlainText("…")
-        worker = ComandoWorker(_leggi_registro, 200)
+        esecutore = EsecutoreComando(_leggi_registro, 200)
 
         def _finito(righe: List[str]) -> None:
             self._registro.setPlainText("\n".join(righe))
@@ -296,6 +295,6 @@ class PaginaStorico(QWidget):
             self._registro.setPlainText(f"registro non leggibile: {errore}")
             self._btn_log.setEnabled(True)
 
-        worker.segnali.finito.connect(_finito)
-        worker.segnali.fallito.connect(_fallito)
-        QThreadPool.globalInstance().start(worker)
+        esecutore.segnali.finito.connect(_finito)
+        esecutore.segnali.fallito.connect(_fallito)
+        QThreadPool.globalInstance().start(esecutore)

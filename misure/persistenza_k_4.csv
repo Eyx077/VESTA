@@ -1,4 +1,4 @@
-sequenza,persistenza_k,rilevato,ritardo_minuti,allerte_premature,scartati_fermo,scartati_da_B,confermati,fotogrammi,ignizione
+sequenza,persistenza_k,rilevato,ritardo_minuti,allerte_premature,scartati_fermo,scartati_verifica,confermati,fotogrammi,ignizione
 20160604_FIRE_rm-n-mobo-c,3,1,2,0,0,2,41,81,40
 20160604_FIRE_rm-n-mobo-c,6,1,5,0,0,2,41,81,40
 20160604_FIRE_smer-tcs3-mobo-c,3,1,3,0,0,6,65,81,40

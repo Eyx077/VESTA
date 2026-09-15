@@ -5,11 +5,11 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from ..stile import COLONNA
+from ..stile import LARGHEZZA_CONTENUTO
 
 
 class Colonna(QWidget):
-    def __init__(self, larghezza_massima: int = COLONNA,
+    def __init__(self, larghezza_massima: int = LARGHEZZA_CONTENUTO,
                  margini: tuple = (24, 20, 24, 20), spaziatura: int = 16,
                  parent=None) -> None:
         super().__init__(parent)

@@ -19,7 +19,7 @@ from . import percorsi
 CARTELLA_DATI = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
 FILE_CONFIG = CARTELLA_DATI / "config.json"
 CARTELLA_PESI = CARTELLA_DATI / "pesi"
-CARTELLA_EVIDENZE = CARTELLA_DATI / "evidenze"
+CARTELLA_IMMAGINI = CARTELLA_DATI / "immagini"
 FILE_DB = CARTELLA_DATI / "vesta.db"
 FILE_LOG = CARTELLA_DATI / "vesta.log"
 
@@ -27,20 +27,20 @@ PESI_DISPONIBILI = {
     "rapid-raccoon": {
         "repo": "pyronear/yolo11s_rapid-raccoon_v8.1.0",
         "onnx": "onnx_cpu.tar.gz",
-        "imgsz": 1024,
-        "nota": "rilascio stabile piu' recente, buon equilibrio",
+        "risoluzione_inferenza": 1024,
+        "nota": "rilascio stabile più recente, buon equilibrio",
     },
     "sensitive": {
         "repo": "pyronear/yolo11s_sensitive-detector",
         "onnx": "onnx_cpu.tar.gz",
-        "imgsz": 1024,
-        "nota": "piu' sensibile e piu' rumoroso: ottimo SE il filtro temporale e' attivo",
+        "risoluzione_inferenza": 1024,
+        "nota": "più sensibile, con più falsi positivi: adatto solo con la conferma temporale attiva",
     },
     "nimble-narwhal": {
         "repo": "pyronear/yolo11s_nimble-narwhal_v6.0.0",
         "onnx": "onnx_cpu.tar.gz",
-        "imgsz": 1024,
-        "nota": "rilascio precedente, di riferimento per il modello temporale",
+        "risoluzione_inferenza": 1024,
+        "nota": "rilascio precedente, usato come riferimento",
     },
 }
 PESI_PREDEFINITI = "rapid-raccoon"
@@ -72,11 +72,11 @@ _URL_CON_CREDENZIALI = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)([^\s:/@]+):([^
 
 
 # ogni percorso che stampa una sorgente o una risposta passa di qui
-def maschera_credenziali_ovunque(testo: str) -> str:
+def maschera_credenziali_nel_testo(testo: str) -> str:
     return _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
 
 
-def memoria_gb() -> float:
+def ram_totale_gb() -> float:
     try:
         if hasattr(os, "sysconf") and "SC_PAGE_SIZE" in os.sysconf_names:
             return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1024 ** 3)
@@ -127,12 +127,12 @@ def memoria_processo_mb() -> float:
         return 0.0
 
 
-def lato_analisi_consigliato() -> int:
-    # il lato decide quanti incendi B conferma, non solo quanta RAM si usa:
+def larghezza_analisi_consigliata() -> int:
+    # la larghezza decide quanti incendi conferma la verifica temporale, oltre alla RAM:
     # 30 sequenze FIgLib il 13/09/2026, 17 a 640 px, 18 a 960, 19 a 2048 con
     # due minuti di ritardo in meno. Dodici fotogrammi a 2048 px sono fino a
     # 100 MB per telecamera
-    ram = memoria_gb()
+    ram = ram_totale_gb()
     if not ram:
         return 960
     if ram < 5.0:
@@ -141,10 +141,10 @@ def lato_analisi_consigliato() -> int:
 
 
 def revisione() -> Optional[str]:
-    # congelata non c'e' nessuna .git: la build incide vesta/_inciso.py, e senza
-    # quello la scatola nera non saprebbe dire QUALE VESTA ha prodotto un evento
+    # nell'eseguibile non c'è nessuna .git: la build scrive vesta/_revisione_build.py,
+    # e senza quel file la cronologia non saprebbe dire QUALE VESTA ha prodotto un evento
     try:
-        from ._inciso import REVISIONE
+        from ._revisione_build import REVISIONE
         if REVISIONE:
             return REVISIONE
     except Exception:
@@ -166,8 +166,8 @@ def revisione() -> Optional[str]:
 
 
 def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
-    if config.pesi_personali:
-        p = Path(config.pesi_personali)
+    if config.pesi_personalizzati:
+        p = Path(config.pesi_personalizzati)
         if p.exists():
             return p
     voce = PESI_DISPONIBILI.get(config.pesi, {})
@@ -180,9 +180,9 @@ def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
     for p in sorted(CARTELLA_PESI.glob("**/*")):
         if p.is_file() and str(p).endswith((".onnx", ".tar.gz")):
             return p
-    # ultimi di proposito: chi si riallena la rete non deve ricompilare niente,
-    # e i pesi dentro il pacchetto sono la rete di sicurezza dell'exe -- senza
-    # di loro il rilevatore diventa finto e la finestra sembra sorvegliare
+    # ultimi di proposito: chi riaddestra il modello non deve ricompilare niente,
+    # e i pesi nel pacchetto sono la riserva dell'exe: senza, il rilevatore
+    # diventa simulato e la finestra sembra sorvegliare
     return percorsi.pesi_inclusi()
 
 
@@ -198,23 +198,23 @@ def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
     return {
         "vesta": __version__,
         "revisione": revisione(),
-        "macchina": socket.gethostname(),
+        "computer": socket.gethostname(),
         "sistema": f"{platform.system()} {platform.release()}",
         "python": platform.python_version(),
-        "cpu_nuclei": os.cpu_count(),
-        "ram_gb": round(memoria_gb(), 1) or None,
+        "cpu_core": os.cpu_count(),
+        "ram_gb": round(ram_totale_gb(), 1) or None,
         "moduli": {
             "opencv": _versione("cv2"),
             "numpy": _versione("numpy"),
             "onnxruntime": _versione("onnxruntime"),
             "PySide6": _versione("PySide6"),
             # non serve ad analizzare ma a spedire: senza, l'allerta non parte
-            # e nel pacchetto compilato e' una libreria che si puo' escludere
+            # e nel pacchetto compilato è una libreria che si può escludere
             # per sbaglio
             "requests": _versione("requests"),
         },
-        "lato_analisi_consigliato": lato_analisi_consigliato(),
-        # QUALE rete verra' caricata, non quali file ci sono sul disco: nel
+        "larghezza_analisi_consigliata": larghezza_analisi_consigliata(),
+        # QUALI pesi verranno caricati, non quali file ci sono sul disco: nel
         # pacchetto compilato i pesi non stanno in VESTA-dati, e chi guarda una
         # lista di file non sa comunque quale di quelli vince
         "pesi": str(_pesi_in_uso(config) or ""),
@@ -222,8 +222,8 @@ def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
 
 
 def _pesi_in_uso(config: Optional["Config"]) -> Optional[Path]:
-    # chi ha gia' una Config la passa: Config.carica() non e' in sola lettura,
-    # se il config.json e' rotto e c'e' un .bak lo riscrive. Va bene da riga di
+    # chi ha già una Config la passa: Config.carica() non è in sola lettura,
+    # se il config.json è rotto e c'è un .bak lo riscrive. Va bene da riga di
     # comando, non da una pagina dell'interfaccia che voleva solo guardare
     try:
         return percorso_pesi_configurati(config if config is not None else Config.carica())
@@ -231,55 +231,96 @@ def _pesi_in_uso(config: Optional["Config"]) -> Optional[Path]:
         return None
 
 
-def _numero(v: Any) -> str:
+def _formatta_numero(v: Any) -> str:
     if isinstance(v, float):
         return f"{v:g}".replace(".", ",")
     return str(v)
 
 
 LIMITI: Dict[str, Tuple[float, float]] = {
-    "intervallo_sec":    (10, 3600),
-    "imgsz":             (320, 2048),
-    "conf_rilevatore":   (0.01, 0.90),
-    "iou":               (0.0, 1.0),
-    "tile_lato":         (256, 1536),
-    "persistenza_k":     (2, 20),
-    "persistenza_n":     (2, 240),
-    "soglia_modello_a":  (0.01, 0.99),
-    "soglia_verifica_b": (0.0, 1.0),
-    "scadenza_verifica_b": (0, 60),
-    "cooldown_minuti":   (0, 720),
-    "giorni_diagnostica": (7, 3650),
-    "battito_ora":       (0, 23),
+    "intervallo_secondi":       (10, 3600),
+    "risoluzione_inferenza":    (320, 2048),
+    "soglia_inferenza":         (0.01, 0.90),
+    "soglia_iou":               (0.0, 1.0),
+    "lato_tassello":            (256, 1536),
+    "persistenza_k":            (2, 20),
+    "persistenza_n":            (2, 240),
+    "soglia_rilevamento":       (0.01, 0.99),
+    "soglia_verifica":          (0.0, 1.0),
+    "scadenza_verifica":        (0, 60),
+    "pausa_allerte_minuti":     (0, 720),
+    "giorni_conservazione":     (7, 3650),
+    "ora_rapporto_giornaliero": (0, 23),
 }
 
 LIMITI_TELECAMERA: Dict[str, Tuple[float, float]] = {
-    "fov_gradi":     (1.0, 180.0),
-    "azimut_centro": (0.0, 360.0),
+    "campo_visivo_gradi": (1.0, 180.0),
+    "azimut_centro":      (0.0, 360.0),
 }
 
 ETICHETTE: Dict[str, str] = {
-    "intervallo_sec":    "Intervallo fra i fotogrammi (secondi)",
-    "imgsz":             "Risoluzione data al modello",
-    "conf_rilevatore":   "Soglia del singolo fotogramma",
-    "iou":               "Sovrapposizione fra riquadri",
-    "tile_lato":         "Lato del tassello",
-    "tiling":            "Analisi a tasselli",
-    "persistenza_k":     "Rilevazioni per confermare (K)",
-    "persistenza_n":     "Finestra di conferma in minuti (N)",
-    "soglia_modello_a":  "Soglia del rilevatore",
-    "soglia_verifica_b": "Soglia della verifica fisica",
-    "scadenza_verifica_b": "Minuti dopo i quali la verifica fisica non ferma piu' l'allerta",
-    "cooldown_minuti":   "Pausa dopo un'allerta (minuti)",
-    "fov_gradi":         "Campo visivo (gradi)",
-    "azimut_centro":     "Direzione del centro inquadratura",
-    "latitudine":        "Latitudine della telecamera",
-    "longitudine":       "Longitudine della telecamera",
-    "lato_analisi":      "Lato del buffer di analisi",
-    "giorni_diagnostica": "Giorni di diagnostica da conservare",
-    "battito_ora":       "Ora del battito quotidiano",
-    "battito":           "Battito quotidiano",
+    "intervallo_secondi":       "Intervallo fra i fotogrammi (secondi)",
+    "risoluzione_inferenza":    "Risoluzione di inferenza (px)",
+    "soglia_inferenza":         "Soglia di inferenza",
+    "soglia_iou":               "Soglia IoU",
+    "lato_tassello":            "Lato del tassello (px)",
+    "analisi_a_tasselli":       "Analisi a tasselli",
+    "persistenza_k":            "Rilevamenti per la conferma (K)",
+    "persistenza_n":            "Finestra di conferma in minuti (N)",
+    "soglia_rilevamento":       "Soglia di rilevamento",
+    "soglia_verifica":          "Soglia della verifica temporale",
+    "scadenza_verifica":        "Scadenza della verifica temporale (minuti)",
+    "pausa_allerte_minuti":     "Pausa dopo un'allerta (minuti)",
+    "campo_visivo_gradi":       "Campo visivo (gradi)",
+    "azimut_centro":            "Azimut del centro dell'inquadratura (gradi)",
+    "latitudine":               "Latitudine della telecamera",
+    "longitudine":              "Longitudine della telecamera",
+    "larghezza_analisi":        "Larghezza di analisi (px)",
+    "giorni_conservazione":     "Giorni di conservazione",
+    "ora_rapporto_giornaliero": "Ora del rapporto giornaliero",
+    "rapporto_giornaliero":     "Rapporto giornaliero",
 }
+
+
+# nomi usati fino alla 2.0.10: senza questa tabella un config.json scritto
+# prima dell'aggiornamento torna ai valori di serie su soglie, Telegram e
+# calibrazione, e nessuno se ne accorge
+CHIAVI_TELECAMERA_RINOMINATE: Dict[str, str] = {
+    "fov_gradi": "campo_visivo_gradi",
+    "zone_ignorate": "zone_escluse",
+}
+
+CHIAVI_RINOMINATE: Dict[str, str] = {
+    "intervallo_sec": "intervallo_secondi",
+    "imgsz": "risoluzione_inferenza",
+    "conf_rilevatore": "soglia_inferenza",
+    "iou": "soglia_iou",
+    "tiling": "analisi_a_tasselli",
+    "tile_lato": "lato_tassello",
+    "lato_analisi": "larghezza_analisi",
+    "soglia_modello_a": "soglia_rilevamento",
+    "soglia_verifica_b": "soglia_verifica",
+    "scadenza_verifica_b": "scadenza_verifica",
+    "cooldown_minuti": "pausa_allerte_minuti",
+    "pausa_admin": "notifiche_sospese",
+    "invio_reale": "invio_attivo",
+    "battito": "rapporto_giornaliero",
+    "battito_ora": "ora_rapporto_giornaliero",
+    "giorni_diagnostica": "giorni_conservazione",
+    "pesi_personali": "pesi_personalizzati",
+    **CHIAVI_TELECAMERA_RINOMINATE,
+}
+
+
+def rinomina_chiavi(dati: Dict[str, Any], mappa: Dict[str, str]) -> Dict[str, Any]:
+    # se un file ha sia il nome vecchio sia il nuovo vince il nuovo: è quello
+    # che l'interfaccia ha scritto per ultimo
+    nuovi = dict(dati)
+    for vecchia, nuova in mappa.items():
+        if vecchia in nuovi:
+            valore = nuovi.pop(vecchia)
+            nuovi.setdefault(nuova, valore)
+    return nuovi
 
 
 MAX_TELECAMERE = 6
@@ -290,13 +331,13 @@ class Telecamera:
     nome: str = "Telecamera 1"
     sorgente: str = "0"
     attiva: bool = True
-    fov_gradi: float = 60.0
+    campo_visivo_gradi: float = 60.0
     azimut_centro: float = 0.0
-    # None, non 0.0: (0, 0) e' un punto vero in mezzo all'Atlantico, e una
-    # telecamera non calibrata manderebbe la squadra li'
+    # None, non 0.0: (0, 0) è un punto vero in mezzo all'Atlantico, e una
+    # telecamera non calibrata manderebbe la squadra lì
     latitudine: Optional[float] = None
     longitudine: Optional[float] = None
-    zone_ignorate: List[List[List[float]]] = field(default_factory=list)
+    zone_escluse: List[List[List[float]]] = field(default_factory=list)
 
     def posizione(self) -> Optional[Tuple[float, float]]:
         if self.latitudine is None or self.longitudine is None:
@@ -309,10 +350,11 @@ class Telecamera:
             return dati
         if not isinstance(dati, dict):
             return cls()
+        dati = rinomina_chiavi(dati, CHIAVI_TELECAMERA_RINOMINATE)
         noti = {c for c in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in dati.items() if k in noti})
 
-    def pubblica(self) -> Dict[str, Any]:
+    def dati_mascherati(self) -> Dict[str, Any]:
         d = asdict(self)
         d["sorgente"] = maschera_credenziali(self.sorgente)
         return d
@@ -323,34 +365,34 @@ class Config:
     postazione: str = "VAB sez. C.M. - sede"
 
     telecamere: List[Telecamera] = field(default_factory=lambda: [Telecamera()])
-    intervallo_sec: int = 60
+    intervallo_secondi: int = 60
 
     pesi: str = PESI_PREDEFINITI
-    pesi_personali: str = ""
+    pesi_personalizzati: str = ""
 
-    imgsz: int = 1024
-    conf_rilevatore: float = 0.20
-    iou: float = 0.01
-    tiling: bool = True
-    tile_lato: int = 640
-    lato_analisi: int = 0
+    risoluzione_inferenza: int = 1024
+    soglia_inferenza: float = 0.20
+    soglia_iou: float = 0.01
+    analisi_a_tasselli: bool = True
+    lato_tassello: int = 640
+    larghezza_analisi: int = 0
 
     persistenza_k: int = 3
     persistenza_n: int = 10
-    soglia_modello_a: float = 0.30
-    soglia_verifica_b: float = 0.55
-    scadenza_verifica_b: int = 5
-    cooldown_minuti: int = 15
+    soglia_rilevamento: float = 0.30
+    soglia_verifica: float = 0.55
+    scadenza_verifica: int = 5
+    pausa_allerte_minuti: int = 15
 
     telegram_token: str = ""
     telegram_chat_id: str = ""
-    pausa_admin: bool = False
-    invio_reale: bool = False
+    notifiche_sospese: bool = False
+    invio_attivo: bool = False
 
-    battito: bool = True
-    battito_ora: int = 8
+    rapporto_giornaliero: bool = True
+    ora_rapporto_giornaliero: int = 8
 
-    giorni_diagnostica: int = 60
+    giorni_conservazione: int = 60
 
 
     def __post_init__(self) -> None:
@@ -370,15 +412,17 @@ class Config:
     @classmethod
     def _da_file(cls, percorso: Path) -> "Config":
         dati = json.loads(percorso.read_text(encoding="utf-8"))
+        if isinstance(dati, dict):
+            dati = rinomina_chiavi(dati, CHIAVI_RINOMINATE)
         noti = {c for c in cls.__dataclass_fields__}
         campi = {k: v for k, v in dati.items() if k in noti}
-        # un config.json scritto prima delle piu' telecamere ha i campi piatti e
+        # un config.json scritto prima delle più telecamere ha i campi piatti e
         # nessuna lista: senza questa migrazione l'utente perde la telecamera,
-        # l'azimut di calibrazione e le zone che aveva gia' tarato
+        # l'azimut di calibrazione e le zone che aveva già tarato
         grezze = dati.get("telecamere")
         if not isinstance(grezze, list) or not grezze:
             grezze = [{k: dati[k] for k in
-                       ("sorgente", "fov_gradi", "azimut_centro", "zone_ignorate")
+                       ("sorgente", "campo_visivo_gradi", "azimut_centro", "zone_escluse")
                        if k in dati}]
         campi["telecamere"] = [Telecamera.da_dizionario(t) for t in grezze] or [Telecamera()]
         return cls(**campi)
@@ -393,18 +437,18 @@ class Config:
                 if riserva.exists():
                     try:
                         config = cls._da_file(riserva)
-                        print(f"[config] {percorso.name} illeggibile ({exc}): "
-                              f"ripreso da {riserva.name}")
+                        print(f"[config] {percorso.name} non leggibile ({exc}): "
+                              f"ripristinato da {riserva.name}")
                         config.salva(percorso)
                         return config
                     except Exception:
                         pass
-                print(f"[config] {percorso} illeggibile ({exc}) e senza copia "
-                      f"valida: riparto dai valori predefiniti. Vanno rimessi "
-                      f"telecamera, Telegram e azimut di calibrazione.")
+                print(f"[config] {percorso} non leggibile ({exc}) e nessuna copia "
+                      f"valida: si usano i valori predefiniti. Vanno reinseriti "
+                      f"telecamere, Telegram e calibrazione.")
                 return cls()
-            for riparato in config.ripara():
-                print(f"[config] valore fuori scala corretto -- {riparato}")
+            for corretto in config.correggi_fuori_scala():
+                print(f"[config] valore fuori scala corretto: {corretto}")
             return config
         return cls()
 
@@ -421,7 +465,7 @@ class Config:
                 shutil.copy2(percorso, percorso.with_name(percorso.name + ".bak"))
             except OSError:
                 pass
-        # rinomina atomica: un blackout a meta' non lascia un config.json mozzo
+        # rinomina atomica: un blackout a metà non lascia un config.json mozzo
         os.replace(temporaneo, percorso)
 
 
@@ -430,95 +474,94 @@ class Config:
         for campo, (minimo, massimo) in LIMITI.items():
             v = getattr(self, campo)
             if not (minimo <= v <= massimo):
-                e.append(f"{ETICHETTE.get(campo, campo)}: {_numero(v)} e' fuori "
-                         f"dall'intervallo {_numero(minimo)}-{_numero(massimo)}.")
-        if self.lato_analisi and not (320 <= self.lato_analisi <= 2048):
-            e.append(f"{ETICHETTE['lato_analisi']}: {self.lato_analisi} non va bene "
-                     f"(0 per farlo decidere alla macchina, oppure 320-2048).")
+                e.append(f"{ETICHETTE.get(campo, campo)}: {_formatta_numero(v)} è fuori "
+                         f"dall'intervallo {_formatta_numero(minimo)}-{_formatta_numero(massimo)}.")
+        if self.larghezza_analisi and not (320 <= self.larghezza_analisi <= 2048):
+            e.append(f"{ETICHETTE['larghezza_analisi']}: {self.larghezza_analisi} non è valida "
+                     f"(0 per la scelta automatica in base alla RAM, oppure 320-2048).")
         if self.persistenza_n < self.persistenza_k:
-            e.append(f"Servono {self.persistenza_k} rilevazioni entro "
-                     f"{self.persistenza_n} minuti: con la finestra piu' corta del "
-                     f"numero di conferme non ne arrivano mai abbastanza.")
-        minuti_necessari = (self.persistenza_k - 1) * self.intervallo_sec / 60.0
+            e.append(f"Richiesti {self.persistenza_k} rilevamenti entro "
+                     f"{self.persistenza_n} minuti: la finestra è più corta del "
+                     f"numero di conferme e nessuna allerta può scattare.")
+        minuti_necessari = (self.persistenza_k - 1) * self.intervallo_secondi / 60.0
         if minuti_necessari > self.persistenza_n:
-            e.append(f"Con un fotogramma ogni {self.intervallo_sec} secondi servono "
+            e.append(f"Con un fotogramma ogni {self.intervallo_secondi} secondi servono "
                      f"{minuti_necessari:.0f} minuti per raccogliere "
-                     f"{self.persistenza_k} rilevazioni, ma la finestra e' di "
-                     f"{self.persistenza_n}: nessuna allerta scatterebbe mai. "
-                     f"Alza la finestra o accorcia l'intervallo.")
+                     f"{self.persistenza_k} rilevamenti, ma la finestra è di "
+                     f"{self.persistenza_n}: nessuna allerta può scattare. "
+                     f"Allungare la finestra o ridurre l'intervallo.")
         e += self._errori_telecamere()
         return e
 
     def _errori_telecamere(self) -> List[str]:
         e: List[str] = []
         if not self.telecamere:
-            return ["Non c'e' nessuna telecamera: VESTA non ha niente da guardare."]
+            return ["Nessuna telecamera configurata."]
         if len(self.telecamere) > MAX_TELECAMERE:
-            e.append(f"Telecamere: {len(self.telecamere)} sono troppe, il massimo "
-                     f"e' {MAX_TELECAMERE}.")
+            e.append(f"Telecamere: {len(self.telecamere)} configurate, il massimo "
+                     f"è {MAX_TELECAMERE}.")
         visti: Dict[str, int] = {}
         for i, t in enumerate(self.telecamere, 1):
             etichetta = t.nome or f"Telecamera {i}"
             if not (t.nome or "").strip():
-                e.append(f"Telecamera {i}: manca il nome. Serve per capire da dove "
-                         f"arriva un'allerta.")
+                e.append(f"Telecamera {i}: nome mancante. Il nome identifica la "
+                         f"telecamera nelle allerte.")
             if not (t.sorgente or "").strip():
-                e.append(f"{etichetta}: manca la sorgente.")
+                e.append(f"{etichetta}: sorgente mancante.")
             visti[t.nome] = visti.get(t.nome, 0) + 1
             for campo, (minimo, massimo) in LIMITI_TELECAMERA.items():
                 v = getattr(t, campo)
                 if not (minimo <= v <= massimo):
-                    e.append(f"{etichetta} -- {ETICHETTE.get(campo, campo)}: "
-                             f"{_numero(v)} e' fuori dall'intervallo "
-                             f"{_numero(minimo)}-{_numero(massimo)}.")
-            e += [f"{etichetta} -- {riga}" for riga in _errori_zone(t.zone_ignorate)]
-            e += [f"{etichetta} -- {riga}" for riga in _errori_posizione(t)]
+                    e.append(f"{etichetta}, {ETICHETTE.get(campo, campo)}: "
+                             f"{_formatta_numero(v)} è fuori dall'intervallo "
+                             f"{_formatta_numero(minimo)}-{_formatta_numero(massimo)}.")
+            e += [f"{etichetta}: {riga}" for riga in _errori_zone(t.zone_escluse)]
+            e += [f"{etichetta}: {riga}" for riga in _errori_posizione(t)]
         for nome, quante in visti.items():
             if quante > 1:
-                e.append(f"Il nome '{nome}' e' su {quante} telecamere: nelle allerte "
-                         f"e nello storico diventerebbero indistinguibili.")
+                e.append(f"Il nome '{nome}' è usato da {quante} telecamere: nelle "
+                         f"allerte e nello storico non si distinguerebbero.")
         if not self.telecamere_attive():
-            e.append("Nessuna telecamera e' attiva: VESTA girerebbe a vuoto.")
+            e.append("Nessuna telecamera attiva.")
         return e
 
     def avvertenze(self) -> List[str]:
         a: List[str] = []
-        if self.invio_reale and not (self.telegram_token and self.telegram_chat_id):
-            a.append("L'invio reale e' acceso ma manca il token o il gruppo Telegram: "
-                     "le allerte non partono e nessuno se ne accorge.")
-        if not self.invio_reale:
-            a.append("L'invio reale e' spento: le allerte restano sul cruscotto e non "
-                     "arrivano a nessun telefono.")
-        if self.pausa_admin:
-            a.append("Le notifiche sono in pausa.")
-        if not self.battito:
-            a.append("Battito quotidiano spento: se VESTA si ferma, il suo silenzio "
-                     "diventa identico a quello di una giornata tranquilla e nessuno "
-                     "se ne accorge.")
-        if not (0.20 <= self.conf_rilevatore <= 0.30):
-            a.append(f"Soglia del singolo fotogramma a {_numero(self.conf_rilevatore)}: "
-                     f"la banda giusta e' 0,20-0,30. I falsi allarmi si tolgono con "
-                     f"l'aggregazione temporale, non alzando questa.")
-        if self.soglia_modello_a < 0.20:
-            a.append(f"Soglia della rete a {_numero(self.soglia_modello_a)}: sotto "
-                     f"0,20 diventa una rilevazione quasi ogni sasso, e contro un "
-                     f"oggetto fermo la persistenza non protegge -- lo conferma. "
-                     f"Il valore provato e' 0,30.")
+        if self.invio_attivo and not (self.telegram_token and self.telegram_chat_id):
+            a.append("Invio attivo ma token o chat Telegram mancanti: le allerte non "
+                     "vengono recapitate.")
+        if not self.invio_attivo:
+            a.append("Invio disattivato: le allerte restano nell'interfaccia e non "
+                     "vengono inviate su Telegram.")
+        if self.notifiche_sospese:
+            a.append("Notifiche sospese.")
+        if not self.rapporto_giornaliero:
+            a.append("Rapporto giornaliero disattivato: se VESTA si ferma, l'assenza "
+                     "di messaggi non si distingue da una giornata senza allerte.")
+        if not (0.20 <= self.soglia_inferenza <= 0.30):
+            a.append(f"Soglia di inferenza a {_formatta_numero(self.soglia_inferenza)}: "
+                     f"l'intervallo consigliato è 0,20-0,30. I falsi allarmi si "
+                     f"riducono con la conferma temporale, non alzando questa soglia.")
+        if self.soglia_rilevamento < 0.20:
+            a.append(f"Soglia di rilevamento a {_formatta_numero(self.soglia_rilevamento)}: "
+                     f"sotto 0,20 quasi ogni sasso diventa un rilevamento, e su un "
+                     f"oggetto fermo la persistenza finisce per confermarlo. "
+                     f"Il valore predefinito è 0,30.")
         if self.persistenza_k <= 2:
-            a.append(f"Bastano {self.persistenza_k} rilevazioni per confermare: "
-                     f"piu' allerte premature. Il valore provato e' 3.")
-        if self.cooldown_minuti == 0:
-            a.append("Nessuna pausa dopo un'allerta: lo stesso incendio manda una "
-                     "notifica al minuto finche' si vede.")
-        if not self.tiling:
-            a.append("Tiling spento: su 18 incendi FIgLib ne rileva uno in meno e "
-                     "mezzo minuto piu' tardi, ma manda meno della meta' dei falsi "
-                     "allarmi su cielo pulito e costa da tre a tredici volte meno. "
-                     "Non e' per forza la scelta sbagliata.")
+            a.append(f"Conferma con {self.persistenza_k} rilevamenti: aumentano le "
+                     f"allerte premature. Il valore predefinito è 3.")
+        if self.pausa_allerte_minuti == 0:
+            a.append("Pausa dopo l'allerta a zero: lo stesso incendio genera una "
+                     "notifica al minuto finché resta visibile.")
+        if not self.analisi_a_tasselli:
+            a.append("Analisi a tasselli disattivata: su 18 incendi FIgLib ne rileva "
+                     "uno in meno, con mezzo minuto di ritardo in più, ma riduce di "
+                     "oltre la metà i falsi allarmi su cielo sereno e costa da tre a "
+                     "tredici volte meno. Può essere la scelta corretta.")
         return a
 
-    def ripara(self) -> List[str]:
-        riparati: List[str] = []
+    def correggi_fuori_scala(self) -> List[str]:
+        corretti: List[str] = []
         for campo, (minimo, massimo) in LIMITI.items():
             v = getattr(self, campo)
             nuovo = min(max(v, minimo), massimo)
@@ -526,11 +569,11 @@ class Config:
                 nuovo = int(nuovo)
             if nuovo != v:
                 setattr(self, campo, nuovo)
-                riparati.append(f"{ETICHETTE.get(campo, campo)}: {_numero(v)} "
-                                f"-> {_numero(nuovo)}")
+                corretti.append(f"{ETICHETTE.get(campo, campo)}: {_formatta_numero(v)} "
+                                f"-> {_formatta_numero(nuovo)}")
         if self.persistenza_n < self.persistenza_k:
             vecchio, self.persistenza_n = self.persistenza_n, self.persistenza_k
-            riparati.append(f"{ETICHETTE['persistenza_n']}: {vecchio} -> "
+            corretti.append(f"{ETICHETTE['persistenza_n']}: {vecchio} -> "
                             f"{self.persistenza_n}")
         for i, t in enumerate(self.telecamere, 1):
             etichetta = t.nome or f"Telecamera {i}"
@@ -539,9 +582,9 @@ class Config:
                 nuovo = min(max(v, minimo), massimo)
                 if nuovo != v:
                     setattr(t, campo, nuovo)
-                    riparati.append(f"{etichetta} -- {ETICHETTE.get(campo, campo)}: "
-                                    f"{_numero(v)} -> {_numero(nuovo)}")
-        return riparati
+                    corretti.append(f"{etichetta}, {ETICHETTE.get(campo, campo)}: "
+                                    f"{_formatta_numero(v)} -> {_formatta_numero(nuovo)}")
+        return corretti
 
     def aggiorna(self, dati: Dict[str, Any]) -> List[str]:
         nuovi: Dict[str, Any] = {}
@@ -565,7 +608,7 @@ class Config:
                     valore = str(valore)
             except (TypeError, ValueError):
                 raise ValueError(f"{ETICHETTE.get(chiave, chiave)}: "
-                                 f"'{valore}' non e' un valore valido.")
+                                 f"'{valore}' non è un valore valido.")
             if valore != attuale:
                 nuovi[chiave] = valore
         if not nuovi:
@@ -578,13 +621,13 @@ class Config:
             setattr(self, chiave, valore)
         return sorted(nuovi)
 
-    def lato_analisi_effettivo(self) -> int:
-        return self.lato_analisi or lato_analisi_consigliato()
+    def larghezza_analisi_effettiva(self) -> int:
+        return self.larghezza_analisi or larghezza_analisi_consigliata()
 
-    def pubblica(self) -> Dict[str, Any]:
+    def dati_mascherati(self) -> Dict[str, Any]:
         d = asdict(self)
         d["telegram_token"] = "***" if self.telegram_token else ""
-        d["telecamere"] = [t.pubblica() for t in self.telecamere]
+        d["telecamere"] = [t.dati_mascherati() for t in self.telecamere]
         d["avvertenze"] = self.avvertenze()
         d["limiti"] = {k: list(v) for k, v in {**LIMITI, **LIMITI_TELECAMERA}.items()}
         return d
@@ -595,20 +638,19 @@ def _errori_posizione(t: "Telecamera") -> List[str]:
     if quante == 0:
         return []
     if quante == 1:
-        return ["latitudine e longitudine si danno insieme: con una sola non "
-                "si disegna niente sulla mappa."]
+        return ["latitudine e longitudine vanno indicate entrambe."]
     e: List[str] = []
     for campo, limite in (("latitudine", 90.0), ("longitudine", 180.0)):
         v = float(getattr(t, campo))
         if not (-limite <= v <= limite):
-            e.append(f"{ETICHETTE[campo]}: {_numero(v)} e' fuori "
-                     f"da -{_numero(limite)}..{_numero(limite)}.")
+            e.append(f"{ETICHETTE[campo]}: {_formatta_numero(v)} è fuori "
+                     f"da -{_formatta_numero(limite)}..{_formatta_numero(limite)}.")
     return e
 
 
 def _errori_zone(z: Any) -> List[str]:
     if not isinstance(z, list):
-        return ["Zone da ignorare: forma non riconosciuta."]
+        return ["Zone escluse: formato non valido."]
     errori: List[str] = []
     for i, poligono in enumerate(z, 1):
         if not isinstance(poligono, (list, tuple)) or len(poligono) < 3:
@@ -618,15 +660,36 @@ def _errori_zone(z: Any) -> List[str]:
             if (not isinstance(punto, (list, tuple)) or len(punto) != 2
                     or not all(isinstance(c, (int, float))
                                and not isinstance(c, bool) for c in punto)):
-                errori.append(f"Zona {i}: un punto non e' una coppia di numeri.")
+                errori.append(f"Zona {i}: un punto non è una coppia di coordinate.")
                 break
             if not all(0.0 <= float(c) <= 1.0 for c in punto):
-                errori.append(f"Zona {i}: un punto cade fuori dall'inquadratura "
+                errori.append(f"Zona {i}: un punto è fuori dall'inquadratura "
                               f"(le coordinate vanno da 0 a 1).")
                 break
     return errori
 
 
-def prepara_cartelle() -> None:
-    for c in (CARTELLA_DATI, CARTELLA_PESI, CARTELLA_EVIDENZE):
+def percorso_immagine(registrato: Optional[str]) -> Optional[Path]:
+    # lo storico scritto fino alla 2.0.10 punta a VESTA-dati/evidenze, che
+    # crea_cartelle() rinomina: il file è lo stesso, cambia solo la cartella
+    if not registrato:
+        return None
+    percorso = Path(registrato)
+    if percorso.exists():
+        return percorso
+    spostato = CARTELLA_IMMAGINI / percorso.name
+    return spostato if spostato.exists() else percorso
+
+
+def crea_cartelle() -> None:
+    # fino alla 2.0.10 la cartella si chiamava "evidenze": se il rinomino non
+    # riesce (un file aperto) resta dov'è, e lo storico continua a trovarla
+    # perché Storico riscrive i percorsi solo quando la vecchia è sparita
+    vecchia = CARTELLA_DATI / "evidenze"
+    if vecchia.is_dir() and not CARTELLA_IMMAGINI.exists():
+        try:
+            vecchia.rename(CARTELLA_IMMAGINI)
+        except OSError:
+            pass
+    for c in (CARTELLA_DATI, CARTELLA_PESI, CARTELLA_IMMAGINI):
         c.mkdir(parents=True, exist_ok=True)

@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Claude Code - impostazioni locali e lock
+# Claude Code: impostazioni locali e lock
 .claude/settings.local.json
 .claude/*.lock
 
@@ -19,24 +19,25 @@ env/
 Thumbs.db
 .DS_Store
 
-# Dati di esercizio: pesi, foto, storico, token Telegram e password telecamera
+# Dati di esercizio: pesi, immagini, storico, token Telegram e password delle telecamere
 VESTA-dati/
-evidenze/
+immagini/
 *.onnx
 *.tar.gz
 *.db
 config.json
 
-# Scatola nera: trascrizioni delle sessioni, materiale personale
+# Cronologia dello sviluppo: trascrizioni delle sessioni, materiale personale
+cronologia/
 scatola-nera/
 
 # Uscita delle prove rediretta su file
 prove.txt
 
-# Superdesign: esplorazioni di design, non fanno girare VESTA
+# Superdesign: bozze grafiche, non servono a VESTA
 .superdesign/
 
-# Compilazione: PyInstaller e la revisione incisa dalla build
+# Compilazione: PyInstaller e il file di revisione scritto dalla build
 build/
 dist/
-vesta/_inciso.py
+vesta/_revisione_build.py

@@ -18,7 +18,7 @@ import numpy as np
 FINESTRA_MINUTI = 12
 PERSISTENZA_K = 3
 PERSISTENZA_N = 10
-SCADENZA_VERIFICA_B = 5
+SCADENZA_VERIFICA = 5
 GRIGLIA_COLONNE = 16
 GRIGLIA_RIGHE = 9
 RAGGIO_CELLE = 1
@@ -27,15 +27,17 @@ RITARDO_RIFERIMENTO = 4
 SOGLIA_DESATURAZIONE = 12
 SOGLIA_LUMINANZA = 8
 # a 5 px l'apertura cancellava il fumo lontano, largo pochi pixel nella zona
-# di B. Misurato il 13/09/2026 su 30 incendi: a 3 px nessun falso allarme in
-# piu' a nessuna risoluzione, e a 640 px tre incendi rilevati in piu'
+# analizzata dalla verifica temporale. Misurato il 13/09/2026 su 30 incendi: a
+# 3 px nessun falso allarme in più a nessuna risoluzione, e a 640 px tre
+# incendi rilevati in più
 APERTURA_MASCHERA = 3
-# B riconosce il fumo da un calo di saturazione: su un'immagine senza colore
-# (infrarosso, telecamera monocromatica) la maschera resta vuota per sempre
+# la verifica temporale riconosce il fumo da un calo di saturazione: su
+# un'immagine monocromatica (infrarosso, sensore in bianco e nero) la maschera
+# resta vuota per sempre
 SATURAZIONE_MINIMA_COLORE = 8.0
 AREA_MINIMA_FRAZIONE = 0.004
 SOVRAPPOSIZIONE_IMMOBILE = 0.92
-RIF_VARIANZA_LAPLACIANO = 180.0
+VARIANZA_LAPLACIANO_RIFERIMENTO = 180.0
 PESI_VERIFICA = {
     "crescita": 0.28,
     "ancoraggio": 0.26,
@@ -44,11 +46,11 @@ PESI_VERIFICA = {
     "specificita": 0.20,
 }
 
-TILE_LATO = 640
-TILE_SOVRAPPOSIZIONE = 0.25
-FASCIA_ORIZZONTE = (0.25, 0.85)
+LATO_TASSELLO = 640
+SOVRAPPOSIZIONE_TASSELLI = 0.25
+BANDA_ORIZZONTE = (0.25, 0.85)
 
-FOV_ORIZZONTALE_GRADI = 60.0
+CAMPO_VISIVO_GRADI = 60.0
 AZIMUT_CENTRO_GRADI = 0.0
 
 
@@ -87,7 +89,7 @@ class EsitoPersistenza:
 
 
 @dataclass
-class EsitoTemporale:
+class EsitoVerifica:
     punteggio: float
     metriche: Dict[str, float]
     motivo: str = ""
@@ -100,14 +102,14 @@ class EsitoTemporale:
 
     def riassunto(self) -> str:
         parti = " ".join(f"{k}={v:.2f}" for k, v in self.metriche.items())
-        return f"score={self.punteggio:.3f} [{parti}]"
+        return f"punteggio={self.punteggio:.3f} [{parti}]"
 
 
 class BufferTemporale:
-    def __init__(self, capienza: int = FINESTRA_MINUTI, lato_analisi: int = 960) -> None:
-        self.capienza = capienza
-        self.lato_analisi = lato_analisi
-        self._campioni: Deque[Campione] = deque(maxlen=capienza)
+    def __init__(self, capacita: int = FINESTRA_MINUTI, larghezza_analisi: int = 960) -> None:
+        self.capacita = capacita
+        self.larghezza_analisi = larghezza_analisi
+        self._campioni: Deque[Campione] = deque(maxlen=capacita)
 
 
     def aggiungi(
@@ -131,10 +133,10 @@ class BufferTemporale:
 
     def _riduci(self, frame: "np.ndarray") -> "np.ndarray":
         h, w = frame.shape[:2]
-        if w <= self.lato_analisi:
+        if w <= self.larghezza_analisi:
             return frame.copy()
-        scala = self.lato_analisi / float(w)
-        return cv2.resize(frame, (self.lato_analisi, max(1, int(round(h * scala)))))
+        scala = self.larghezza_analisi / float(w)
+        return cv2.resize(frame, (self.larghezza_analisi, max(1, int(round(h * scala)))))
 
     @staticmethod
     def _estrai(risultato: Any, forma_orig, forma_ridotta) -> Tuple[float, Optional[Tuple[int, int, int, int]], str]:
@@ -214,9 +216,9 @@ def _sovrapposizione(a, b) -> float:
     return dentro / float(unione) if unione > 0 else 0.0
 
 
-# il fumo cambia forma a ogni fotogramma, sempre. Un riquadro che dopo K minuti
-# e' ancora lo stesso e' un sasso, un cespuglio, un tetto: la persistenza da sola
-# non li scarta, anzi li premia -- centrano la stessa cella tutte le volte
+# il fumo cambia forma a ogni fotogramma. Un riquadro che dopo K minuti è ancora
+# lo stesso è un sasso, un cespuglio, un tetto: la persistenza da sola li
+# conferma, perché cadono sempre nella stessa cella
 def _immobile(riquadri: Sequence[Tuple[int, int, int, int]]) -> bool:
     riquadri = [r for r in riquadri if r]
     if len(riquadri) < 3:
@@ -272,7 +274,7 @@ def _unione_bbox(boxes: Sequence[Tuple[int, int, int, int]]) -> Optional[Tuple[i
 
 
 class VerificatoreTemporale:
-    nome = "Modello B (verifica temporale)"
+    nome = "Verifica temporale"
 
     def __init__(self, pesi: Optional[Dict[str, float]] = None) -> None:
         self.pesi = dict(pesi or PESI_VERIFICA)
@@ -286,14 +288,14 @@ class VerificatoreTemporale:
         buffer: BufferTemporale,
         roi: Optional[Tuple[int, int, int, int]] = None,
         ritardo: int = RITARDO_RIFERIMENTO,
-    ) -> EsitoTemporale:
+    ) -> EsitoVerifica:
         attuale = buffer.ultimo
         if attuale is None:
-            return EsitoTemporale(0.0, {}, "buffer vuoto")
+            return EsitoVerifica(0.0, {}, "buffer vuoto")
 
         storia = [c for c in buffer.campioni()][-(ritardo + 1):]
         if len(storia) < 3:
-            return EsitoTemporale(0.0, {}, f"storia insufficiente ({len(storia)} frame, servono 3)")
+            return EsitoVerifica(0.0, {}, f"storico insufficiente ({len(storia)} fotogrammi, ne servono 3)")
 
         riferimento = storia[0]
         roi = roi or attuale.bbox
@@ -305,7 +307,7 @@ class VerificatoreTemporale:
             for c in storia[1:]
         ]
         if not maschere:
-            return EsitoTemporale(0.0, {}, "nessuna maschera calcolabile")
+            return EsitoVerifica(0.0, {}, "nessuna maschera calcolabile")
 
         aree, riquadri = [], []
         for m in maschere:
@@ -316,7 +318,7 @@ class VerificatoreTemporale:
         area_roi = float(max(1, (roi[2] - roi[0]) * (roi[3] - roi[1])))
         frazione = aree[-1] / area_roi
         if frazione < AREA_MINIMA_FRAZIONE:
-            return EsitoTemporale(
+            return EsitoVerifica(
                 0.0, {"area": frazione}, "variazione troppo piccola: rumore",
                 frazione, statico=True
             )
@@ -329,7 +331,7 @@ class VerificatoreTemporale:
             "specificita": self._specificita(maschere[-1], roi),
         }
         punteggio = sum(self.pesi.get(k, 0.0) * v for k, v in metriche.items())
-        return EsitoTemporale(
+        return EsitoVerifica(
             punteggio=round(float(punteggio), 4),
             metriche={k: round(float(v), 3) for k, v in metriche.items()},
             motivo="",
@@ -403,7 +405,7 @@ class VerificatoreTemporale:
         if valori.size == 0:
             return 0.0
         varianza = float(np.var(valori))
-        return float(np.clip(1.0 - varianza / RIF_VARIANZA_LAPLACIANO, 0.0, 1.0))
+        return float(np.clip(1.0 - varianza / VARIANZA_LAPLACIANO_RIFERIMENTO, 0.0, 1.0))
 
     @staticmethod
     def _specificita(maschera: "np.ndarray", roi) -> float:
@@ -422,7 +424,7 @@ class VerificatoreTemporale:
         return float(np.clip(1.0 - rapporto, 0.0, 1.0))
 
 
-def senza_colore(frame: "np.ndarray") -> bool:
+def immagine_monocromatica(frame: "np.ndarray") -> bool:
     campione = np.ascontiguousarray(frame[::8, ::8])
     if campione.size == 0 or campione.ndim != 3:
         return True
@@ -454,28 +456,29 @@ def _componente_principale(maschera: "np.ndarray", roi) -> Tuple[Optional[Tuple[
     return (x1 + sx, y1 + sy, x1 + sx + sw, y1 + sy + sh), float(area)
 
 
-class RilevatoreATile:
+class RilevatoreATasselli:
     def __init__(
         self,
         rilevatore: Any,
-        lato: int = TILE_LATO,
-        sovrapposizione: float = TILE_SOVRAPPOSIZIONE,
-        fascia: Tuple[float, float] = FASCIA_ORIZZONTE,
+        lato: int = LATO_TASSELLO,
+        sovrapposizione: float = SOVRAPPOSIZIONE_TASSELLI,
+        banda: Tuple[float, float] = BANDA_ORIZZONTE,
     ) -> None:
         self.rilevatore = rilevatore
-        self.nome = f"{getattr(rilevatore, 'nome', 'rilevatore')} a tile"
+        self.nome = f"{getattr(rilevatore, 'nome', 'rilevatore')}, analisi a tasselli"
+        self.simulato = bool(getattr(rilevatore, "simulato", False))
         self.lato = lato
         self.passo = max(1, int(lato * (1.0 - sovrapposizione)))
-        self.fascia = fascia
+        self.banda = banda
 
     def carica(self) -> None:
         if hasattr(self.rilevatore, "carica"):
             self.rilevatore.carica()
 
-    def tile(self, forma) -> List[Tuple[int, int, int, int]]:
+    def tasselli(self, forma) -> List[Tuple[int, int, int, int]]:
         h, w = forma[:2]
-        y_alto = int(h * self.fascia[0])
-        y_basso = int(h * self.fascia[1])
+        y_alto = int(h * self.banda[0])
+        y_basso = int(h * self.banda[1])
         riquadri = []
         y = y_alto
         while y < y_basso:
@@ -494,7 +497,7 @@ class RilevatoreATile:
 
     def analizza(self, frame: "np.ndarray") -> Any:
         migliore, tutti, totale_ms = None, [], 0.0
-        for (x1, y1, x2, y2) in self.tile(frame.shape):
+        for (x1, y1, x2, y2) in self.tasselli(frame.shape):
             ritaglio = frame[y1:y2, x1:x2]
             if ritaglio.size == 0:
                 continue
@@ -517,7 +520,7 @@ class RilevatoreATile:
         return migliore
 
 
-class MascheraStatica:
+class ZoneEscluse:
     def __init__(self, poligoni: Optional[Sequence[Sequence[Tuple[float, float]]]] = None) -> None:
         self.poligoni = [list(p) for p in (poligoni or [])]
 
@@ -538,14 +541,14 @@ class MascheraStatica:
 def azimut_da_x(
     x: float,
     larghezza: int,
-    fov_gradi: float = FOV_ORIZZONTALE_GRADI,
+    campo_visivo_gradi: float = CAMPO_VISIVO_GRADI,
     azimut_centro: float = AZIMUT_CENTRO_GRADI,
 ) -> float:
     frazione = (x / float(max(1, larghezza))) - 0.5
-    return (azimut_centro + frazione * fov_gradi) % 360.0
+    return (azimut_centro + frazione * campo_visivo_gradi) % 360.0
 
 
-def _riporta_bbox(bbox, da_larghezza: int, a_larghezza: int):
+def _scala_bbox(bbox, da_larghezza: int, a_larghezza: int):
     if not bbox or not da_larghezza or da_larghezza == a_larghezza:
         return bbox
     k = a_larghezza / float(da_larghezza)
@@ -555,109 +558,111 @@ def _riporta_bbox(bbox, da_larghezza: int, a_larghezza: int):
 class PipelineTemporale:
     def __init__(
         self,
-        soglia_modello_a: float = 0.45,
+        soglia_rilevamento: float = 0.45,
         soglia_verifica: float = 0.55,
         k: int = PERSISTENZA_K,
         n: int = PERSISTENZA_N,
-        maschera: Optional[MascheraStatica] = None,
-        fov_gradi: float = FOV_ORIZZONTALE_GRADI,
+        zone_escluse: Optional[ZoneEscluse] = None,
+        campo_visivo_gradi: float = CAMPO_VISIVO_GRADI,
         azimut_centro: float = AZIMUT_CENTRO_GRADI,
         finestra_minuti: int = FINESTRA_MINUTI,
-        lato_analisi: int = 960,
-        scadenza_verifica: int = SCADENZA_VERIFICA_B,
+        larghezza_analisi: int = 960,
+        scadenza_verifica: int = SCADENZA_VERIFICA,
     ) -> None:
-        self.buffer = BufferTemporale(capienza=finestra_minuti, lato_analisi=lato_analisi)
-        self.fov_gradi = fov_gradi
+        self.buffer = BufferTemporale(capacita=finestra_minuti, larghezza_analisi=larghezza_analisi)
+        self.campo_visivo_gradi = campo_visivo_gradi
         self.azimut_centro = azimut_centro
         self.filtro = FiltroPersistenza(k=k, n=n)
         self.verificatore = VerificatoreTemporale()
-        self.soglia_modello_a = soglia_modello_a
+        self.soglia_rilevamento = soglia_rilevamento
         self.soglia_verifica = soglia_verifica
         self.scadenza_verifica = scadenza_verifica
-        self._consecutivi = 0
-        self.maschera = maschera or MascheraStatica()
-        self.senza_colore = False
+        self._conferme_consecutive = 0
+        self.zone_escluse = zone_escluse or ZoneEscluse()
+        self.monocromatica = False
 
-    def passo(self, istante: datetime, frame: "np.ndarray", risultato_a: Any = None) -> Dict[str, Any]:
-        campione = self.buffer.aggiungi(istante, frame, risultato_a, self.soglia_modello_a)
-        self.senza_colore = senza_colore(campione.frame)
+    def elabora(self, istante: datetime, frame: "np.ndarray", risultato_rilevatore: Any = None) -> Dict[str, Any]:
+        campione = self.buffer.aggiungi(istante, frame, risultato_rilevatore, self.soglia_rilevamento)
+        self.monocromatica = immagine_monocromatica(campione.frame)
         forma = frame.shape
 
-        if campione.bbox and self.maschera.contiene(campione.bbox, campione.frame.shape):
+        if campione.bbox and self.zone_escluse.contiene(campione.bbox, campione.frame.shape):
             campione.bbox, campione.cella = None, None
-            self._consecutivi = 0
-            return self._esito("mascherato", campione, forma_piena=forma)
+            self._conferme_consecutive = 0
+            return self._esito("zona_esclusa", campione, forma_piena=forma)
 
         persistenza = self.filtro.valuta(self.buffer)
         if persistenza.immobile:
-            self._consecutivi = 0
+            self._conferme_consecutive = 0
             return self._esito("oggetto_fermo", campione, forma_piena=forma,
                                persistenza=persistenza)
         if not persistenza.confermato:
-            self._consecutivi = 0
+            self._conferme_consecutive = 0
             return self._esito("in_osservazione", campione, forma_piena=forma,
                                persistenza=persistenza)
 
-        self._consecutivi += 1
+        self._conferme_consecutive += 1
         temporale = self.verificatore.verifica(self.buffer, roi=persistenza.bbox_unione)
         if temporale.punteggio >= self.soglia_verifica:
             return self._esito("allerta", campione, forma_piena=forma,
                                persistenza=persistenza, temporale=temporale,
-                               allerta=True, b_daccordo=True)
+                               allerta=True, verifica_concorde=True)
 
-        # B a zero perche' nella zona non si muove NIENTE non e' indecisione:
-        # e' un no, ed e' l'unica difesa contro un falso positivo fermo. La
-        # scadenza vale solo quando B ha misurato e non si e' convinto
+        # un punteggio nullo perché nella zona non si muove NIENTE non è
+        # indecisione: è un no, ed è l'unica difesa contro un falso positivo
+        # fermo. La scadenza vale solo quando la verifica ha misurato e non ha
+        # confermato
         if temporale.statico:
-            self._consecutivi = 0
-            return self._esito("scartato_da_B", campione, forma_piena=forma,
+            self._conferme_consecutive = 0
+            return self._esito("scartato_verifica", campione, forma_piena=forma,
                                persistenza=persistenza, temporale=temporale)
 
-        # il fumo non deve aspettare che B si convinca: dopo tanti cicli di
-        # persistenza confermata di fila, B puo' solo aver ritardato l'allerta
-        if self.scadenza_verifica and self._consecutivi >= self.scadenza_verifica:
+        # il fumo non deve attendere la conferma della verifica: dopo tanti cicli
+        # di persistenza confermata di fila, la verifica può solo aver ritardato
+        # l'allerta
+        if self.scadenza_verifica and self._conferme_consecutive >= self.scadenza_verifica:
             return self._esito("allerta_per_scadenza", campione, forma_piena=forma,
                                persistenza=persistenza, temporale=temporale, allerta=True)
 
-        return self._esito("scartato_da_B", campione, forma_piena=forma,
+        return self._esito("scartato_verifica", campione, forma_piena=forma,
                            persistenza=persistenza, temporale=temporale)
 
     def _esito(self, stato, campione, *, forma_piena, persistenza=None,
-               temporale=None, allerta=False, b_daccordo=False) -> Dict[str, Any]:
+               temporale=None, allerta=False, verifica_concorde=False) -> Dict[str, Any]:
         bbox = (persistenza.bbox_unione if persistenza else None) or campione.bbox
-        bbox = _riporta_bbox(bbox, campione.frame.shape[1], forma_piena[1])
+        bbox = _scala_bbox(bbox, campione.frame.shape[1], forma_piena[1])
         larghezza = forma_piena[1]
         azimut = azimut_da_x((bbox[0] + bbox[2]) / 2.0, larghezza,
-                             self.fov_gradi, self.azimut_centro) if bbox else None
-        # i due bordi del riquadro: e' il settore che VESTA sa davvero, il
-        # centro da solo si legge come una precisione che non c'e'
-        settore = [round(azimut_da_x(x, larghezza, self.fov_gradi,
+                             self.campo_visivo_gradi, self.azimut_centro) if bbox else None
+        # i due bordi del riquadro: è il settore che VESTA sa davvero, il
+        # centro da solo si legge come una precisione che non c'è
+        settore = [round(azimut_da_x(x, larghezza, self.campo_visivo_gradi,
                                      self.azimut_centro), 1)
                    for x in (bbox[0], bbox[2])] if bbox else None
         return {
             "stato": stato,
             "allerta": allerta,
             "istante": campione.istante,
-            "confidenza_a": campione.confidenza,
+            "confidenza_rilevatore": campione.confidenza,
             "bbox": bbox,
             "azimut": round(azimut, 1) if azimut is not None else None,
             "azimut_min": settore[0] if settore else None,
             "azimut_max": settore[1] if settore else None,
             "persistenza": persistenza.descrizione() if persistenza else "n/d",
             "conteggio": persistenza.conteggio if persistenza else 0,
-            "verifica_b": temporale.riassunto() if temporale else "n/d",
-            "punteggio_b": temporale.punteggio if temporale else 0.0,
-            "metriche_b": temporale.metriche if temporale else {},
-            "motivo_b": temporale.motivo if temporale else "",
-            "b_daccordo": b_daccordo,
-            "consecutivi": self._consecutivi,
-            "senza_colore": self.senza_colore,
+            "verifica": temporale.riassunto() if temporale else "n/d",
+            "punteggio_verifica": temporale.punteggio if temporale else 0.0,
+            "metriche_verifica": temporale.metriche if temporale else {},
+            "motivo_verifica": temporale.motivo if temporale else "",
+            "verifica_concorde": verifica_concorde,
+            "conferme_consecutive": self._conferme_consecutive,
+            "monocromatica": self.monocromatica,
             "minuti_persistenza": persistenza.minuti_dal_primo if persistenza else 0.0,
             "forma": tuple(forma_piena[:2]),
         }
 
 
-def _scena_base(w: int = 960, h: int = 540, seme: int = 7) -> "np.ndarray":
+def _scena_sintetica(w: int = 960, h: int = 540, seme: int = 7) -> "np.ndarray":
     rng = np.random.default_rng(seme)
     img = np.zeros((h, w, 3), np.uint8)
     orizzonte = int(h * 0.55)
@@ -673,35 +678,35 @@ def _scena_base(w: int = 960, h: int = 540, seme: int = 7) -> "np.ndarray":
 
 
 def _disegna_pennacchio(img, cx: int, base_y: int, raggio: int, altezza: int, opacita: float = 0.55):
-    velo = img.copy()
+    strato = img.copy()
     passi = max(3, altezza // 12)
     for i in range(passi):
         t = i / float(passi - 1)
         y = int(base_y - t * altezza)
         r = int(raggio * (0.5 + 1.1 * t))
         dx = int(math.sin(t * 2.2) * raggio * 0.35)
-        cv2.circle(velo, (cx + dx, y), r, (168, 168, 170), -1)
-    velo = cv2.GaussianBlur(velo, (41, 41), 0)
-    return cv2.addWeighted(velo, opacita, img, 1.0 - opacita, 0)
+        cv2.circle(strato, (cx + dx, y), r, (168, 168, 170), -1)
+    strato = cv2.GaussianBlur(strato, (41, 41), 0)
+    return cv2.addWeighted(strato, opacita, img, 1.0 - opacita, 0)
 
 
 def _disegna_nuvola(img, cx: int, cy: int, raggio: int, opacita: float = 0.5):
-    velo = img.copy()
+    strato = img.copy()
     for dx, dy, r in ((0, 0, raggio), (-raggio, 6, int(raggio * 0.7)), (raggio, -4, int(raggio * 0.8))):
-        cv2.circle(velo, (cx + dx, cy + dy), r, (175, 175, 178), -1)
-    velo = cv2.GaussianBlur(velo, (41, 41), 0)
-    return cv2.addWeighted(velo, opacita, img, 1.0 - opacita, 0)
+        cv2.circle(strato, (cx + dx, cy + dy), r, (175, 175, 178), -1)
+    strato = cv2.GaussianBlur(strato, (41, 41), 0)
+    return cv2.addWeighted(strato, opacita, img, 1.0 - opacita, 0)
 
 
-class _RisultatoFinto:
+class _RisultatoSimulato:
     def __init__(self, conf, bbox):
         self.confidenza = conf
         self.rilevamenti = [type("R", (), {"confidenza": conf, "bbox": bbox, "classe": "smoke"})()] if bbox else []
 
 
-def _sequenza(tipo: str, minuti: int = 9):
+def _sequenza_sintetica(tipo: str, minuti: int = 9):
     t0 = datetime(2026, 8, 30, 14, 0, 0)
-    base = _scena_base()
+    base = _scena_sintetica()
     h, w = base.shape[:2]
     orizzonte = int(h * 0.55)
     for i in range(minuti):
@@ -723,7 +728,7 @@ def _sequenza(tipo: str, minuti: int = 9):
             img = np.clip(img.astype(np.int16) + delta, 0, 255).astype(np.uint8)
             bbox = (300, orizzonte - 40, 460, orizzonte + 20) if i % 3 == 0 else None
         conf = 0.72 if bbox else 0.11
-        yield t0 + timedelta(minutes=i), img, _RisultatoFinto(conf, bbox)
+        yield t0 + timedelta(minutes=i), img, _RisultatoSimulato(conf, bbox)
 
 
 def autotest(verboso: bool = True) -> int:
@@ -732,31 +737,31 @@ def autotest(verboso: bool = True) -> int:
     for tipo in ("incendio", "nuvola", "esposizione"):
         pipeline = PipelineTemporale()
         allertato, righe = False, []
-        for istante, frame, risultato in _sequenza(tipo):
-            e = pipeline.passo(istante, frame, risultato)
+        for istante, frame, risultato in _sequenza_sintetica(tipo):
+            e = pipeline.elabora(istante, frame, risultato)
             righe.append(
-                f"  {istante:%H:%M}  {e['stato']:<16} A={e['confidenza_a']:.2f} "
-                f"pers={e['conteggio']} B={e['punteggio_b']:.2f} az={e['azimut']}"
+                f"  {istante:%H:%M}  {e['stato']:<16} ril={e['confidenza_rilevatore']:.2f} "
+                f"pers={e['conteggio']} ver={e['punteggio_verifica']:.2f} az={e['azimut']}"
             )
             allertato = allertato or e["allerta"]
         esiti[tipo] = allertato
         if verboso:
             atteso = "ALLERTA" if attesi[tipo] else "SILENZIO"
             reale = "ALLERTA" if allertato else "SILENZIO"
-            segno = "OK " if allertato == attesi[tipo] else "KO "
-            print(f"\n[{segno}] scenario '{tipo}'  atteso={atteso}  ottenuto={reale}")
+            verdetto = "OK " if allertato == attesi[tipo] else "KO "
+            print(f"\n[{verdetto}] scenario '{tipo}'  atteso={atteso}  ottenuto={reale}")
             print("\n".join(righe))
     falliti = [t for t, v in esiti.items() if v != attesi[t]]
     print("\n" + "=" * 62)
     if falliti:
-        print("AUTOTEST FALLITO su:", ", ".join(falliti))
+        print("AUTOTEST NON SUPERATO:", ", ".join(falliti))
         return 1
     print("AUTOTEST SUPERATO: allerta sul fumo, silenzio su nuvola ed esposizione.")
     return 0
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Analisi temporale Project VESTA")
+    parser = argparse.ArgumentParser(description="Autotest dell'analisi temporale di VESTA")
     parser.add_argument("--autotest", action="store_true", help="esegue gli scenari sintetici")
     args = parser.parse_args()
     if args.autotest:

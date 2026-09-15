@@ -50,10 +50,10 @@ class PaginaGuida(QWidget):
     def _carica_contenuto(self) -> None:
         self._testo.setHtml(testo_completo_html(self._palette, self._tipografia.serif, self._tipografia.sans))
 
-    def _vai_alla_sezione(self, corrente: QListWidgetItem, _precedente: QListWidgetItem) -> None:
-        if corrente is None:
+    def _vai_alla_sezione(self, voce: QListWidgetItem, _precedente: QListWidgetItem) -> None:
+        if voce is None:
             return
-        self._testo.scrollToAnchor(corrente.data(Qt.UserRole))
+        self._testo.scrollToAnchor(voce.data(Qt.UserRole))
 
     def imposta_palette(self, palette: Palette) -> None:
         self._palette = palette

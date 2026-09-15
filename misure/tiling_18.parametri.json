@@ -1,9 +1,0 @@
-{
-  "soglia_modello_a": 0.05,
-  "persistenza_k": 3,
-  "tile_lato": 640,
-  "imgsz": 1024,
-  "conf_rilevatore": 0.2,
-  "sequenze": 18,
-  "nota": "soglia 0,05 e' il valore che aveva la postazione quando la misura e' stata fatta, non il valore di fabbrica: i conteggi di falsi positivi qui dentro sono piu' alti di quelli che si vedono a 0,30"
-}

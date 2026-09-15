@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-L'unico comando. Tutto il resto passa da qui.
+VESTA - rilevamento precoce di incendi boschivi.
 
-    python vesta.py                    avvia la sorveglianza
-    python vesta.py installa           installa o aggiorna le dipendenze
-    python vesta.py dati --scarica     scarica i pesi Pyronear
-    python vesta.py dati --figlib      scarica incendi VERI per prove e dimostrazioni
-    python vesta.py dimostra           rigioca un incendio vero nell'interfaccia
-    python vesta.py collauda ...       misura ritardo e falsi allarmi
-    python vesta.py benchmark          rigioca TUTTE le sequenze e fa la tabella
-    python vesta.py avvio --installa   VESTA riparte da sola dopo un blackout
-    python vesta.py scatola            registratore di bordo: cosa e' stato detto e fatto
-    python vesta.py prove              esegue le prove automatiche
-    python vesta.py diagnostica        dice cosa c'e' e cosa manca
-    python vesta.py impacchetta        compila VESTA in un programma Windows
+    python vesta.py                              avvia la sorveglianza
+    python vesta.py installa                     installa o aggiorna le dipendenze
+    python vesta.py scarica --pesi               scarica i pesi Pyronear
+    python vesta.py scarica --figlib             scarica sequenze FIgLib di incendi reali
+    python vesta.py dimostra                     riproduce un incendio reale nell'interfaccia
+    python vesta.py collauda ...                 misura ritardo di rilevamento e falsi allarmi
+    python vesta.py benchmark                    riproduce tutte le sequenze e confronta i risultati
+    python vesta.py avvio-automatico --installa  avvia VESTA all'accesso a Windows
+    python vesta.py cronologia                   genera la cronologia dello sviluppo
+    python vesta.py prove                        esegue le prove automatiche
+    python vesta.py diagnostica                  verifica dipendenze e ambiente
+    python vesta.py compila                      compila VESTA e il programma di installazione
 
 """
 
@@ -31,7 +31,7 @@ sys.path.insert(0, str(RADICE))
 
 
 # Gli import pesanti stanno dentro le funzioni: 'vesta.py installa'
-# deve partire su una macchina dove non c'e' ancora niente
+# deve partire su una macchina dove non c'è ancora niente
 def _avvia(resto: list) -> int:
     from vesta.avvia import main as avvia_main
     return avvia_main(resto)
@@ -42,9 +42,9 @@ def _diagnostica(resto: list) -> int:
     return avvia_main(["--diagnostica"])
 
 
-def _dati(resto: list) -> int:
-    from strumenti.setup import main as setup_main
-    return setup_main(resto)
+def _scarica(resto: list) -> int:
+    from strumenti.scarica import main as scarica_main
+    return scarica_main(resto)
 
 
 def _collauda(resto: list) -> int:
@@ -53,7 +53,7 @@ def _collauda(resto: list) -> int:
 
 
 def _benchmark(resto: list) -> int:
-    from strumenti.benchmark_completo import main as benchmark_main
+    from strumenti.benchmark import main as benchmark_main
     return benchmark_main(resto)
 
 
@@ -61,9 +61,9 @@ def _dimostra(resto: list) -> int:
     from vesta.config import CARTELLA_DATI
     p = argparse.ArgumentParser(
         prog="vesta.py dimostra",
-        description="Rigioca un incendio vero (FIgLib) dentro l'interfaccia")
+        description="Riproduce un incendio reale (FIgLib) nell'interfaccia")
     p.add_argument("--sequenza", help="cartella della sequenza; senza, usa la prima disponibile")
-    p.add_argument("--elenco", action="store_true", help="mostra le sequenze gia' scaricate")
+    p.add_argument("--elenco", action="store_true", help="elenca le sequenze scaricate")
     args = p.parse_args(resto)
 
     radice = CARTELLA_DATI / "figlib"
@@ -75,7 +75,7 @@ def _dimostra(resto: list) -> int:
     if args.elenco:
         print()
         if not disponibili:
-            print("  Nessuna sequenza scaricata. Usa:  vesta.py dati --figlib")
+            print("  Nessuna sequenza scaricata. Usa:  vesta.py scarica --figlib")
             print()
             return 1
         for c in disponibili:
@@ -91,8 +91,8 @@ def _dimostra(resto: list) -> int:
         cartella = disponibili[0]
     else:
         print()
-        print("  Non ci sono incendi da rigiocare.")
-        print("  Scaricali una volta sola con:  vesta.py dati --figlib")
+        print("  Nessuna sequenza disponibile.")
+        print("  Per scaricarle:  vesta.py scarica --figlib")
         print()
         return 1
 
@@ -103,40 +103,45 @@ def _dimostra(resto: list) -> int:
         return 1
 
     print()
-    print(f"  DIMOSTRAZIONE -- {cartella.name}")
-    print(f"  {len(list(cartella.glob('*.jpg')))} fotogrammi, uno per minuto, incendio vero.")
-    print("  Fonte: FIgLib, HPWREN / UC San Diego -- https://www.hpwren.ucsd.edu/")
+    print(f"  DIMOSTRAZIONE: {cartella.name}")
+    print(f"  {len(list(cartella.glob('*.jpg')))} fotogrammi, uno al minuto, incendio reale.")
+    print("  Fonte: FIgLib, HPWREN / UC San Diego, https://www.hpwren.ucsd.edu/")
     print()
 
     return _avvia(["--sorgente", str(cartella)])
 
 
 def _prove(resto: list) -> int:
-    if "--lento" in resto:
-        os.environ["VESTA_PROVE_LENTE"] = "1"
+    if "--estese" in resto:
+        os.environ["VESTA_PROVE_ESTESE"] = "1"
     from prove.test_vesta import main as prove_main
     return prove_main()
 
 
-def _avvio(resto: list) -> int:
-    from strumenti.avvio_automatico import main as avvio_main
-    return avvio_main(resto)
+def _avvio_automatico(resto: list) -> int:
+    from strumenti.avvio_automatico import main as avvio_automatico_main
+    return avvio_automatico_main(resto)
 
 
-def _scatola(resto: list) -> int:
-    from strumenti.scatola_nera import main as scatola_main
-    return scatola_main(resto)
+def _cronologia(resto: list) -> int:
+    from strumenti.cronologia import main as cronologia_main
+    return cronologia_main(resto)
 
 
-def _impacchetta(resto: list) -> int:
-    from strumenti.impacchetta import main as impacchetta_main
-    return impacchetta_main(resto)
+def _disinstalla(resto: list) -> int:
+    from vesta.nativa.installatore import esegui_disinstallazione
+    return esegui_disinstallazione(resto)
+
+
+def _compila(resto: list) -> int:
+    from strumenti.compila import main as compila_main
+    return compila_main(resto)
 
 
 def _installa(resto: list) -> int:
     p = argparse.ArgumentParser(prog="vesta.py installa")
-    p.add_argument("--niente-pesi", action="store_true",
-                   help="installa le dipendenze ma non scaricare i modelli")
+    p.add_argument("--senza-pesi", action="store_true",
+                   help="installa le dipendenze senza scaricare i pesi")
     args = p.parse_args(resto)
 
     requisiti = RADICE / "requisiti.txt"
@@ -157,71 +162,72 @@ def _installa(resto: list) -> int:
                       if d.metadata and d.metadata.get("Name")}
         # opencv-python e opencv-python-headless danno lo stesso cv2: non convivono
         if "opencv-python" in installati:
-            print("  Tolgo 'opencv-python' (va in conflitto con la variante headless) …")
+            print("  Rimuovo 'opencv-python' (in conflitto con la variante headless) …")
             pip("uninstall", "-y", "opencv-python")
     except Exception:
         pass
 
     print(f"  Installo da {requisiti.name} …\n")
     if pip("install", "-r", str(requisiti)) != 0:
-        print("\n  [!] Installazione fallita. L'errore e' qui sopra.\n")
+        print("\n  [!] Installazione non riuscita: il dettaglio dell'errore è qui sopra.\n")
         return 1
 
-    if not args.niente_pesi:
-        from strumenti.setup import scarica, pesi_presenti
-        if not pesi_presenti():
+    if not args.senza_pesi:
+        from strumenti.scarica import scarica_pesi, pesi_scaricati
+        if not pesi_scaricati():
             print("\n  Scarico i pesi Pyronear (~33 MB) …")
-            scarica()
+            scarica_pesi()
         else:
-            print("\n  Pesi gia' presenti, non li riscarico.")
+            print("\n  Pesi già presenti.")
 
-    print("\n  Fatto. Ora puoi avviare VESTA.\n")
+    print("\n  Installazione completata. VESTA è pronta per l'avvio.\n")
     return 0
 
 
 COMANDI = {
     "avvia": (_avvia, "avvia la sorveglianza e apre l'interfaccia"),
     "installa": (_installa, "installa o aggiorna le dipendenze e i pesi"),
-    "dati": (_dati, "scarica i pesi Pyronear, mostra i rilasci disponibili"),
-    "collauda": (_collauda, "misura ritardo di rilevazione e falsi allarmi"),
-    "benchmark": (_benchmark, "rigioca tutte le sequenze e confronta con la baseline"),
-    "dimostra": (_dimostra, "rigioca un incendio vero nell'interfaccia"),
-    "avvio": (_avvio, "fa ripartire VESTA da sola dopo un riavvio o un blackout"),
-    "scatola": (_scatola, "registratore di bordo: tutto quello che e' stato detto e fatto"),
+    "scarica": (_scarica, "scarica i pesi Pyronear e le sequenze FIgLib"),
+    "collauda": (_collauda, "misura ritardo di rilevamento e falsi allarmi"),
+    "benchmark": (_benchmark, "riproduce tutte le sequenze e confronta con la baseline"),
+    "dimostra": (_dimostra, "riproduce un incendio reale nell'interfaccia"),
+    "avvio-automatico": (_avvio_automatico, "avvia VESTA all'accesso a Windows"),
+    "cronologia": (_cronologia, "genera la cronologia dello sviluppo"),
     "prove": (_prove, "esegue le prove automatiche"),
-    "diagnostica": (_diagnostica, "dice cosa c'e' sulla macchina e cosa manca"),
-    "impacchetta": (_impacchetta, "compila VESTA in un programma Windows"),
+    "diagnostica": (_diagnostica, "verifica dipendenze e ambiente"),
+    "compila": (_compila, "compila VESTA e il programma di installazione"),
+    "disinstalla": (_disinstalla, "disinstalla VESTA e conserva i dati"),
 }
 
 
-# gli altri otto servono a chi sviluppa e non funzionano dentro l'exe: "installa"
-# chiamerebbe "python -m pip", che congelato non esiste, e "prove" cerca una
-# cartella prove/ che nel pacchetto non c'e'
-COMANDI_CONGELATI = ("avvia", "avvio", "diagnostica")
+# gli altri servono a chi sviluppa e non funzionano dentro l'exe: "installa"
+# chiamerebbe "python -m pip", che nell'eseguibile non esiste, e "prove" cerca
+# una cartella prove/ che nel pacchetto non c'è
+COMANDI_ESEGUIBILE = ("avvia", "avvio-automatico", "diagnostica", "disinstalla")
 
 
-def _congelato() -> bool:
-    from vesta.percorsi import congelato
-    return congelato()
+def _compilato() -> bool:
+    from vesta.percorsi import compilato
+    return compilato()
 
 
 def _disponibili() -> dict:
-    if not _congelato():
+    if not _compilato():
         return COMANDI
-    return {n: v for n, v in COMANDI.items() if n in COMANDI_CONGELATI}
+    return {n: v for n, v in COMANDI.items() if n in COMANDI_ESEGUIBILE}
 
 
 def _aiuto() -> int:
-    # congelata, l'elenco del docstring parla di "python vesta.py" e di sette
+    # nell'eseguibile l'elenco del docstring parla di "python vesta.py" e di otto
     # comandi che qui non ci sono: stamparlo accanto a quelli veri si contraddice
-    print(__doc__.splitlines()[1] if _congelato() else __doc__.rstrip())
+    print(__doc__.splitlines()[1] if _compilato() else __doc__.rstrip())
     print("\n  Comandi disponibili:\n")
     for nome, (_, descrizione) in _disponibili().items():
         print(f"    {nome:<14} {descrizione}")
     esclusi = [n for n in COMANDI if n not in _disponibili()]
     if esclusi:
         print(f"\n  Non disponibili in questa versione: {', '.join(esclusi)}.")
-        print("  Servono il codice sorgente e Python: qui c'e' solo il programma.")
+        print("  Richiedono il codice sorgente e Python.")
     print("\n  Ogni comando accetta --help per i suoi argomenti.\n")
     return 0
 
@@ -240,11 +246,11 @@ def main(argv=None) -> int:
     comando, resto = argv[0], argv[1:]
     disponibili = _disponibili()
     if comando not in disponibili:
-        # un comando che esiste ma qui non c'e' merita il suo motivo: dire
-        # "sconosciuto" manda a cercare un errore di battitura che non c'e'
+        # un comando che esiste ma qui non c'è merita il suo motivo: dire
+        # "sconosciuto" manda a cercare un errore di battitura che non c'è
         if comando in COMANDI:
-            print(f"\n  '{comando}' non c'e' in questa versione di VESTA: serve il "
-                  f"codice sorgente e Python installato.\n")
+            print(f"\n  '{comando}' non è disponibile in questa versione di VESTA: "
+                  f"richiede il codice sorgente e Python.\n")
             return 2
         print(f"\n  Comando sconosciuto: '{comando}'\n")
         return _aiuto() or 2

@@ -1,0 +1,9 @@
+{
+  "soglia_rilevamento": 0.05,
+  "persistenza_k": 3,
+  "lato_tassello": 640,
+  "risoluzione_inferenza": 1024,
+  "soglia_inferenza": 0.2,
+  "sequenze": 18,
+  "nota": "soglia 0,05 è il valore che aveva la postazione quando la misura è stata fatta, non il valore predefinito: i conteggi di falsi positivi qui dentro sono più alti di quelli che si vedono a 0,30"
+}

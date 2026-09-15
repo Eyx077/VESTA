@@ -14,17 +14,17 @@ from vesta import config as cfgmod
 from vesta.config import CARTELLA_PESI, PESI_DISPONIBILI, PESI_PREDEFINITI, Config
 
 
-def verifica() -> dict:
+def stampa_ambiente() -> dict:
     d = cfgmod.diagnostica()
     print("\n  AMBIENTE")
-    print(f"    macchina         {d['macchina']}  ({d['sistema']})")
-    print(f"    python           {d['python']}")
-    print(f"    CPU / RAM        {d['cpu_nuclei']} nuclei · {d['ram_gb']} GB")
-    print(f"    buffer analisi   {d['lato_analisi_consigliato']} px")
+    print(f"    computer           {d['computer']}  ({d['sistema']})")
+    print(f"    python             {d['python']}")
+    print(f"    CPU / RAM          {d['cpu_core']} core · {d['ram_gb']} GB")
+    print(f"    larghezza analisi  {d['larghezza_analisi_consigliata']} px")
 
     print("\n  MODULI")
     for nome, versione in d["moduli"].items():
-        print(f"    {nome:<16} {versione or '— assente'}")
+        print(f"    {nome:<18} {versione or 'assente'}")
 
     mancanti = []
     if not d["moduli"]["onnxruntime"]:
@@ -33,43 +33,43 @@ def verifica() -> dict:
         mancanti.append("opencv-python (pip install opencv-python)")
     if not d["moduli"]["PySide6"]:
         mancanti.append("PySide6 (pip install PySide6)")
-    # senza requests VESTA rileva e non avvisa: e' un modulo mancante come gli
+    # senza requests VESTA rileva e non avvisa: è un modulo mancante come gli
     # altri, non un dettaglio da stampare e basta
     if not d["moduli"]["requests"]:
         mancanti.append("requests (pip install requests)")
 
-    # quale rete verrebbe caricata davvero: l'elenco dei file qui sotto non lo
-    # dice, e con pesi_personali fuori da VESTA-dati direbbe "nessuno" mentre il
-    # rilevatore e' vero
-    print(f"\n  RETE IN USO\n    "
-          f"{d.get('pesi') or '— nessuna: il rilevatore sarebbe finto'}")
+    # quali pesi verrebbero caricati davvero: l'elenco dei file qui sotto non lo
+    # dice, e con pesi_personalizzati fuori da VESTA-dati direbbe "nessuno" mentre
+    # il rilevatore è reale
+    print(f"\n  MODELLO IN USO\n    "
+          f"{d.get('pesi') or 'nessuno: verrebbe usato il rilevatore simulato'}")
 
-    pesi = pesi_presenti()
+    pesi = pesi_scaricati()
     print(f"\n  PESI SCARICATI IN {CARTELLA_PESI}")
     if pesi:
         for p in pesi:
             print(f"    {p.relative_to(CARTELLA_PESI)}   ({p.stat().st_size/1e6:.1f} MB)")
     else:
-        print("    nessuno — esegui:  python -m strumenti.setup --scarica")
+        print("    nessuno; eseguire:  python vesta.py scarica --pesi")
 
     if mancanti:
-        print("\n  MANCA:")
+        print("\n  MODULI MANCANTI:")
         for m in mancanti:
             print(f"    - {m}")
     else:
-        print("\n  Tutto a posto." if pesi else "\n  Moduli a posto, mancano solo i pesi.")
+        print("\n  Ambiente completo." if pesi else "\n  Moduli presenti, pesi mancanti.")
     print()
     return d
 
 
-def pesi_presenti() -> list:
+def pesi_scaricati() -> list:
     if not CARTELLA_PESI.exists():
         return []
     return [p for p in sorted(CARTELLA_PESI.glob("**/*"))
             if p.is_file() and (p.suffix in {".pt", ".onnx"} or p.name.endswith(".tar.gz"))]
 
 
-def scarica(nome_pesi: str = PESI_PREDEFINITI) -> list:
+def scarica_pesi(nome_pesi: str = PESI_PREDEFINITI) -> list:
     try:
         from huggingface_hub import hf_hub_download
     except ImportError:
@@ -94,16 +94,16 @@ def scarica(nome_pesi: str = PESI_PREDEFINITI) -> list:
             repo_id=voce["repo"], filename=nome_file, local_dir=str(destinazione)
         )
         dimensione = Path(percorso).stat().st_size / 1e6
-        print(f" fatto ({dimensione:.1f} MB)")
+        print(f" completato ({dimensione:.1f} MB)")
         scaricati.append(Path(percorso))
     except Exception as exc:
-        print(f" FALLITO: {exc}")
+        print(f" NON RIUSCITO: {exc}")
 
     if scaricati:
         config = Config.carica()
         config.pesi = nome_pesi
         config.salva()
-        print(f"\n  Pesi pronti in {destinazione}")
+        print(f"\n  Pesi salvati in {destinazione}")
         print(f"  Configurazione aggiornata: pesi = {nome_pesi}\n")
     return scaricati
 
@@ -139,44 +139,44 @@ def figlib_elenco(limite: int = 0) -> list:
 def _scarica_file(url: str, destinazione: Path, etichetta: str) -> Path:
     import requests
     if destinazione.exists() and destinazione.stat().st_size > 0:
-        print(f"    {etichetta}: archivio gia' presente")
+        print(f"    {etichetta}: archivio già presente")
         return destinazione
     parziale = destinazione.with_name(destinazione.name + ".parziale")
     with requests.get(url, headers=FIGLIB_INTESTAZIONI, timeout=60, stream=True) as r:
         r.raise_for_status()
         totale = int(r.headers.get("Content-Length", 0))
-        fatto, ultimo_passo = 0, -1
+        scaricato, ultimo_passo = 0, -1
         interattivo = bool(getattr(sys.stdout, "isatty", lambda: False)())
         with open(parziale, "wb") as f:
             for pezzo in r.iter_content(chunk_size=1 << 18):
                 f.write(pezzo)
-                fatto += len(pezzo)
+                scaricato += len(pezzo)
                 if not totale:
                     continue
-                q = int(30 * fatto / totale)
+                q = int(30 * scaricato / totale)
                 if q == ultimo_passo:
                     continue
                 ultimo_passo = q
                 barra = "#" * q + "." * (30 - q)
-                testa = "\r    " if interattivo else "    "
-                coda = "" if interattivo else "\n"
-                print(f"{testa}{etichetta}  [{barra}] "
-                      f"{fatto/1e6:6.1f}/{totale/1e6:.1f} MB", end=coda, flush=True)
+                inizio = "\r    " if interattivo else "    "
+                fine = "" if interattivo else "\n"
+                print(f"{inizio}{etichetta}  [{barra}] "
+                      f"{scaricato/1e6:6.1f}/{totale/1e6:.1f} MB", end=fine, flush=True)
     if interattivo:
         print()
     parziale.replace(destinazione)
     return destinazione
 
 
-def figlib_campione(quante: int) -> list:
+def figlib_campione(numero: int) -> list:
     nomi = figlib_elenco()
     scelte = [n for n in FIGLIB_CONSIGLIATE if n in nomi]
     restanti = [n for n in nomi if n not in scelte]
-    mancanti = max(0, quante - len(scelte))
+    mancanti = max(0, numero - len(scelte))
     if mancanti and restanti:
         passo = max(1, len(restanti) // mancanti)
         scelte += restanti[::passo][:mancanti]
-    return scelte[:quante] if quante else scelte
+    return scelte[:numero] if numero else scelte
 
 
 def _appiattisci(radice: Path, nome: str) -> None:
@@ -197,21 +197,21 @@ def _appiattisci(radice: Path, nome: str) -> None:
         genitore = genitore.parent
 
 
-def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
+def figlib_scarica(sequenze=None, conserva_archivi: bool = False) -> list:
     import tarfile
     sequenze = list(sequenze or FIGLIB_CONSIGLIATE)
     radice = cartella_figlib()
     radice.mkdir(parents=True, exist_ok=True)
     pronte = []
 
-    print(f"\n  FIgLib -- HPWREN / UC San Diego ({FIGLIB_CREDITO})")
+    print(f"\n  FIgLib, HPWREN / UC San Diego ({FIGLIB_CREDITO})")
     print(f"  {len(sequenze)} sequenze in {radice}\n")
 
     for nome in sequenze:
         cartella = radice / nome
-        gia = list(cartella.glob("*.jpg")) if cartella.exists() else []
-        if gia:
-            print(f"    {nome}: gia' pronta ({len(gia)} fotogrammi)")
+        presenti = list(cartella.glob("*.jpg")) if cartella.exists() else []
+        if presenti:
+            print(f"    {nome}: già presente ({len(presenti)} fotogrammi)")
             pronte.append(cartella)
             continue
         archivio = radice / f"{nome}.tgz"
@@ -225,12 +225,12 @@ def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
         except Exception as exc:
             print(f"    [!] {nome}: {type(exc).__name__}: {exc}")
             continue
-        if not tieni_archivio:
+        if not conserva_archivi:
             archivio.unlink(missing_ok=True)
         _appiattisci(radice, nome)
         n = len(list(cartella.glob("*.jpg"))) if cartella.exists() else 0
         if n:
-            print(f"    {nome}: {n} fotogrammi pronti")
+            print(f"    {nome}: {n} fotogrammi estratti")
             pronte.append(cartella)
         else:
             print(f"    [!] {nome}: l'archivio non conteneva la cartella attesa")
@@ -238,36 +238,39 @@ def figlib_scarica(sequenze=None, tieni_archivio: bool = False) -> list:
     if pronte:
         (radice / "FONTE.txt").write_text(
             "Sequenze da FIgLib (Fire Ignition images Library),\n"
-            "HPWREN -- High Performance Wireless Research and Education Network,\n"
+            "HPWREN (High Performance Wireless Research and Education Network),\n"
             "University of California San Diego.\n\n"
             f"Fonte e credito obbligatorio: {FIGLIB_CREDITO}\n"
             "Ideato e mantenuto da Hans-Werner Braun.\n\n"
             "Nome dei file: <timestamp>_<scarto in secondi dalla comparsa del\n"
-            "pennacchio>.jpg  ->  _+00000.jpg e' il fotogramma dell'ignizione.\n",
+            "pennacchio>.jpg  ->  _+00000.jpg è il fotogramma dell'ignizione.\n",
             encoding="utf-8")
-        print(f"\n  Fatto. Credito dovuto a {FIGLIB_CREDITO} (vedi figlib/FONTE.txt)\n")
+        print(f"\n  Download completato. Fonte da citare: {FIGLIB_CREDITO} (vedi figlib/FONTE.txt)\n")
     return pronte
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="Preparazione dell'ambiente per Project VESTA")
-    p.add_argument("--scarica", action="store_true", help="scarica i pesi Pyronear")
-    p.add_argument("--pesi", default=PESI_PREDEFINITI,
-                   help=f"quale rilascio: {', '.join(PESI_DISPONIBILI)}")
-    p.add_argument("--elenco", action="store_true", help="mostra i rilasci disponibili")
+    p = argparse.ArgumentParser(
+        prog="vesta.py scarica",
+        description="Scarica i pesi del rilevatore e le sequenze FIgLib. "
+                    "Senza opzioni mostra l'ambiente e i pesi presenti.")
+    p.add_argument("--pesi", nargs="?", const=PESI_PREDEFINITI, metavar="RILASCIO",
+                   help=f"scarica i pesi Pyronear (predefinito: {PESI_PREDEFINITI}; "
+                        f"disponibili: {', '.join(PESI_DISPONIBILI)})")
+    p.add_argument("--elenco-pesi", action="store_true", help="elenca i rilasci dei pesi")
     p.add_argument("--figlib", nargs="*", metavar="SEQUENZA",
-                   help="scarica sequenze di incendi VERI da FIgLib (HPWREN/UCSD). "
+                   help="scarica sequenze di incendi reali da FIgLib (HPWREN/UCSD). "
                         "Senza argomenti scarica quelle consigliate.")
     p.add_argument("--figlib-elenco", action="store_true",
                    help="elenca le 521 sequenze FIgLib disponibili")
-    p.add_argument("--figlib-quante", type=int, metavar="N",
+    p.add_argument("--figlib-campione", type=int, metavar="N",
                    help="scarica N sequenze distribuite su tutto l'archivio "
                         "(per il benchmark: circa 65 MB l'una)")
-    p.add_argument("--tieni-archivio", action="store_true",
-                   help="non cancellare i .tgz dopo averli scompattati")
+    p.add_argument("--conserva-archivi", action="store_true",
+                   help="conserva i .tgz dopo l'estrazione")
     args = p.parse_args(argv)
 
-    cfgmod.prepara_cartelle()
+    cfgmod.crea_cartelle()
 
     if args.figlib_elenco:
         nomi = figlib_elenco()
@@ -279,28 +282,28 @@ def main(argv=None) -> int:
         print()
         return 0
 
-    if args.figlib_quante:
-        nomi = figlib_campione(args.figlib_quante)
-        print(f"\n  {len(nomi)} sequenze scelte a passo costante sull'archivio "
+    if args.figlib_campione:
+        nomi = figlib_campione(args.figlib_campione)
+        print(f"\n  {len(nomi)} sequenze scelte a intervallo costante sull'archivio "
               f"(circa {len(nomi) * 65} MB in tutto).")
-        figlib_scarica(nomi, tieni_archivio=args.tieni_archivio)
+        figlib_scarica(nomi, conserva_archivi=args.conserva_archivi)
         return 0
 
     if args.figlib is not None:
-        figlib_scarica(args.figlib or None, tieni_archivio=args.tieni_archivio)
+        figlib_scarica(args.figlib or None, conserva_archivi=args.conserva_archivi)
         return 0
 
-    if args.elenco:
+    if args.elenco_pesi:
         print()
         for nome, v in PESI_DISPONIBILI.items():
-            marca = " (predefinito)" if nome == PESI_PREDEFINITI else ""
-            print(f"  {nome}{marca}\n    {v['repo']}\n    {v['nota']}\n")
+            predefinito = " (predefinito)" if nome == PESI_PREDEFINITI else ""
+            print(f"  {nome}{predefinito}\n    {v['repo']}\n    {v['nota']}\n")
         return 0
 
-    verifica()
-    if args.scarica:
-        scarica(args.pesi)
-        verifica()
+    stampa_ambiente()
+    if args.pesi:
+        scarica_pesi(args.pesi)
+        stampa_ambiente()
     return 0
 
 

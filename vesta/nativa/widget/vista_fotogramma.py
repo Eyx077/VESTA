@@ -35,7 +35,7 @@ def pixmap_arrotondato(sorgente: QPixmap, raggio: int = RAGGIO) -> QPixmap:
     return risultato
 
 
-class Cornice(QFrame):
+class VistaFotogramma(QFrame):
     rettangoloTracciato = Signal()
 
     def __init__(self, palette: Palette, parent=None) -> None:
@@ -49,26 +49,26 @@ class Cornice(QFrame):
         disposizione.setContentsMargins(S2, S2, S2, S2)
         disposizione.setSpacing(S2)
 
-        self._immagine = QLabel("nessun fotogramma ancora", self)
-        self._immagine.setObjectName("CardSotto")
+        self._immagine = QLabel("nessun fotogramma disponibile", self)
+        self._immagine.setObjectName("CardDescrizione")
         self._immagine.setAlignment(Qt.AlignCenter)
         self._immagine.setScaledContents(False)
         self._immagine.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         disposizione.addWidget(self._immagine, 1)
 
         self._didascalia = QLabel("", self)
-        self._didascalia.setObjectName("CardSotto")
+        self._didascalia.setObjectName("CardDescrizione")
         self._didascalia.setAlignment(Qt.AlignCenter)
         disposizione.addWidget(self._didascalia, 0)
 
-        self._ultimo: Optional[QPixmap] = None
-        self._byte_ultimi: Optional[bytes] = None
+        self._pixmap: Optional[QPixmap] = None
+        self._jpeg: Optional[bytes] = None
         self._marcatura = False
         self._angolo: Optional[tuple] = None
         self._rettangolo: Optional[tuple] = None
 
 
-    def _orlo(self) -> tuple:
+    def _margini(self) -> tuple:
         m = self.layout().contentsMargins()
         orizzontale = m.left() + m.right()
         verticale = (m.top() + m.bottom() + self.layout().spacing()
@@ -76,12 +76,12 @@ class Cornice(QFrame):
         return orizzontale, verticale
 
     def altezza_per_larghezza(self, larghezza: int) -> int:
-        orizzontale, verticale = self._orlo()
+        orizzontale, verticale = self._margini()
         immagine = max(ALTEZZA_MINIMA, int((larghezza - orizzontale) * self._proporzione))
         return immagine + verticale
 
     def larghezza_per_altezza(self, altezza: int) -> int:
-        orizzontale, verticale = self._orlo()
+        orizzontale, verticale = self._margini()
         immagine = max(ALTEZZA_MINIMA, altezza - verticale)
         return int(immagine / self._proporzione) + orizzontale
 
@@ -93,8 +93,8 @@ class Cornice(QFrame):
         self.setCursor(Qt.CrossCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleDescription(
-            "frecce per creare e spostare il rettangolo, Maiusc+frecce per "
-            "ridimensionarlo, Ctrl per muoverlo piu' piano")
+            "frecce: crea e sposta il rettangolo; Maiusc+frecce: ridimensiona; "
+            "Ctrl: spostamento di precisione")
         self.setFocus(Qt.OtherFocusReason)
         self._aggiorna_scala()
 
@@ -113,8 +113,8 @@ class Cornice(QFrame):
         if not self._marcatura or evento.key() not in frecce:
             return super().keyPressEvent(evento)
         if self._rettangolo is None:
-            # la prima freccia crea il rettangolo: farlo comparire da solo all'apertura
-            # vorrebbe dire che Invia si accende senza che nessuno abbia marcato niente
+            # la prima freccia crea il rettangolo: crearlo all'apertura abiliterebbe
+            # Invia senza che nessuno abbia indicato una zona
             self._rettangolo = RETTANGOLO_INIZIALE
             self._aggiorna_scala()
             self.rettangoloTracciato.emit()
@@ -193,36 +193,36 @@ class Cornice(QFrame):
         return (x1, y1, x2, y2)
 
     def imposta_jpeg(self, dati: Optional[bytes], didascalia: str = "") -> None:
-        # mentre si marca l'immagine non puo' cambiare sotto il rettangolo
+        # durante la marcatura l'immagine non deve cambiare sotto il rettangolo
         if self._marcatura:
             return
         if not dati:
             self._vuota = True
-            self._ultimo = None
-            self._byte_ultimi = None
-            self._immagine.setText("nessun fotogramma ancora")
+            self._pixmap = None
+            self._jpeg = None
+            self._immagine.setText("nessun fotogramma disponibile")
             self._didascalia.setText("")
             return
-        # la finestra chiede ogni 5s, il motore produce ogni 60: senza questo si
-        # decodifica dodici volte lo stesso JPEG
-        if dati is self._byte_ultimi and not self._vuota:
+        # la finestra aggiorna ogni 5 s, il motore produce un fotogramma ogni 60:
+        # senza questo controllo lo stesso JPEG viene decodificato dodici volte
+        if dati is self._jpeg and not self._vuota:
             self._didascalia.setText(didascalia)
             return
-        grezzo = QPixmap()
-        if not grezzo.loadFromData(dati, "JPG"):
+        originale = QPixmap()
+        if not originale.loadFromData(dati, "JPG"):
             return
         self._vuota = False
-        self._ultimo = grezzo
-        self._byte_ultimi = dati
-        if grezzo.width():
-            proporzione = grezzo.height() / grezzo.width()
+        self._pixmap = originale
+        self._jpeg = dati
+        if originale.width():
+            proporzione = originale.height() / originale.width()
             if abs(proporzione - self._proporzione) > 0.005:
                 self._proporzione = proporzione
                 if self.parentWidget():
                     self.parentWidget().updateGeometry()
                     self.parentWidget().update()
-                    if isinstance(self.parentWidget(), RiquadroProporzionato):
-                        self.parentWidget().sistema()
+                    if isinstance(self.parentWidget(), ContenitoreProporzionato):
+                        self.parentWidget().aggiorna_geometria()
         self._didascalia.setText(didascalia)
         self._aggiorna_scala()
 
@@ -231,9 +231,9 @@ class Cornice(QFrame):
         self._aggiorna_scala()
 
     def _aggiorna_scala(self) -> None:
-        if self._vuota or self._ultimo is None:
+        if self._vuota or self._pixmap is None:
             return
-        scalato = pixmap_arrotondato(self._ultimo.scaled(
+        scalato = pixmap_arrotondato(self._pixmap.scaled(
             self._immagine.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
         if self._rettangolo:
             r = self._ordinato(self._rettangolo)
@@ -246,24 +246,24 @@ class Cornice(QFrame):
         self._immagine.setPixmap(scalato)
 
 
-class RiquadroProporzionato(QWidget):
-    def __init__(self, cornice: Cornice, parent=None) -> None:
+class ContenitoreProporzionato(QWidget):
+    def __init__(self, vista: VistaFotogramma, parent=None) -> None:
         super().__init__(parent)
-        self._cornice = cornice
-        cornice.setParent(self)
+        self._vista = vista
+        vista.setParent(self)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMinimumHeight(ALTEZZA_MINIMA)
-        # l'ombra sborda dal widget: senza questo orlo il contenitore la taglia
-        self._orlo = MARGINE_OMBRA["md"]
+        # l'ombra supera i bordi del widget: senza questo margine il contenitore la taglia
+        self._margine = MARGINE_OMBRA["md"]
 
-    def sistema(self) -> None:
-        disponibile_l = max(1, self.width() - 2 * self._orlo)
-        disponibile_a = max(1, self.height() - 2 * self._orlo)
-        larghezza = min(disponibile_l, self._cornice.larghezza_per_altezza(disponibile_a))
-        altezza = min(disponibile_a, self._cornice.altezza_per_larghezza(larghezza))
-        x = self._orlo + (disponibile_l - larghezza) // 2
-        self._cornice.setGeometry(x, self._orlo, larghezza, altezza)
+    def aggiorna_geometria(self) -> None:
+        larghezza_disponibile = max(1, self.width() - 2 * self._margine)
+        altezza_disponibile = max(1, self.height() - 2 * self._margine)
+        larghezza = min(larghezza_disponibile, self._vista.larghezza_per_altezza(altezza_disponibile))
+        altezza = min(altezza_disponibile, self._vista.altezza_per_larghezza(larghezza))
+        x = self._margine + (larghezza_disponibile - larghezza) // 2
+        self._vista.setGeometry(x, self._margine, larghezza, altezza)
 
     def resizeEvent(self, evento) -> None:
         super().resizeEvent(evento)
-        self.sistema()
+        self.aggiorna_geometria()
