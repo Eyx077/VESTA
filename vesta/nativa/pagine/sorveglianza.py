@@ -230,7 +230,7 @@ class PaginaSorveglianza(QWidget):
         for pulsante, aiuto in (
             (self._btn_sorveglianza, "Avvia o ferma il ciclo di analisi dei fotogrammi"),
             (self._btn_ciclo, "Analizza subito un fotogramma senza attendere il ciclo successivo"),
-            (self._btn_pausa, "I rilevamenti proseguono ma nessuna notifica viene inviata"),
+            (self._btn_pausa, "I rilevamenti proseguono, ma VESTA non invia notifiche"),
             (self._btn_telegram, "Invia un messaggio di prova per verificare Telegram"),
             (self._btn_dimostrazione, "Riproduce un incendio registrato al posto della telecamera"),
             (self._btn_segnalazione, "Invia un'allerta manuale indicando la zona sull'immagine"),
@@ -334,12 +334,12 @@ class PaginaSorveglianza(QWidget):
         if not jpeg:
             self._esito.setText("nessun fotogramma disponibile per la segnalazione")
             return
-        righe = ["Verra' inviata un'allerta reale su Telegram, con l'immagine e la zona indicata.",
+        righe = ["Stai per inviare un'allerta reale su Telegram, con l'immagine e la zona indicata.",
                  "", "Dopo la conferma, trascina il rettangolo sulla zona del fumo "
                     "(oppure usa le frecce della tastiera)."]
         if self._motore.config.notifiche_sospese:
-            righe.insert(1, "Le notifiche sono sospese, ma la segnalazione manuale "
-                            "viene inviata comunque.")
+            righe.insert(1, "Le notifiche sono sospese, ma la segnalazione "
+                            "manuale parte lo stesso.")
         if QMessageBox.question(self, "Inviare una segnalazione manuale?",
                                 "\n".join(righe),
                                 QMessageBox.Yes | QMessageBox.No,
@@ -402,7 +402,7 @@ class PaginaSorveglianza(QWidget):
             titolo = "Avviare la dimostrazione?"
             domanda = (f"Riprodurre l'incendio registrato {nome}?" + "\n\n"
                        "La sorveglianza della telecamera resta sospesa fino alla "
-                       "chiusura della dimostrazione, e le allerte vengono inviate "
+                       "chiusura della dimostrazione, e le allerte arrivano "
                        "davvero su Telegram.")
         if QMessageBox.question(self, titolo, domanda,
                                 QMessageBox.Yes | QMessageBox.No,
@@ -451,7 +451,7 @@ class PaginaSorveglianza(QWidget):
                                f"{html.escape(str(voce.get('ultimo_errore') or '?'))}",
                                True))
         if s.get("dimostrazione"):
-            avvisi.insert(0, (f"<b>DIMOSTRAZIONE in corso &mdash; {s['dimostrazione']}.</b> "
+            avvisi.insert(0, (f"<b>DIMOSTRAZIONE in corso: {s['dimostrazione']}.</b> "
                               "Riproduzione di un incendio registrato: la sorveglianza "
                               "della telecamera è sospesa fino alla chiusura della "
                               "dimostrazione.", True))

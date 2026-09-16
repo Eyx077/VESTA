@@ -267,10 +267,11 @@ predefinito è 3, l'unico misurato.
 **Il filtro di persistenza non protegge dagli oggetti fermi.** Il calcolo
 precedente vale per errori indipendenti. Un sasso, un cespuglio o un tetto che
 il rilevatore classifica come fumo generano lo stesso errore nello stesso punto
-a ogni fotogramma, e la persistenza li conferma. Due regole li gestiscono: un
-gruppo di riquadri che dopo K minuti si sovrappone ancora al 92% viene scartato
-come oggetto fermo, perché il fumo cambia forma a ogni fotogramma; e quando la
-verifica temporale non rileva variazioni nella zona, il suo veto non scade.
+a ogni fotogramma, e la persistenza li conferma. Due regole li gestiscono:
+VESTA scarta come oggetto fermo un gruppo di riquadri che dopo K minuti si
+sovrappone ancora al 92%, perché il fumo cambia forma a ogni fotogramma; e
+quando la verifica temporale non rileva variazioni nella zona, il suo veto non
+scade.
 
 **La verifica temporale non usa una seconda rete neurale.** Due reti addestrate
 sugli stessi dati tendono a sbagliare sugli stessi casi, e la doppia conferma
@@ -519,7 +520,7 @@ completa**, con ricerca e tre filtri: azioni, ragionamenti, voci di servizio.
 Serve a ricostruire le decisioni a posteriori, per esempio perché è stata
 scelta una certa soglia, con la data e il contesto.
 
-Le credenziali vengono mascherate prima della scrittura: URL RTSP con password,
+VESTA maschera le credenziali prima di scrivere: URL RTSP con password,
 token Telegram e campi di nome `token`, `password`, `chiave_accesso` o
 `api_key`. La cartella `cronologia/` è in `.gitignore`, come `config.json`.
 
@@ -556,7 +557,7 @@ validi della configurazione. Tre meccanismi lo usano:
   `ValueError` con un messaggio che le Impostazioni mostrano all'utente;
 - `Config.correggi_fuori_scala()`, chiamata da `carica()`: un `config.json`
   modificato manualmente con `persistenza_k=1` disattivava il filtro temporale
-  senza avvisi; ora il valore rientra nei limiti e la correzione viene stampata;
+  senza avvisi; ora il valore rientra nei limiti e VESTA stampa la correzione;
 - i minimi e i massimi dei campi numerici dell'interfaccia, che arrivano dalla
   configurazione (`_applica_limiti()` in `vesta/nativa/pagine/impostazioni.py`).
   In passato erano definiti nella pagina e divergevano: una prova legge il

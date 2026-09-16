@@ -60,7 +60,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
                  "attivare una squadra.")}
     <p>Quattro limiti da conoscere in anticipo:</p>
     <ul>
-      <li><b>Di notte non rileva.</b> Il fumo viene riconosciuto nell'immagine: al
+      <li><b>Di notte non rileva.</b> VESTA riconosce il fumo nell'immagine: al
       buio non è visibile, e l'illuminatore infrarosso della telecamera arriva a
       trenta metri, non a cinque chilometri. Copertura effettiva: dall'alba al
       tramonto.</li>
@@ -69,9 +69,9 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       paesaggio: se la telecamera passa all'infrarosso la barra di stato mostra
       <b>BIANCO E NERO</b>, in rosso, e nessuna allerta automatica può partire.
       La segnalazione manuale resta disponibile.</li>
-      <li><b>Rileva il fumo, non le fiamme.</b> È un vantaggio &mdash; il fumo si
-      alza sopra la vegetazione ed è visibile da lontano molto prima del fuoco
-      &mdash; ma un incendio senza pennacchio visibile non viene rilevato.</li>
+      <li><b>Rileva il fumo, non le fiamme.</b> Il fumo si alza sopra la
+      vegetazione e si vede da lontano molto prima del fuoco: è il motivo della
+      scelta. Un incendio senza pennacchio visibile resta invisibile.</li>
       <li><b>Copre solo il settore inquadrato.</b> Fuori dall'inquadratura non
       rileva nulla.</li>
     </ul>
@@ -79,22 +79,22 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
 
     g2 = f"""
     <h3><a name="g2"></a>2. Il processo di decisione</h3>
-    <p><b>Fase 1 &mdash; il rilevatore.</b> Ogni fotogramma viene analizzato da
-    una rete neurale addestrata su fotografie di incendi reali (modello Pyronear,
-    lo stesso impiegato sulle torri di avvistamento francesi). La soglia è
-    volutamente <b>bassa</b>: da sola produrrebbe molti errori.</p>
-    <p><b>Fase 2 &mdash; la persistenza.</b> Un rilevamento isolato non basta.
+    <p><b>Fase 1: il rilevatore.</b> Una rete neurale addestrata su fotografie
+    di incendi reali analizza ogni fotogramma (modello Pyronear, lo stesso
+    impiegato sulle torri di avvistamento francesi). La soglia è <b>bassa</b>
+    per scelta: da sola produrrebbe molti errori.</p>
+    <p><b>Fase 2: la persistenza.</b> Un rilevamento isolato non basta.
     VESTA suddivide l'immagine in una griglia e richiede <b>K rilevamenti entro N
     minuti nella stessa cella</b> (valori predefiniti: 3 su 10 minuti). Un
     riflesso, un uccello o del pulviscolo non ricompaiono nello stesso punto per
     diversi minuti; un pennacchio sì.</p>
-    <p><b>Fase 3 &mdash; la verifica temporale.</b> Il fumo ha un comportamento
+    <p><b>Fase 3: la verifica temporale.</b> Il fumo ha un comportamento
     caratteristico: <b>sale e si espande</b>. Una nuvola trasla, un'ombra scorre,
     un riflesso lampeggia. VESTA confronta i fotogrammi accumulati e assegna un
-    punteggio a questo comportamento. Se non lo riconosce trattiene l'allerta, ma
-    non indefinitamente: se la persistenza continua a confermare per il tempo
-    impostato in Impostazioni (predefinito: cinque minuti), l'allerta viene
-    inviata comunque e il messaggio indica che la verifica temporale non l'ha
+    punteggio a questo comportamento. Se non lo riconosce trattiene l'allerta.
+    Il veto però scade: quando la persistenza continua a confermare per il tempo
+    impostato in Impostazioni (predefinito: cinque minuti), VESTA invia l'allerta
+    lo stesso e nel messaggio dichiara che la verifica temporale non l'ha
     confermata.</p>
     {_riquadro_evidenziato(p, "Per questo <b>non si alza la soglia del singolo "
                  "fotogramma</b> per ridurre i falsi allarmi: la decisione "
@@ -119,10 +119,10 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     baseline VESTA ne rileva <b>19</b>, con un ritardo medio di <b>12,8
     minuti</b>.</p>
     <p>Il riferimento accademico sullo stesso dataset (SmokeyNet) è di
-    <b>3,12 minuti</b>: VESTA è più lenta. In compenso, in due ore di
-    osservazione precedenti all'ignizione, <b>nessun falso allarme</b> &mdash;
-    il fattore che decide se un sistema del genere resta in uso o viene
-    disattivato dopo una settimana.</p>
+    <b>3,12 minuti</b>: VESTA è più lenta. In due ore di osservazione
+    precedenti all'ignizione non ha però generato <b>nessun falso allarme</b>.
+    Dopo una settimana di falsi allarmi la squadra smette di aprire i messaggi,
+    quindi quel numero pesa quanto il ritardo.</p>
     <p>La misura si può ripetere: <code>vesta.py scarica --figlib</code> per
     scaricare le sequenze, poi
     <code>vesta.py collauda --incendio &lt;cartella&gt; --ignizione auto</code>.</p>
@@ -141,26 +141,26 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <p>Serve una telecamera <b>a corpo fisso</b>. Uno zoom motorizzato
     (varifocale) è un vantaggio: l'inquadratura si regola una volta da remoto,
     senza salire sul tetto, e poi resta fissa.</p>
-    <p>La risoluzione è determinante: il fotogramma originale viene inviato
-    all'analisi e suddiviso in tasselli <b>a piena risoluzione</b>, quindi una
-    4K quadruplica i pixel sul pennacchio. Il costo è circa il 12% del minuto
-    disponibile, ampiamente sostenibile.</p>
+    <p>La risoluzione decide quanti pixel arrivano sul pennacchio: VESTA manda
+    all'analisi il fotogramma originale e lo ritaglia in tasselli <b>a piena
+    risoluzione</b>, quindi una 4K porta sul pennacchio quattro volte i pixel
+    di una 1080p. Il calcolo occupa circa il 12% del minuto disponibile.</p>
     <ul>
-      <li><b>Consigliata &mdash; Reolink RLC-811A, ~150-200 &euro;.</b> 8 MP /
+      <li><b>Consigliata: Reolink RLC-811A, ~150-200 &euro;.</b> 8 MP /
       4K, varifocale motorizzata 2,7-13,5 mm (campo visivo da 105&deg; a
       31&deg;), PoE, IP67, RTSP standard.</li>
-      <li><b>Budget ridotto &mdash; Reolink RLC-810A, ~90-110 &euro;.</b> Stessa
+      <li><b>Budget ridotto: Reolink RLC-810A, ~90-110 &euro;.</b> Stessa
       4K, stesso PoE, ma obiettivo fisso: il puntamento va definito al momento
       del montaggio.</li>
-      <li><b>Prima dell'acquisto.</b> Un vecchio telefono Android con un'app che
-      espone RTSP, appoggiato a una finestra rivolta verso il bosco, permette di
-      verificare gratuitamente ciò che nessuna scheda tecnica indica: da dove
-      si vede davvero il crinale, per quante ore il sole è in controluce,
-      quanti falsi allarmi genera quel punto di osservazione.</li>
+      <li><b>Prima dell'acquisto.</b> Appoggia a una finestra rivolta verso il
+      bosco un vecchio telefono Android con un'app che espone RTSP: mostra ciò
+      che nessuna scheda tecnica indica, cioè da dove si vede davvero il
+      crinale, per quante ore il sole è in controluce e quanti falsi allarmi
+      genera quel punto di osservazione.</li>
     </ul>
     <p>Impostazione consigliata: zoom a circa metà (~60&deg;), inquadrando il
-    crinale con <b>una porzione di cielo sopra</b> &mdash; il fumo si distingue
-    perché sale contro il cielo, non contro il bosco.</p>
+    crinale con <b>una porzione di cielo sopra</b>. Il fumo si distingue perché
+    sale contro il cielo, non contro il bosco.</p>
     <p><b>Inquadrare il bosco, non l'abitato.</b> Se l'inquadratura comprende
     case, giardini o strade con persone riconoscibili, si applica la normativa
     sulla videosorveglianza. Un crinale boscato a chilometri di distanza non
@@ -217,8 +217,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <p>Una postazione gestisce <b>fino a sei</b> telecamere, aggiunte da
     Impostazioni: ognuna ha nome, indirizzo, campo visivo e direzione propri. Il
     nome compare nell'allerta e nello storico, quindi conviene che indichi il
-    settore inquadrato &mdash; <i>Valle</i>, <i>Crinale</i> &mdash; e non
-    <i>cam1</i>.</p>
+    settore inquadrato (<i>Valle</i>, <i>Crinale</i>) e non <i>cam1</i>.</p>
     <p>Ogni telecamera lavora in un thread separato: una telecamera che smette di
     rispondere non ferma le altre.</p>
     {_riquadro_evidenziato(p, "<b>La barra di stato mostra la telecamera nella condizione "
@@ -227,7 +226,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
                  "altre cinque sorvegliano: è l'unico modo per evitare che "
                  "un operatore resti davanti a una schermata verde con una "
                  "telecamera fuori servizio.")}
-    <p>Il rilevatore è invece unico e le telecamere vengono analizzate in
+    <p>Il rilevatore è invece unico e VESTA analizza le telecamere in
     sequenza: la memoria non si moltiplica, ma <b>i tempi si sommano</b>. Il
     tempo di analisi di una telecamera va moltiplicato per il numero di
     telecamere, e il minuto fra un ciclo e il successivo non è estendibile. Se
@@ -236,9 +235,9 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     terminano mai in tempo.</p>
     <p>Con <b>due telecamere che inquadrano la stessa valle da punti
     diversi</b>, le due direzioni si incrociano nel punto dell'incendio. VESTA
-    non esegue il calcolo &mdash; va fatto sulla mappa con le due direzioni
-    ricevute &mdash; ma è l'unico modo per passare dalla <i>direzione</i> alla
-    <i>posizione</i>.</p>
+    non esegue il calcolo: l'incrocio lo tracci tu sulla mappa con le due
+    direzioni ricevute. Resta l'unico modo per passare dalla <i>direzione</i>
+    alla <i>posizione</i>.</p>
     """
 
     g8 = f"""
@@ -251,13 +250,13 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     aprire <code>VESTA.bat</code> e scegliere <b>6. Avvio automatico</b> (oppure
     spuntare la stessa opzione durante l'installazione).</p>
     <p>Da quel momento VESTA si avvia trenta secondi dopo l'accesso a Windows,
-    senza finestra di console, e <b>se il programma si chiude viene riavviato
-    ogni minuto</b>. Un semplice collegamento nella cartella Esecuzione
-    automatica avvierebbe il programma una volta sola, senza controllarlo.</p>
+    senza finestra di console, e <b>se il programma si chiude Windows lo riavvia
+    ogni minuto</b>. Un collegamento nella cartella Esecuzione automatica
+    avvierebbe il programma una volta sola, senza controllarlo.</p>
     <p><b>Limiti del riavvio automatico.</b> Il riavvio interviene quando il
-    programma <i>si chiude</i>: se invece resta in esecuzione ma bloccato
-    &mdash; per esempio in una lettura della telecamera che non termina &mdash;
-    Windows vede un processo attivo e non lo riavvia. Per questo caso esiste il
+    programma <i>si chiude</i>: se invece resta in esecuzione ma bloccato (per
+    esempio in una lettura della telecamera che non termina) Windows vede un
+    processo attivo e non lo riavvia. Per questo caso esiste il
     <b>rapporto giornaliero</b>: se un giorno non arriva, segnala che VESTA si
     è bloccata, cosa che la barra di stato non può comunicare a nessuno alle
     quattro di notte.</p>
@@ -265,9 +264,9 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
                  "si avvia all'accesso dell'utente, non all'accensione: se dopo "
                  "un'interruzione di corrente il PC si ferma alla schermata "
                  "della password, la sorveglianza resta ferma. Sul computer "
-                 "della sede &mdash; che non contiene dati personali e si trova "
-                 "in un locale chiuso a chiave &mdash; conviene disattivare la "
-                 "richiesta della password all'avvio.")}
+                 "della sede, che non contiene dati personali e sta in un "
+                 "locale chiuso a chiave, conviene disattivare la richiesta "
+                 "della password all'avvio.")}
     <p>Per verificare se è installato, o per rimuoverlo, si riapre la stessa
     voce di menu. La riga <code>Ultimo esito</code> riporta il risultato
     dell'ultimo avvio.</p>
@@ -280,23 +279,22 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     manutenzione, dopo alcuni mesi il disco del computer in sede si
     riempirebbe e VESTA si fermerebbe: un guasto silenzioso, che si presenta
     sempre nella stagione peggiore.</p>
-    <p>Non è richiesto alcun intervento: VESTA esegue la pulizia una volta al
-    giorno. In <b>Impostazioni &rarr; Archivio</b> un solo valore stabilisce
+    <p>Non devi intervenire: VESTA fa la pulizia una volta al giorno. In
+    <b>Impostazioni &rarr; Archivio</b> un solo valore stabilisce
     il periodo di conservazione, <i>Giorni di conservazione</i>, predefinito a
     <b>60</b>.</p>
-    {_riquadro_evidenziato(p, "<b>Le allerte non vengono mai cancellate</b>, "
-                 "indipendentemente dall'eta'. Il valore riguarda solo i cicli "
+    {_riquadro_evidenziato(p, "<b>VESTA non cancella mai le allerte</b>, "
+                 "nemmeno le più vecchie. Il valore riguarda solo i cicli "
                  "senza eventi. Lo storico delle allerte documenta cosa ha "
                  "rilevato VESTA e quando: è l'archivio da consultare se "
                  "occorre rendere conto di un intervento.")}
     <p>Come ordine di grandezza, misurato su questa installazione: una riga di
     storico occupa circa <b>160 byte</b>, quindi sessanta giorni sono circa
-    quindici megabyte. Le immagini occupano di più (in media 57 KB ciascuna) ma
-    vengono salvate solo quando c'è qualcosa da documentare &mdash;
-    un'allerta, un'allerta ripetuta durante la pausa, un fotogramma scartato
-    dalla verifica temporale &mdash; non a ogni minuto. Il registro di
-    funzionamento non supera mai gli <b>8 MB</b>: la rotazione è
-    automatica.</p>
+    quindici megabyte. Le immagini occupano di più (in media 57 KB ciascuna),
+    ma VESTA le salva solo quando c'è qualcosa da documentare: un'allerta,
+    un'allerta ripetuta durante la pausa, un fotogramma scartato dalla verifica
+    temporale. Il registro di funzionamento ruota da solo e non supera mai gli
+    <b>8 MB</b>.</p>
     <p>Con poco spazio disponibile si può scendere a 30 giorni; per conservare
     più materiale utile alla taratura delle soglie si può aumentare il valore,
     senza limiti pratici oltre alla capacità del disco.</p>
@@ -311,8 +309,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       <li>Esamina l'immagine. Nella maggior parte dei casi si capisce in pochi
       secondi se si tratta di fumo.</li>
       <li>Confronta la direzione con la conoscenza del territorio.</li>
-      <li><b>Verifica</b> &mdash; con un'osservazione diretta, una telefonata,
-      chiunque sia in zona.</li>
+      <li><b>Verifica</b> con un'osservazione diretta, una telefonata, chiunque
+      sia in zona.</li>
       <li>Solo dopo decidi. Non attivare mai una squadra sulla sola
       allerta.</li>
     </ol>
@@ -328,8 +326,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
          "I pesi del modello non sono stati scaricati: <code>vesta.py scarica --pesi</code>. "
          "Finché compare questo avviso VESTA <b>non rileva incendi reali</b>."],
         ["telecamera non raggiungibile",
-         "Prova l'indirizzo in VLC. Di notte è normale: i fotogrammi troppo "
-         "scuri vengono scartati."],
+         "Prova l'indirizzo in VLC. Di notte è normale: VESTA scarta i "
+         "fotogrammi troppo scuri."],
         ["nessuna allerta",
          "Telecamera in movimento (PTZ o vento), inquadratura senza cielo, o "
          "persistenza K troppo alta."],
@@ -355,11 +353,11 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     errore resta visibile in ogni caso.</p>
     <p>Sotto è riportata la cronologia completa, con un campo di ricerca e tre
     filtri per nascondere operazioni, ragionamenti e voci di servizio.</p>
-    <p>Risponde alla domanda che arriva sempre a posteriori: <i>perché quella
-    soglia e non un'altra?</i> A distanza di anni la risposta sarà una voce
-    datata, non un ricordo.</p>
-    <p>Le credenziali non vengono incluse: indirizzi di telecamere con password
-    e token Telegram vengono mascherati prima della scrittura del file. La
+    <p>Fra due anni, quando qualcuno chiede perché la soglia vale 0,30, la
+    cronologia risponde con una voce datata al giorno in cui l'hai scelta.</p>
+    <p>La cronologia non contiene credenziali: VESTA maschera gli indirizzi
+    delle telecamere con password e i token Telegram prima di scrivere il
+    file. La
     cartella <code>cronologia/</code> resta comunque esclusa dal
     versionamento, come <code>config.json</code>.</p>
     """
@@ -370,8 +368,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       <li><b>Modello</b>: pesi Pyronear (licenza Apache-2.0), addestrati sul
       dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
       avvistamento.</li>
-      <li><b>Misure</b>: sequenze FIgLib di <b>HPWREN / UC San Diego</b>
-      &mdash; <code>https://www.hpwren.ucsd.edu/</code>. L'attribuzione è una
+      <li><b>Misure</b>: sequenze FIgLib di <b>HPWREN / UC San Diego</b>,
+      <code>https://www.hpwren.ucsd.edu/</code>. L'attribuzione è una
       condizione d'uso della raccolta.</li>
     </ul>
     """

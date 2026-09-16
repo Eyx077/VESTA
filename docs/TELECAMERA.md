@@ -84,9 +84,8 @@ Pixel occupati da un pennacchio largo 30 m, in 4K:
 | 5 km | 13 px | 22 px | 43 px |
 | 8 km | 8 px | 14 px | 27 px |
 
-Ogni tassello da 640 px viene analizzato dal modello a 1024 px, con un
-ingrandimento di 1,6x: i 22 px a 5 km diventano circa 35 px per il rilevatore,
-una dimensione sufficiente.
+Il rilevatore ingrandisce di 1,6x ogni tassello da 640 px e lo analizza a
+1024 px: i 22 px a 5 km diventano circa 35 px, una dimensione sufficiente.
 
 **Impostazione consigliata: zoom intermedio, circa 60 gradi**, con il crinale
 inquadrato e **una porzione di cielo sopra**: il fumo si distingue meglio contro

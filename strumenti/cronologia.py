@@ -554,9 +554,8 @@ def scrivi_html(archivio: List[Dict[str, Any]], destinazione: Path) -> Path:
   verificare che una modifica sia stata effettivamente provata. I
   <i>ragionamenti</i> sono nascosti per impostazione predefinita perché sono
   lunghi; il filtro in alto li mostra. Le <i>voci di servizio</i> sono gli
-  elementi inseriti automaticamente nella sessione &mdash; notifiche, riassunti
-  automatici, comandi &mdash; tenuti separati perché non scritti da una
-  persona.</p>
+  elementi inseriti dal sistema (notifiche, riassunti automatici, comandi),
+  tenuti separati perché non li ha scritti una persona.</p>
   <p><b>Password e token</b> sono mascherati prima della scrittura. La cartella
   resta comunque esclusa da git, come <code>config.json</code>.</p>
   <p><b>Esclusioni.</b> Le schermate e le immagini restituite dai comandi

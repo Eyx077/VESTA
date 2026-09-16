@@ -212,12 +212,12 @@ class PaginaImpostazioni(QWidget):
                       "soglia di rilevamento senza alzare K moltiplica le notifiche.\n"
                       "La scadenza indica per quanti minuti la verifica temporale può "
                       "trattenere un'allerta già confermata dalla persistenza: "
-                      "trascorso questo tempo l'allerta viene inviata comunque, "
-                      "segnalando che la verifica non l'ha confermata. Con valore zero "
+                      "trascorso questo tempo VESTA invia l'allerta lo stesso e "
+                      "segnala che la verifica non l'ha confermata. Con valore zero "
                       "la verifica può bloccare l'allerta senza limite di tempo.\n"
                       "Il pulsante ripristina i valori predefiniti: un config.json "
-                      "esistente non li riceve automaticamente e conserva quelli con "
-                      "cui è stato creato. I nuovi valori compaiono qui prima del "
+                      "esistente non li riceve e conserva quelli con cui l'hai "
+                      "creato. I nuovi valori compaiono qui prima del "
                       "salvataggio.")
         return g
 
