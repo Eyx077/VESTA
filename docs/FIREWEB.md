@@ -193,6 +193,17 @@ versante reale invece che quelli di FIgLib. Solo qui si decide se le varianti
 della verifica temporale citate nella roadmap (soglie dimezzate, 24 incendi su
 30 con 5 falsi allarmi) siano accettabili su questa postazione.
 
+È anche il punto in cui si sceglie `modo_verifica`. Le due varianti sono
+misurate su FIgLib (`misure/verifica_disattivata_30.csv`,
+`misure/scadenza_anche_statico_30.csv`): `disattivata` porta gli incendi da 19 a
+28 su 30 e il ritardo da 12,8 a 10,5 minuti, al prezzo di 24,4 falsi allarmi per
+telecamera-giorno contro zero; `scadenza_anche_statico` ne rileva 27 con 19,5
+falsi, cioè paga un incendio e due minuti e mezzo per risparmiarne quattro. Quei
+numeri vengono da 19,7 ore di immagini della California, non da questo versante:
+dicono l'ordine di grandezza del rischio, non quanto costerà qui. Con
+`invio_attivo` disattivato un falso allarme è una riga nello storico, e serve
+proprio a contarli.
+
 Il confronto con `misure/baseline_30.csv` resta obbligatorio a ogni modifica.
 
 **Fatto quando** esiste una misura dei falsi allarmi su almeno una settimana di
@@ -225,6 +236,7 @@ semplificano e il resto di questo documento serve solo a spiegare perché.
 | `intervallo_secondi` | 60 | 120 | il preset torna ogni 105 s |
 | `persistenza_n` | 10 | 14 | a 120 s la finestra contiene 5 fotogrammi, e K=3 lascia poco margine |
 | `giorni_conservazione` | 60 | 180 | l'archivio serve alla taratura di primavera |
+| `modo_verifica` | `richiesta` | da decidere | costa 24 falsi allarmi al giorno su FIgLib, e qui il numero va rimisurato |
 | `invio_attivo` | falso | falso | nessuna allerta finché i falsi positivi del versante non sono catalogati |
 | `BANDA_ORIZZONTE` | 0,25-0,85 | da scegliere | l'orizzonte di questa inquadratura sta più in alto |
 | zone escluse | nessuna | da tracciare | nell'inquadratura c'è un palo che taglia la scena in verticale |

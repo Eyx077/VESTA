@@ -221,7 +221,15 @@ niente, come un preset di FireWeb o un'immagine in bianco e nero. Con questi
 due modi `Config.errori()` **richiede K>=3**: `_immobile()` valuta da tre
 riquadri in su, e a K=2 la persistenza conferma prima, quindi un cespuglio
 genera un'allerta (misurato: una allerta a K=2, nessuna a K=3). Chi tocca il
-minimo di `_immobile()` deve rimisurare la baseline.
+minimo di `_immobile()` deve rimisurare la baseline. Il prezzo dei due modi è
+misurato sulle 30 sequenze (`misure/verifica_disattivata_30.csv`,
+`misure/scadenza_anche_statico_30.csv`): 28 incendi su 30 e 24,4 falsi per
+telecamera-giorno con `disattivata`, 27 e 19,5 con `scadenza_anche_statico`,
+contro 19 e zero della baseline. Il modo intermedio non è un compromesso: costa
+un incendio e 2,6 minuti di ritardo per quattro falsi allarmi in meno. Chi
+riporta questi valori nei documenti non deve scrivere che la verifica
+"tratteneva incendi": cinque dei nove recuperati guadagnano falsi allarmi sulla
+stessa sequenza.
 
 **Una sorgente sconosciuta non può sollevare `SystemExit`.** `SystemExit` è una
 `BaseException`: sfugge agli `except Exception` del supervisore, e una sola

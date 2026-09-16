@@ -294,6 +294,28 @@ chiaro contro la foschia o con un'immagine in bianco e nero. Nella baseline
 della 2.0.9 la scadenza non ha generato nessuna allerta: tutti i dodici incendi
 mancati si sono fermati su questo veto, nessuno su un punteggio basso.
 
+**Il veto si può togliere, e costa venti falsi allarmi al giorno.**
+L'impostazione *Verifica temporale* ha tre valori. Con `richiesta`, il
+predefinito, vale quanto descritto sopra. Con `disattivata` l'allerta parte
+appena la persistenza conferma; con `scadenza_anche_statico` la scadenza vale
+anche quando la verifica non misura nessuna variazione. Servono a una telecamera
+su cui la verifica non può funzionare, per esempio in bianco e nero. Misurati
+sulle stesse 30 sequenze FIgLib, con 19,7 ore di immagini negative:
+
+| Verifica temporale | incendi | ritardo medio | falsi per telecamera-giorno |
+|---|---:|---:|---:|
+| `richiesta` (predefinito) | 19 su 30 | 12,8 min | 0 |
+| `scadenza_anche_statico` | 27 su 30 | 13,1 min | 19,5 |
+| `disattivata` | 28 su 30 | 10,5 min | 24,4 |
+
+Nove incendi mai rilevati diventano rilevati, e l'obiettivo di meno di un falso
+allarme al giorno salta di venti volte. Il modo intermedio non è un compromesso:
+costa un incendio e due minuti e mezzo di ritardo per risparmiare quattro falsi
+allarmi al giorno. Entrambi i modi richiedono K di almeno 3, perché sotto quel
+valore la persistenza conferma prima che lo scarto degli oggetti fermi possa
+intervenire, e restano da usare con le notifiche disattivate finché i falsi
+allarmi di quella postazione non sono catalogati.
+
 ---
 
 ## Segnalazione manuale
