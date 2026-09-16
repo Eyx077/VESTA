@@ -61,17 +61,22 @@ giro e il successivo lo stesso preset torna a `-109,60` e `-109,56`,
 `141,48` e `141,51`.
 
 In pixel questo significa che **i fotogrammi dello stesso preset sono
-allineati**. Misurato con correlazione di fase su coppie riprese a due minuti di
-distanza:
+allineati**. Su 28 fotogrammi raccolti in nove minuti, misurati con correlazione
+di fase fra tutte le coppie dello stesso preset, lo scarto massimo è di **3,3
+pixel**, e nella maggior parte delle coppie sta sotto il pixel.
 
-```
-preset +50,02   spostamento dx=-0,75  dy=+0,90 px
-preset -109,56  spostamento dx=+0,22  dy=+0,09 px
-preset -50,79   spostamento dx=+0,64  dy=+1,73 px
-```
+La misura è notturna, quindi prudente: su una scena scura la correlazione di
+fase è rumorosa e più di metà delle coppie va scartata perché la risposta resta
+sotto 0,30. Va ripetuta di giorno, quando il paesaggio ha contorni.
 
-Sotto i due pixel. Per VESTA ogni preset è una telecamera fissa che consegna un
-fotogramma ogni 105 secondi.
+Per VESTA ogni preset è quindi una telecamera fissa che consegna un fotogramma
+ogni 105 secondi.
+
+**Il giro non è garantito.** In nove minuti un fotogramma è arrivato con pan
+79,75, fuori dai sette preset: qualcuno con un account può spostare la
+telecamera con `PutCamPan.php`, e il giro riprende dopo. La sorgente deve
+trattare come normale un preset che non compare per qualche minuto, e non
+contare quel silenzio come guasto della telecamera.
 
 L'azimut della terza colonna è una stima: deriva dalla correzione `-134.00` che
 FireWeb applica agli angoli, e va verificata su un fotogramma diurno con due
