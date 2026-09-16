@@ -122,8 +122,11 @@ FIREWEB_ATTESA_PRESET = 210.0
 FIREWEB_PASSO_INTERROGAZIONE = 5.0
 FIREWEB_TOLLERANZA_GRADI = 0.5
 # la banda con pan e tilt, il logo e l'orologio cambiano a ogni fotogramma: il
-# rilevatore li vede e la verifica temporale li conta come variazione
-FIREWEB_RIGHE_SOVRIMPRESSIONE = 120
+# rilevatore li vede e la verifica temporale li conta come variazione. Il bordo
+# del logo CSN arriva alla riga 135, misurata sui pixel identici in 37
+# fotogrammi di preset diversi: tagliarne 120 ne lasciava la punta, un oggetto
+# fisso e contrastato che con la verifica disattivata nessun filtro scarta
+FIREWEB_RIGHE_SOVRIMPRESSIONE = 140
 FIREWEB_INTESTAZIONI = {
     "User-Agent": "VESTA (rilevamento fumo, VAB sez. C.M.; nessun comando alla telecamera)",
 }

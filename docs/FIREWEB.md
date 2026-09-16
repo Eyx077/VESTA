@@ -34,8 +34,8 @@ rovescia.
 
 L'EXIF del JPEG dice **AXIS Q8685-E**, firmware 8.40.4.6, e riporta l'ora
 locale della ripresa. Il fotogramma porta tre sovrimpressioni: la banda bianca
-in alto a sinistra con `Pan:` e `Tilt:`, il logo CSN al centro (colonne 958-1095,
-fino alla riga 120 circa) e la scritta rossa in alto a destra con data e ora.
+in alto a sinistra con `Pan:` e `Tilt:`, il logo CSN al centro (colonne 817-1103,
+fino alla riga 135) e la scritta rossa in alto a destra con data e ora.
 
 Il login serve al comando della telecamera, non alla lettura: `lib/PutCamPan.php`
 la sposta su un angolo. Non l'ho chiamata e la mission non ne ha bisogno.
@@ -116,8 +116,13 @@ fotogrammi mescolerebbe sette panorami: la maschera di variazione riempirebbe
 l'inquadratura a ogni ciclo.
 
 **Le sovrimpressioni cambiano a ogni fotogramma.** I numeri del pan, del tilt e
-dell'orologio stanno nelle prime 120 righe. Il rilevatore li vede, e la
-verifica temporale li conta come variazione.
+dell'orologio stanno nelle prime 135 righe. Il rilevatore li vede, e la
+verifica temporale li conta come variazione. La riga 135 è misurata, non stimata:
+sui 37 fotogrammi raccolti, i pixel identici in tutti (cioè le sovrimpressioni,
+mentre il panorama cambia) finiscono alla riga 134 e sotto non ce ne sono più.
+Il primo ritaglio si fermava a 120 e lasciava la punta del logo, un oggetto
+fisso e contrastato che con la verifica temporale disattivata nessun filtro
+scarta: `_immobile()` valuta da tre riquadri in su, e il logo ne genera uno.
 
 **L'orizzonte sta più in alto della banda analizzata.** Con tilt −17,4° la
 telecamera guarda in basso. Nel fotogramma notturno le luci dei paesi finiscono
@@ -160,7 +165,7 @@ preset.
   secondi e fra la decisione di scaricare e la risposta può cambiare
   pubblicazione: senza questo controllo VESTA riceverebbe ogni tanto il preset
   successivo, cioè un altro panorama;
-- ritaglia le prime 120 righe con le sovrimpressioni, e restituisce 1920x960;
+- ritaglia le prime 140 righe con le sovrimpressioni, e restituisce 1920x940;
 - usa `requests` con timeout separati per connessione e lettura, e un
   `User-Agent` che nomina VESTA e la sezione VAB sez. C.M.;
 - ogni messaggio di errore passa da `maschera_credenziali_nel_testo()`;

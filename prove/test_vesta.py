@@ -432,9 +432,10 @@ def _fireweb_ritaglio_e_angoli():
 
     sorgente = SorgenteFireWeb("29", -170.8)
     frame = np.zeros((1080, 1920, 3), np.uint8)
-    frame[:120] = 255
+    # il logo CSN finisce alla riga 135, misurata sui fotogrammi veri
+    frame[:136] = 255
     ritagliato = sorgente.ritaglia(frame)
-    assert ritagliato.shape[0] == 960, ritagliato.shape
+    assert ritagliato.shape[0] == 940, ritagliato.shape
     assert int(ritagliato.max()) == 0, (
         "la banda con pan, tilt e orologio è rimasta: cambia a ogni fotogramma "
         "e la verifica temporale la conta come variazione")
