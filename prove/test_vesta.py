@@ -605,10 +605,11 @@ def _cronologia_sviluppo():
 
     segreti = ('rtsp://vab:CorriereDelFuoco9@192.168.1.9:554/main '
                'e 8123456789:AAF-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx '
-               'con "telegram_token": "abcdefgh12345678"')
+               'con "telegram_token": "abcdefgh12345678" '
+               'e utente Tizio pw: SegretoDaNonPerdere')
     pulito = cr.maschera(segreti)
     for perso in ("CorriereDelFuoco9", "AAF-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-                  "abcdefgh12345678"):
+                  "abcdefgh12345678", "SegretoDaNonPerdere"):
         assert perso not in pulito, f"'{perso}' è uscito in chiaro: {pulito}"
     assert "192.168.1.9" in pulito and "rtsp://vab:" in pulito, \
         f"mascherato troppo, non si riconosce più la telecamera: {pulito}"

@@ -33,8 +33,12 @@ def sessioni(cartella: Optional[Path] = None) -> List[Path]:
 
 _TOKEN_TELEGRAM = re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{30,}\b")
 _URL_CON_PASSWORD = re.compile(r"(\w+://[^\s:/@]+):([^\s@]+)@")
+# le abbreviazioni ci sono perché una password arriva come la scrive chi la
+# scrive: "pw: ..." in una richiesta non veniva mascherata e finiva in chiaro
+# nella pagina della cronologia
 _CAMPO_SEGRETO = re.compile(
-    r"((?:token|password|chiave_accesso|api_key)[\"']?\s*[:=]\s*[\"']?)([^\"',}\s]{8,})",
+    r"((?:password|passwd|chiave_accesso|api_key|token|segreto|psw|pwd|pw)"
+    r"[\"']?\s*[:=]\s*[\"']?)([^\"',}\s]{8,})",
     re.IGNORECASE)
 
 

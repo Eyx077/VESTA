@@ -1,0 +1,228 @@
+# Integrazione con FireWeb: telecamera CSN 3 - Montalbano
+
+Documento del 16/09/2026. I valori qui sotto li ho misurati interrogando il
+sito, non letti da una documentazione: FireWeb non ne pubblica una.
+
+Obiettivo: portare in VESTA i fotogrammi della telecamera **CSN 3 - Montalbano
+(PO)**, gestita dai Volontari del CSN e pubblicata su
+`https://fireweb.cvt-aib.org/`. Serve a due cose che la roadmap colloca
+nell'inverno 2026-27 e che oggi aspettano l'acquisto di una telecamera:
+raccogliere immagini negative del versante reale e far girare la catena su un
+panorama vero invece che su FIgLib.
+
+---
+
+## 1. Cosa espone il sito
+
+| cosa | valore misurato |
+|---|---|
+| fotogramma | `https://fireweb.cvt-aib.org/webcam/C29_1920x1080.jpg` |
+| autenticazione | nessuna: il file è pubblico, servito da Apache |
+| formato | JPEG 1920x1080, da 150 a 220 KB |
+| aggiornamento | `Last-Modified` avanza di 15 secondi, a volte 30 |
+| angolo corrente | `lib/GetCamPan.php?cam=29&Link=<link>&Grade=1`, risposta di 14 byte: prima riga il pan in gradi |
+| pagina del visore | `EXT.php?id=29` |
+| elenco telecamere | nella home, array JavaScript `Webcam[]`, 264 voci, 23 con JPEG diretto |
+| `robots.txt` | assente (404) |
+| indice di `/webcam/` | negato (403) |
+
+Il record della telecamera nella home contiene id `29`, nome interno `Cam34`,
+provincia `PO`, coordinate `43.80020000, 10.97499000`, correzione d'angolo
+`-134.00`, modo angolo `2` (Axis, da 0 a ±180), dimensione `1920x1080` e un
+tempo di aggiornamento di `15` secondi, che il visore usa per il conto alla
+rovescia.
+
+L'EXIF del JPEG dice **AXIS Q8685-E**, firmware 8.40.4.6, e riporta l'ora
+locale della ripresa. Il fotogramma porta tre sovrimpressioni: la banda bianca
+in alto a sinistra con `Pan:` e `Tilt:`, il logo CSN al centro (colonne 958-1095,
+fino alla riga 120 circa) e la scritta rossa in alto a destra con data e ora.
+
+Il login serve al comando della telecamera, non alla lettura: `lib/PutCamPan.php`
+la sposta su un angolo. Non l'ho chiamata e la mission non ne ha bisogno.
+
+## 2. Il vincolo che decide tutto: la telecamera gira su sette posizioni
+
+Campionando il pan ogni 5 secondi per due minuti, i valori non scorrono: si
+ripetono identici. La telecamera esegue un giro di preset.
+
+| preset | pan | azimut stimato (pan − 134°) |
+|---|---:|---:|
+| 1 | −170,8° | 55° |
+| 2 | −109,6° | 116° |
+| 3 | −50,8° | 175° |
+| 4 | −0,1° | 226° |
+| 5 | +50,0° | 276° |
+| 6 | +87,1° | 313° |
+| 7 | +141,5° | 8° |
+
+Ogni posizione resta pubblicata per circa 15 secondi, il giro completo dura
+**105 secondi**. La ripetibilità del posizionamento è migliore di 0,05°: fra un
+giro e il successivo lo stesso preset torna a `-109,60` e `-109,56`,
+`141,48` e `141,51`.
+
+In pixel questo significa che **i fotogrammi dello stesso preset sono
+allineati**. Misurato con correlazione di fase su coppie riprese a due minuti di
+distanza:
+
+```
+preset +50,02   spostamento dx=-0,75  dy=+0,90 px
+preset -109,56  spostamento dx=+0,22  dy=+0,09 px
+preset -50,79   spostamento dx=+0,64  dy=+1,73 px
+```
+
+Sotto i due pixel. Per VESTA ogni preset è una telecamera fissa che consegna un
+fotogramma ogni 105 secondi.
+
+L'azimut della terza colonna è una stima: deriva dalla correzione `-134.00` che
+FireWeb applica agli angoli, e va verificata su un fotogramma diurno con due
+riferimenti noti sull'orizzonte, come per qualsiasi telecamera di VESTA. I
+riferimenti di calibrazione nel record di FireWeb sono valori segnaposto
+(`0/106.00` ripetuti quattro volte), quindi il sito non ha una calibrazione da
+riusare.
+
+## 3. Cosa funziona già senza scrivere codice
+
+`costruisci_sorgente` instrada `https://` su `SorgenteTelecamera`, e OpenCV
+decodifica il JPEG. Provato il 16/09/2026:
+
+```
+tipo: SorgenteTelecamera
+lettura 1: (1080, 1920, 3) media=27.9 in 1.5s
+lettura 2: (1080, 1920, 3) media=25.2 in 1.2s
+```
+
+Basta scrivere quell'URL nel campo sorgente della telecamera in Impostazioni e
+VESTA acquisisce, registra nello storico e mostra l'anteprima. Con
+`invio_attivo` disattivato non parte nessuna allerta, ed è la condizione che la
+roadmap chiede per l'inverno.
+
+## 4. Cosa non funziona, e perché
+
+**Un fotogramma al minuto prende un preset diverso ogni volta.** Il giro dura
+105 secondi e le posizioni sono sette, cioè una ogni 15 secondi. Chi interroga
+ogni 60 secondi salta quattro posizioni per volta, e 4 e 7 non hanno divisori
+comuni: la sequenza percorre tutti e sette i preset e torna al primo dopo sette
+minuti. Ogni preset riceve così **un fotogramma ogni sette minuti**, e il filtro
+di persistenza, che ne vuole tre entro dieci minuti nella stessa cella, non può
+mai confermare.
+
+**La verifica temporale confronta scene diverse.** Il buffer dei dodici
+fotogrammi mescolerebbe sette panorami: la maschera di variazione riempirebbe
+l'inquadratura a ogni ciclo.
+
+**Le sovrimpressioni cambiano a ogni fotogramma.** I numeri del pan, del tilt e
+dell'orologio stanno nelle prime 120 righe. Il rilevatore li vede, e la
+verifica temporale li conta come variazione.
+
+**L'orizzonte sta più in alto della banda analizzata.** Con tilt −17,4° la
+telecamera guarda in basso. Nel fotogramma notturno le luci dei paesi finiscono
+alla riga 321 su 1080, il 30% dell'altezza, e sotto c'è solo terreno scuro;
+`BANDA_ORIZZONTE` analizza a tasselli dal 25% all'85%, quindi i tasselli
+prendono quasi solo primo piano. Va scelto un ritaglio su un fotogramma diurno,
+con il criterio che il confine fra cielo e terreno cada dentro quella banda.
+
+**Di notte non serve a niente**, come per qualsiasi telecamera di VESTA. Il
+fotogramma delle 21:09 mostra solo le luci dei paesi.
+
+## 5. Piano di implementazione
+
+### Fase 1: acquisizione e archivio (nessuna modifica al codice)
+
+Configurare una telecamera con sorgente
+`https://fireweb.cvt-aib.org/webcam/C29_1920x1080.jpg`, `invio_attivo`
+disattivato, `giorni_conservazione` alzato a 180. VESTA registra un evento al
+minuto e conserva le immagini secondo le sue regole.
+
+Serve a rispondere a domande che oggi non hanno dati: quante ore al giorno la
+telecamera resta a colori, quanta nebbia e quanta foschia produce quel versante,
+quali preset inquadrano bosco e quali inquadrano case e strade.
+
+**Fatto quando** ci sono sette giorni di immagini e l'elenco dei preset utili.
+
+### Fase 2: `SorgenteFireWeb`, un preset per telecamera
+
+Nuova classe in `vesta/sorgenti.py`, con specifica `fireweb://29@-109.6`
+(identificativo della telecamera e pan del preset):
+
+- `leggi()` interroga `GetCamPan.php` ogni 5 secondi, e quando il pan dista meno
+  di 0,5° dal preset richiesto scarica il JPEG e lo restituisce. Il tempo di
+  attesa massimo è un giro, 105 secondi;
+- ritaglia le prime 120 righe, che contengono le sovrimpressioni;
+- usa `requests` con timeout separati per connessione e lettura, e una
+  intestazione `User-Agent` che nomina VESTA e la sezione, così chi amministra
+  il sito sa chi sta interrogando;
+- ogni messaggio di errore passa da `maschera_credenziali_nel_testo()`, come
+  impone la regola del repository sulle sorgenti;
+- `costruisci_sorgente` riconosce il prefisso **prima** del ramo `https://`,
+  altrimenti l'URL finisce di nuovo su `SorgenteTelecamera`.
+
+`intervallo_secondi` sale a 120, perché un preset torna ogni 105 secondi. È un
+valore globale: se un giorno la postazione avrà anche una telecamera vera, servirà
+un campo per telecamera, e allora va aggiunto a `Telecamera` e a
+`CHIAVI_RIAVVIO`.
+
+Prove da aggiungere in `prove/test_vesta.py`, tutte senza rete:
+
+- `costruisci_sorgente("fireweb://29@-109.6")` restituisce `SorgenteFireWeb` e
+  non `SorgenteTelecamera`;
+- una specifica malformata solleva `SorgenteSconosciuta`, non `SystemExit`;
+- il ritaglio elimina le 120 righe delle sovrimpressioni;
+- un errore di rete con credenziali nel testo esce mascherato.
+
+**Fatto quando** VESTA gira su un preset e la barra di stato resta su NORMALE
+per un'ora, con l'anteprima che si aggiorna.
+
+### Fase 3: taratura sui fotogrammi raccolti
+
+Con l'archivio della Fase 1, `collauda --negativo` misura i falsi allarmi del
+versante reale invece che quelli di FIgLib. Solo qui si decide se le varianti
+della verifica temporale citate nella roadmap (soglie dimezzate, 24 incendi su
+30 con 5 falsi allarmi) siano accettabili su questa postazione.
+
+Il confronto con `misure/baseline_30.csv` resta obbligatorio a ogni modifica.
+
+**Fatto quando** esiste una misura dei falsi allarmi su almeno una settimana di
+immagini del versante.
+
+### Fase 4: chiedere ai Volontari del CSN
+
+Da fare in parallelo alla Fase 1, non dopo. Le domande:
+
+1. **Il permesso.** Interrogare il sito ogni 105 secondi è uso automatico di un
+   servizio altrui. Il file è pubblico e non esiste un `robots.txt` che lo
+   vieti, ma l'assenza di un divieto non è un permesso.
+2. **La cadenza sostenibile.** Un fotogramma ogni 105 secondi sono 823 immagini
+   al giorno, circa 165 MB, che scendono a 100 MB limitando l'acquisizione alle
+   ore di luce. Va detto quanto pesa e va concordato.
+3. **Se un preset può restare fermo.** Una telecamera parcheggiata su un settore
+   boscato farebbe funzionare VESTA come è progettata, con un fotogramma al
+   minuto e nessuna delle complicazioni della Fase 2.
+4. **Se esiste un accesso diretto.** La Q8685-E espone uno snapshot HTTP e un
+   flusso RTSP. Leggere la telecamera senza passare da FireWeb toglierebbe
+   carico al sito e darebbe il fotogramma completo, senza sovrimpressioni.
+
+La quarta domanda è quella che conta: se la risposta è sì, le Fasi 2 e 3 si
+semplificano e il resto di questo documento serve solo a spiegare perché.
+
+## 6. Parametri da rivedere
+
+| parametro | valore oggi | con FireWeb | perché |
+|---|---:|---:|---|
+| `intervallo_secondi` | 60 | 120 | il preset torna ogni 105 s |
+| `persistenza_n` | 10 | 14 | a 120 s la finestra contiene 5 fotogrammi, e K=3 lascia poco margine |
+| `giorni_conservazione` | 60 | 180 | l'archivio serve alla taratura di primavera |
+| `invio_attivo` | falso | falso | nessuna allerta finché i falsi positivi del versante non sono catalogati |
+| `BANDA_ORIZZONTE` | 0,25-0,85 | da scegliere | l'orizzonte di questa inquadratura sta più in alto |
+| zone escluse | nessuna | da tracciare | nell'inquadratura c'è un palo che taglia la scena in verticale |
+
+Il ritardo di rilevamento raddoppia: la baseline di 12,8 minuti è misurata a un
+fotogramma al minuto, e qui i fotogrammi arrivano ogni due.
+
+## 7. Credenziali
+
+**L'accesso non serve.** Il fotogramma, l'angolo e l'elenco delle telecamere
+sono pubblici; l'account serve solo a spostare le telecamere, cosa che VESTA non
+deve fare. L'integrazione non conserva nessuna credenziale di FireWeb.
+
+Le credenziali del sito, se un giorno serviranno, vanno in `config.json` come
+quelle RTSP, mai nel repository.
