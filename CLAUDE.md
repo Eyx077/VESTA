@@ -27,7 +27,7 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `76 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `84 superate, 0 fallite, 1 saltate`.
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -43,7 +43,7 @@ senza dipendenze: non spostarli in cima al file.
 Il percorso di una decisione, un fotogramma al minuto:
 
 ```
-sorgenti.py    RTSP / USB / cartella / video / sintetica
+sorgenti.py    RTSP / USB / cartella / video / sintetica / preset FireWeb
    |
 rilevatori.py  rilevatore: YOLO11s Pyronear su ONNX, soglia bassa per scelta
    |
@@ -121,6 +121,13 @@ di calcolo per una sessione interrotta. `ScrittoreCsvIncrementale` apre il file
 all'avvio e chiama `flush()` dopo ogni sequenza. Le colonne `scartati_fermo` e
 `scartati_verifica` indicano quale filtro ha causato un peggioramento,
 `_immobile` o la verifica temporale, senza dover riprodurre la sequenza.
+
+**Il file dei parametri deve corrispondere a quello che la riproduzione
+applica.** `riproduci()` (`strumenti/collauda.py`) costruiva la pipeline senza
+`scadenza_verifica`, mentre `<nome>.parametri.json` lo dichiarava: `--imposta
+scadenza_verifica=...` non aveva effetto e la misura diceva il falso. Una prova
+legge il sorgente di `riproduci()` e pretende che ogni chiave di
+`PARAMETRI_MISURA` compaia, tolte quelle che riguardano il rilevatore.
 
 **Una misura senza i suoi parametri non è confrontabile.** Il benchmark usa la
 `config.json` del computer, non i valori predefiniti: due CSV con ritardi
@@ -205,6 +212,16 @@ interviene quando la verifica restituisce `statico`**: un punteggio nullo per
 modifica la scadenza deve mantenere separati i due casi, altrimenti le allerte
 sui cespugli tornano. Due prove lo verificano; la prova precedente della
 scadenza usava un riquadro immobile, ed era quello il difetto.
+
+**`modo_verifica` scavalca quel veto, ed è opt-in.** Oltre a `richiesta`
+(predefinito) esistono `scadenza_anche_statico`, dove la scadenza vale anche
+senza variazioni misurate, e `disattivata`, dove l'allerta parte appena la
+persistenza conferma. Servono a una telecamera su cui la verifica non misura
+niente, come un preset di FireWeb o un'immagine in bianco e nero. Con questi
+due modi `Config.errori()` **richiede K>=3**: `_immobile()` valuta da tre
+riquadri in su, e a K=2 la persistenza conferma prima, quindi un cespuglio
+genera un'allerta (misurato: una allerta a K=2, nessuna a K=3). Chi tocca il
+minimo di `_immobile()` deve rimisurare la baseline.
 
 **Una sorgente sconosciuta non può sollevare `SystemExit`.** `SystemExit` è una
 `BaseException`: sfugge agli `except Exception` del supervisore, e una sola

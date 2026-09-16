@@ -385,6 +385,89 @@ def _sorgenti():
         "una sorgente 'remota' obsoleta non deve bloccare l'avvio"
 
 
+@prova("benchmark: la riproduzione usa tutti i parametri che dichiara di usare")
+def _riproduzione_usa_i_parametri():
+    import inspect
+    from strumenti import collauda
+    from strumenti.benchmark import parametri
+    from vesta.config import Config
+
+    sorgente = inspect.getsource(collauda.riproduci)
+    for chiave in parametri(Config()):
+        if chiave in ("pesi", "pesi_personalizzati", "intervallo_secondi",
+                      "risoluzione_inferenza", "soglia_inferenza", "soglia_iou",
+                      "analisi_a_tasselli", "lato_tassello", "larghezza_analisi"):
+            continue  # riguardano il rilevatore, costruito fuori da riproduci()
+        assert f"config.{chiave}" in sorgente, (
+            f"'{chiave}' finisce nel file dei parametri accanto al CSV ma "
+            f"riproduci() non lo applica: la misura dichiara qualcosa che non ha fatto")
+
+
+@prova("FireWeb: un preset diventa una sorgente, un URL resta una telecamera")
+def _fireweb_instradamento():
+    from vesta.sorgenti import (SorgenteFireWeb, SorgenteSconosciuta,
+                                SorgenteTelecamera, costruisci_sorgente)
+
+    sorgente = costruisci_sorgente("fireweb://29@-109.6")
+    assert isinstance(sorgente, SorgenteFireWeb), type(sorgente).__name__
+    assert sorgente.identificativo == "29" and sorgente.preset_gradi == -109.6
+
+    # il ramo http/https viene dopo: se l'ordine si inverte, il preset finisce
+    # su SorgenteTelecamera e VESTA riprende un panorama diverso a ogni ciclo
+    assert isinstance(costruisci_sorgente("https://esempio/x.jpg"), SorgenteTelecamera)
+
+    for cattiva in ("fireweb://29", "fireweb://abc@10", "fireweb://29@nord",
+                    "fireweb://29@"):
+        try:
+            costruisci_sorgente(cattiva)
+        except SorgenteSconosciuta:
+            continue
+        raise AssertionError(f"'{cattiva}' accettata: la telecamera partirebbe sul preset sbagliato")
+
+
+@prova("FireWeb: il ritaglio toglie le sovrimpressioni e il preset a 180° non sbaglia giro")
+def _fireweb_ritaglio_e_angoli():
+    import numpy as np
+    from vesta.sorgenti import SorgenteFireWeb
+
+    sorgente = SorgenteFireWeb("29", -170.8)
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[:120] = 255
+    ritagliato = sorgente.ritaglia(frame)
+    assert ritagliato.shape[0] == 960, ritagliato.shape
+    assert int(ritagliato.max()) == 0, (
+        "la banda con pan, tilt e orologio è rimasta: cambia a ogni fotogramma "
+        "e la verifica temporale la conta come variazione")
+
+    # -170,8 e +189,2 sono lo stesso angolo: senza il giro corretto il preset
+    # più a ovest non verrebbe mai riconosciuto
+    assert sorgente._differenza_angolare(179.0, -179.0) == 2.0
+    assert sorgente._differenza_angolare(-170.75, -170.8) < 0.1
+
+
+@prova("FireWeb: un errore di rete non stampa la password della telecamera")
+def _fireweb_errore_mascherato():
+    from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb
+
+    class _RichiesteRotte:
+        @staticmethod
+        def get(*a, **k):
+            raise OSError("connessione rifiutata da rtsp://vab:CorriereDelFuoco9@10.0.0.9/main")
+        head = get
+
+    sorgente = SorgenteFireWeb("29", -109.6)
+    sorgente._sessione = lambda: _RichiesteRotte
+    try:
+        sorgente.leggi()
+    except FrameNonDisponibile as exc:
+        messaggio = str(exc)
+    else:
+        raise AssertionError("un errore di rete deve diventare FrameNonDisponibile")
+    assert "CorriereDelFuoco9" not in messaggio, f"password in chiaro: {messaggio}"
+    assert "CorriereDelFuoco9" not in (sorgente.ultimo_errore or ""), sorgente.ultimo_errore
+    assert sorgente.catture_fallite == 1
+
+
 @prova("interfaccia: i limiti dei campi vengono dalla configurazione, non dalla pagina")
 def _limiti_una_tabella_sola():
     import re
@@ -1486,11 +1569,13 @@ def _stati_tutti_etichettati():
     assert "MANUALE" in testo.upper(), testo
 
 
-def _pipeline_con_verifica_negativa(scadenza, n=10, fermo=False, statico=False):
+def _pipeline_con_verifica_negativa(scadenza, n=10, fermo=False, statico=False,
+                                    modo="richiesta", k=2):
     import numpy as np
     from vesta.temporale import PipelineTemporale, EsitoVerifica
     pipe = PipelineTemporale(larghezza_analisi=480, soglia_rilevamento=0.3,
-                             k=2, n=n, scadenza_verifica=scadenza)
+                             k=k, n=n, scadenza_verifica=scadenza,
+                             modo_verifica=modo)
     pipe.verificatore.verifica = lambda *a, **k: EsitoVerifica(
         0.0, {}, "esito negativo di prova", statico=statico)
     frame = np.zeros((480, 854, 3), np.uint8)
@@ -1875,6 +1960,71 @@ def _statico_niente_scadenza():
     assert not any(s.startswith("allerta") for s in stati), (
         f"la scadenza ha superato un esito negativo della verifica temporale, "
         f"che non rileva variazioni nella zona. {stati}")
+
+
+@prova("verifica disattivata: l'allerta parte sulla sola persistenza")
+def _verifica_disattivata_allerta():
+    from datetime import datetime, timedelta
+    # la verifica risponde 'statico', che nel modo predefinito è un veto definitivo
+    pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=0, statico=True,
+                                                      modo="disattivata")
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(6)]
+    assert "allerta_senza_verifica" in stati, (
+        f"con la verifica disattivata l'allerta deve partire dalla persistenza: {stati}")
+
+
+@prova("verifica disattivata: un oggetto fermo resta scartato")
+def _verifica_disattivata_oggetto_fermo():
+    from datetime import datetime, timedelta
+    # senza verifica temporale lo scarto dell'oggetto fermo è l'ultima difesa
+    # contro il cespuglio: se cade anche questa, restano solo falsi allarmi
+    # K=3 è il minimo che Config permette senza verifica temporale, perché
+    # _immobile valuta da tre riquadri in su
+    pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=0, fermo=True,
+                                                      modo="disattivata", k=3)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(12)]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"allerta su un oggetto immobile con la verifica disattivata: {stati}")
+    assert "oggetto_fermo" in stati, f"scartato senza indicarne il motivo: {set(stati)}"
+
+
+@prova("verifica temporale: il modo esteso fa scadere anche il veto statico")
+def _scadenza_anche_statico():
+    from datetime import datetime, timedelta
+    pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=2, statico=True,
+                                                      modo="scadenza_anche_statico")
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(8)]
+    assert "allerta_per_scadenza" in stati, (
+        f"nel modo esteso la scadenza deve superare il veto statico: {stati}")
+
+
+@prova("impostazioni: un modo di verifica sconosciuto viene rifiutato")
+def _modo_verifica_valido():
+    from vesta.config import Config, MODI_VERIFICA
+
+    errori = " ".join(Config(modo_verifica="boh").errori())
+    assert "Verifica temporale" in errori, (
+        f"un modo inesistente ferma la pipeline all'avvio, non al salvataggio: {errori}")
+    for modo in MODI_VERIFICA:
+        assert not [e for e in Config(modo_verifica=modo).errori()
+                    if "Verifica temporale" in e], modo
+    avvisi = " ".join(Config(modo_verifica="disattivata").avvertenze())
+    assert "Verifica temporale disattivata" in avvisi, (
+        f"chi disattiva la verifica deve leggerlo nelle impostazioni: {avvisi}")
+
+    # senza verifica resta solo lo scarto dell'oggetto fermo, che a K=2 non fa
+    # in tempo: la configurazione va rifiutata, non soltanto segnalata
+    fragile = " ".join(Config(modo_verifica="disattivata", persistenza_k=2).errori())
+    assert "3 rilevamenti" in fragile, (
+        f"K=2 senza verifica temporale lascia passare un'allerta sul cespuglio: {fragile}")
+    assert not Config(modo_verifica="richiesta", persistenza_k=2).errori(), (
+        "il vincolo su K si applica solo ai modi senza verifica")
 
 
 @prova("impostazioni: una soglia di rilevamento troppo bassa genera un avviso")

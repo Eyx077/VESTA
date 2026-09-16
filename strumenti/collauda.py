@@ -52,6 +52,11 @@ def riproduci(cartella: Path, rilevatore, config: Config) -> List[dict]:
         soglia_rilevamento=config.soglia_rilevamento,
         soglia_verifica=config.soglia_verifica,
         k=config.persistenza_k, n=config.persistenza_n,
+        # senza questi due la riproduzione usava i valori predefiniti del
+        # modulo, e i parametri salvati accanto al CSV dichiaravano una misura
+        # che non era stata fatta
+        scadenza_verifica=config.scadenza_verifica,
+        modo_verifica=config.modo_verifica,
         zone_escluse=ZoneEscluse(config.telecamere[0].zone_escluse),
         campo_visivo_gradi=config.telecamere[0].campo_visivo_gradi,
         azimut_centro=config.telecamere[0].azimut_centro,

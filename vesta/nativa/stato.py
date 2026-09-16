@@ -85,7 +85,8 @@ def stato_operativo(s: Dict[str, Any]) -> StatoOperativo:
             pass
 
     e_allerta = bool(e.get("allerta")) or e.get("stato") in (
-        "allerta", "allerta_per_scadenza", "allerta (notifiche sospese)", "avviso_watchdog")
+        "allerta", "allerta_per_scadenza", "allerta_senza_verifica",
+        "allerta (notifiche sospese)", "avviso_watchdog")
 
     if e_allerta or in_pausa:
         azimut: Optional[float] = e.get("azimut")
@@ -93,7 +94,8 @@ def stato_operativo(s: Dict[str, Any]) -> StatoOperativo:
                 if azimut is not None else "nel settore sorvegliato")
         # un'allerta sostenuta dalla sola persistenza vale meno di una confermata
         # anche dalla verifica temporale: chi guarda deve saperlo
-        if (e.get("stato") in ("allerta_per_scadenza", "in_pausa", "notifica_sospesa")
+        if (e.get("stato") in ("allerta_per_scadenza", "allerta_senza_verifica",
+                               "in_pausa", "notifica_sospesa")
                 and e.get("verifica_concorde") is False and (e.get("conteggio") or 0)):
             return StatoOperativo("allerta", "ALLERTA",
                                   f"fumo persistente {dove}, non confermato dalla verifica "
@@ -151,6 +153,7 @@ def stato_postazione(s: Dict[str, Any]) -> StatoOperativo:
 ETICHETTE_EVENTO = {
     "allerta":              ("ALLERTA", "allerta"),
     "allerta_per_scadenza": ("ALLERTA (senza verifica temporale)", "allerta"),
+    "allerta_senza_verifica": ("ALLERTA (verifica disattivata)", "allerta"),
     "allerta_manuale":      ("ALLERTA MANUALE", "allerta"),
     "in_pausa":             ("allerta già inviata", "pausa"),
     "scartato_verifica":    ("scartato dalla verifica", "scartato"),

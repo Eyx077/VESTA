@@ -568,6 +568,7 @@ class PipelineTemporale:
         finestra_minuti: int = FINESTRA_MINUTI,
         larghezza_analisi: int = 960,
         scadenza_verifica: int = SCADENZA_VERIFICA,
+        modo_verifica: str = "richiesta",
     ) -> None:
         self.buffer = BufferTemporale(capacita=finestra_minuti, larghezza_analisi=larghezza_analisi)
         self.campo_visivo_gradi = campo_visivo_gradi
@@ -577,6 +578,7 @@ class PipelineTemporale:
         self.soglia_rilevamento = soglia_rilevamento
         self.soglia_verifica = soglia_verifica
         self.scadenza_verifica = scadenza_verifica
+        self.modo_verifica = modo_verifica
         self._conferme_consecutive = 0
         self.zone_escluse = zone_escluse or ZoneEscluse()
         self.monocromatica = False
@@ -602,6 +604,13 @@ class PipelineTemporale:
                                persistenza=persistenza)
 
         self._conferme_consecutive += 1
+        # senza verifica restano il filtro K di N e lo scarto dell'oggetto fermo:
+        # è la configurazione per una telecamera dove la verifica non misura
+        # niente, e chi la sceglie accetta i falsi allarmi che tratteneva
+        if self.modo_verifica == "disattivata":
+            return self._esito("allerta_senza_verifica", campione, forma_piena=forma,
+                               persistenza=persistenza, allerta=True)
+
         temporale = self.verificatore.verifica(self.buffer, roi=persistenza.bbox_unione)
         if temporale.punteggio >= self.soglia_verifica:
             return self._esito("allerta", campione, forma_piena=forma,
@@ -612,7 +621,7 @@ class PipelineTemporale:
         # indecisione: è un no, ed è l'unica difesa contro un falso positivo
         # fermo. La scadenza vale solo quando la verifica ha misurato e non ha
         # confermato
-        if temporale.statico:
+        if temporale.statico and self.modo_verifica != "scadenza_anche_statico":
             self._conferme_consecutive = 0
             return self._esito("scartato_verifica", campione, forma_piena=forma,
                                persistenza=persistenza, temporale=temporale)

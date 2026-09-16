@@ -28,7 +28,8 @@ COLONNE = [
 # una K diversa. Sono le chiavi che cambiano l'esito, non tutta la Config
 PARAMETRI_MISURA = (
     "soglia_rilevamento", "persistenza_k", "persistenza_n", "soglia_verifica",
-    "scadenza_verifica", "analisi_a_tasselli", "lato_tassello", "risoluzione_inferenza", "soglia_inferenza",
+    "scadenza_verifica", "modo_verifica",
+    "analisi_a_tasselli", "lato_tassello", "risoluzione_inferenza", "soglia_inferenza",
     "soglia_iou", "intervallo_secondi", "pesi", "pesi_personalizzati",
 )
 

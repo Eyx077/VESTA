@@ -172,6 +172,14 @@ class PaginaImpostazioni(QWidget):
         self._campi[nome] = campo
         return campo
 
+    def _scelta(self, nome: str, voci) -> QComboBox:
+        campo = QComboBox()
+        for valore, testo in voci:
+            campo.addItem(testo, valore)
+        campo.setAccessibleName(ETICHETTE.get(nome, nome))
+        self._campi[nome] = campo
+        return campo
+
     def _casella(self, nome: str, etichetta: str) -> QCheckBox:
         campo = QCheckBox(etichetta)
         self._campi[nome] = campo
@@ -196,6 +204,11 @@ class PaginaImpostazioni(QWidget):
         self._riga(g, "Soglia di rilevamento", self._decimale("soglia_rilevamento", 0.05))
         self._riga(g, "Soglia della verifica temporale", self._decimale("soglia_verifica", 0.05))
         self._riga(g, "Scadenza della verifica temporale (minuti)", self._intero("scadenza_verifica"))
+        self._riga(g, "Verifica temporale", self._scelta("modo_verifica", (
+            ("richiesta", "richiesta (predefinito)"),
+            ("scadenza_anche_statico", "scade anche senza variazioni"),
+            ("disattivata", "disattivata"),
+        )))
         self._riga(g, "Persistenza K (rilevamenti)", self._intero("persistenza_k"))
         self._riga(g, "Finestra N (minuti)", self._intero("persistenza_n"))
         self._riga(g, "Pausa dopo l'allerta (minuti)", self._intero("pausa_allerte_minuti"))
@@ -533,6 +546,9 @@ class PaginaImpostazioni(QWidget):
                     testo = "" if valore is None else str(valore)
                     campo.setText(testo)
                     self._caricato[nome] = testo
+            elif isinstance(campo, QComboBox):
+                indice = campo.findData(valore)
+                campo.setCurrentIndex(indice if indice >= 0 else 0)
             elif isinstance(campo, (QSpinBox, QDoubleSpinBox)):
                 campo.setValue(valore if valore is not None else 0)
         self._telecamere = [dict(t) for t in (valori.get("telecamere") or [])]
@@ -564,6 +580,8 @@ class PaginaImpostazioni(QWidget):
         for nome, campo in self._campi.items():
             if isinstance(campo, QCheckBox):
                 dati[nome] = campo.isChecked()
+            elif isinstance(campo, QComboBox):
+                dati[nome] = campo.currentData()
             elif isinstance(campo, QLineEdit):
                 testo = campo.text()
                 if campo.echoMode() == QLineEdit.Password and testo == "":

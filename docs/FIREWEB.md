@@ -144,35 +144,39 @@ quali preset inquadrano bosco e quali inquadrano case e strade.
 
 **Fatto quando** ci sono sette giorni di immagini e l'elenco dei preset utili.
 
-### Fase 2: `SorgenteFireWeb`, un preset per telecamera
+### Fase 2: `SorgenteFireWeb`, un preset per telecamera (fatta)
 
-Nuova classe in `vesta/sorgenti.py`, con specifica `fireweb://29@-109.6`
-(identificativo della telecamera e pan del preset):
+`vesta/sorgenti.py` contiene `SorgenteFireWeb`, con specifica
+`fireweb://29@-109.6`: identificativo della telecamera su FireWeb e pan del
+preset.
 
-- `leggi()` interroga `GetCamPan.php` ogni 5 secondi, e quando il pan dista meno
-  di 0,5° dal preset richiesto scarica il JPEG e lo restituisce. Il tempo di
-  attesa massimo è un giro, 105 secondi;
-- ritaglia le prime 120 righe, che contengono le sovrimpressioni;
-- usa `requests` con timeout separati per connessione e lettura, e una
-  intestazione `User-Agent` che nomina VESTA e la sezione, così chi amministra
-  il sito sa chi sta interrogando;
-- ogni messaggio di errore passa da `maschera_credenziali_nel_testo()`, come
-  impone la regola del repository sulle sorgenti;
-- `costruisci_sorgente` riconosce il prefisso **prima** del ramo `https://`,
-  altrimenti l'URL finisce di nuovo su `SorgenteTelecamera`.
+- `leggi()` interroga `GetCamPan.php` ogni 5 secondi e scarica il JPEG quando il
+  pan dista meno di 0,5° dal preset. Attesa massima due giri, 210 secondi, poi
+  `FrameNonDisponibile` con il motivo;
+- consegna un fotogramma solo se il suo `Last-Modified` è diverso dall'ultimo
+  consegnato: lo stesso scatto resta pubblicato quindici secondi, e due
+  fotogrammi identici per la pipeline sono un oggetto fermo;
+- **ricontrolla il pan dopo lo scaricamento.** Il giro avanza ogni quindici
+  secondi e fra la decisione di scaricare e la risposta può cambiare
+  pubblicazione: senza questo controllo VESTA riceverebbe ogni tanto il preset
+  successivo, cioè un altro panorama;
+- ritaglia le prime 120 righe con le sovrimpressioni, e restituisce 1920x960;
+- usa `requests` con timeout separati per connessione e lettura, e un
+  `User-Agent` che nomina VESTA e la sezione VAB sez. C.M.;
+- ogni messaggio di errore passa da `maschera_credenziali_nel_testo()`;
+- `costruisci_sorgente` riconosce `fireweb://` prima del ramo `https://`, e una
+  specifica malformata solleva `SorgenteSconosciuta`, mai `SystemExit`.
 
-`intervallo_secondi` sale a 120, perché un preset torna ogni 105 secondi. È un
-valore globale: se un giorno la postazione avrà anche una telecamera vera, servirà
-un campo per telecamera, e allora va aggiunto a `Telecamera` e a
-`CHIAVI_RIAVVIO`.
+Provata dal vivo contro Montalbano il 16/09/2026, tre letture consecutive:
+20, 128 e 3 secondi di attesa, tre fotogrammi diversi, tutti al preset
+richiesto (pan −109,62, −109,57, −109,62).
 
-Prove da aggiungere in `prove/test_vesta.py`, tutte senza rete:
+`intervallo_secondi` va portato a 120, perché un preset torna ogni 105 secondi.
+È un valore globale: quando la postazione avrà anche una telecamera vera servirà
+un campo per telecamera, da aggiungere a `Telecamera` e a `CHIAVI_RIAVVIO`.
 
-- `costruisci_sorgente("fireweb://29@-109.6")` restituisce `SorgenteFireWeb` e
-  non `SorgenteTelecamera`;
-- una specifica malformata solleva `SorgenteSconosciuta`, non `SystemExit`;
-- il ritaglio elimina le 120 righe delle sovrimpressioni;
-- un errore di rete con credenziali nel testo esce mascherato.
+Tre prove senza rete coprono l'instradamento, il ritaglio con il giro degli
+angoli attorno a ±180° e il mascheramento delle credenziali negli errori di rete.
 
 **Fatto quando** VESTA gira su un preset e la barra di stato resta su NORMALE
 per un'ora, con l'anteprima che si aggiorna.

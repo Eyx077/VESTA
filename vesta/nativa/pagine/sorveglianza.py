@@ -432,6 +432,15 @@ class PaginaSorveglianza(QWidget):
         if s.get("simulato"):
             avvisi.append(("<b>Rilevatore simulato attivo.</b> Non rileva incendi reali. "
                            "Scaricare i pesi con <code>vesta.py scarica --pesi</code>.", False))
+        modo = (s.get("soglie") or {}).get("modo_verifica")
+        if modo == "disattivata":
+            avvisi.append(("<b>Verifica temporale disattivata.</b> L'allerta parte "
+                           "appena la persistenza conferma: restano il filtro K di N "
+                           "e lo scarto degli oggetti fermi.", True))
+        elif modo == "scadenza_anche_statico":
+            avvisi.append(("<b>La scadenza della verifica temporale vale anche senza "
+                           "variazioni.</b> Un oggetto fermo confermato dalla "
+                           "persistenza può generare un'allerta.", True))
         if s.get("notifiche_sospese"):
             avvisi.append(("<b>Notifiche sospese.</b> I rilevamenti proseguono ma "
                            "nessuna notifica viene inviata.", False))

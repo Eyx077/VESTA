@@ -8,6 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, List, Optional
+from urllib.parse import quote
 
 import cv2
 import numpy as np
@@ -113,6 +114,134 @@ class SorgenteTelecamera(SorgenteFrame):
 
     def stato(self) -> dict:
         return {"sorgente": self.nome, "tipo": "telecamera",
+                "ultimo_errore": self.ultimo_errore, "fallite": self.catture_fallite}
+
+
+FIREWEB_BASE = "https://fireweb.cvt-aib.org/"
+FIREWEB_ATTESA_PRESET = 210.0
+FIREWEB_PASSO_INTERROGAZIONE = 5.0
+FIREWEB_TOLLERANZA_GRADI = 0.5
+# la banda con pan e tilt, il logo e l'orologio cambiano a ogni fotogramma: il
+# rilevatore li vede e la verifica temporale li conta come variazione
+FIREWEB_RIGHE_SOVRIMPRESSIONE = 120
+FIREWEB_INTESTAZIONI = {
+    "User-Agent": "VESTA (rilevamento fumo, VAB sez. C.M.; nessun comando alla telecamera)",
+}
+
+
+# la telecamera esegue un giro di preset, uno ogni 15 secondi: questa sorgente
+# aspetta che torni quello scelto, altrimenti ogni ciclo vedrebbe un panorama
+# diverso e la persistenza non confermerebbe mai
+class SorgenteFireWeb(SorgenteFrame):
+    def __init__(self, identificativo: str, preset_gradi: float,
+                 timeout_secondi: float = 20.0) -> None:
+        self.identificativo = identificativo
+        self.preset_gradi = preset_gradi
+        self.timeout_secondi = timeout_secondi
+        self.nome = f"FireWeb {identificativo} preset {preset_gradi:g}°"
+        self.percorso_immagine = f"webcam/C{identificativo}_1920x1080.jpg"
+        self.ultimo_pan: Optional[float] = None
+        self.ultimo_errore: Optional[str] = None
+        self.catture_fallite = 0
+        self._ultima_pubblicazione: Optional[str] = None
+
+    @classmethod
+    def da_specifica(cls, specifica: str) -> "SorgenteFireWeb":
+        corpo = specifica.split("://", 1)[1]
+        identificativo, _, preset = corpo.partition("@")
+        if not identificativo.isdigit() or not preset:
+            raise SorgenteSconosciuta(
+                f"Sorgente FireWeb non valida: '{specifica}'. "
+                "Usa fireweb://IDENTIFICATIVO@PRESET, per esempio fireweb://29@-109.6")
+        try:
+            gradi = float(preset.replace(",", "."))
+        except ValueError:
+            raise SorgenteSconosciuta(
+                f"Sorgente FireWeb non valida: '{specifica}'. "
+                f"Il preset '{preset}' non è un angolo in gradi.") from None
+        return cls(identificativo, gradi)
+
+    def _sessione(self):
+        try:
+            import requests
+        except ImportError:
+            raise FrameNonDisponibile("modulo requests mancante") from None
+        return requests
+
+    def _pan_corrente(self, requests) -> Optional[float]:
+        url = (f"{FIREWEB_BASE}lib/GetCamPan.php?cam={self.identificativo}"
+               f"&Link={quote('../' + self.percorso_immagine, safe='')}&Grade=1")
+        risposta = requests.get(url, headers=FIREWEB_INTESTAZIONI,
+                                timeout=(5.0, self.timeout_secondi))
+        risposta.raise_for_status()
+        prima_riga = risposta.text.strip().splitlines()[0] if risposta.text.strip() else ""
+        try:
+            return float(prima_riga)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _differenza_angolare(a: float, b: float) -> float:
+        return abs((a - b + 180.0) % 360.0 - 180.0)
+
+    def _e_il_preset(self, pan: Optional[float]) -> bool:
+        return (pan is not None and
+                self._differenza_angolare(pan, self.preset_gradi) <= FIREWEB_TOLLERANZA_GRADI)
+
+    def ritaglia(self, frame: "np.ndarray") -> "np.ndarray":
+        return frame[FIREWEB_RIGHE_SOVRIMPRESSIONE:, :]
+
+    def leggi(self, quando: Optional[datetime] = None) -> "np.ndarray":
+        scaduto = time.monotonic() + FIREWEB_ATTESA_PRESET
+        frame = None
+        try:
+            requests = self._sessione()
+            while frame is None:
+                pan = self._pan_corrente(requests)
+                self.ultimo_pan = pan
+                if self._e_il_preset(pan):
+                    frame = self._scarica_se_nuovo(requests)
+                if frame is None:
+                    if time.monotonic() > scaduto:
+                        raise FrameNonDisponibile(
+                            f"il preset {self.preset_gradi:g}° non è tornato in "
+                            f"{FIREWEB_ATTESA_PRESET:.0f} secondi (ultimo pan: {pan})")
+                    time.sleep(FIREWEB_PASSO_INTERROGAZIONE)
+        except FrameNonDisponibile as exc:
+            self.catture_fallite += 1
+            self.ultimo_errore = maschera_credenziali_nel_testo(str(exc))
+            raise
+        except Exception as exc:
+            self.catture_fallite += 1
+            self.ultimo_errore = maschera_credenziali_nel_testo(f"{type(exc).__name__}: {exc}")
+            raise FrameNonDisponibile(self.ultimo_errore) from None
+
+        self.ultimo_errore = None
+        self.catture_fallite = 0
+        return self.ritaglia(frame)
+
+    def _scarica_se_nuovo(self, requests) -> Optional["np.ndarray"]:
+        risposta = requests.get(FIREWEB_BASE + self.percorso_immagine,
+                                headers=FIREWEB_INTESTAZIONI,
+                                timeout=(5.0, self.timeout_secondi))
+        risposta.raise_for_status()
+        pubblicazione = risposta.headers.get("Last-Modified")
+        # lo stesso scatto resta pubblicato per quindici secondi: consegnarlo due
+        # volte darebbe alla pipeline due fotogrammi identici, cioè un oggetto fermo
+        if pubblicazione is not None and pubblicazione == self._ultima_pubblicazione:
+            return None
+        # il giro può avanzare durante lo scaricamento: se il pan è ancora quello
+        # giusto, l'immagine appena scaricata appartiene al preset richiesto
+        if not self._e_il_preset(self._pan_corrente(requests)):
+            return None
+        frame = cv2.imdecode(np.frombuffer(risposta.content, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None or not frame.size:
+            raise FrameNonDisponibile("immagine non decodificabile")
+        self._ultima_pubblicazione = pubblicazione
+        return frame
+
+    def stato(self) -> dict:
+        return {"sorgente": self.nome, "tipo": "fireweb", "pan": self.ultimo_pan,
                 "ultimo_errore": self.ultimo_errore, "fallite": self.catture_fallite}
 
 
@@ -257,6 +386,8 @@ def costruisci_sorgente(specifica: str, intervallo_secondi: int = 60) -> Sorgent
         print("[sorgente] la sorgente 'remota' non è più supportata: uso la "
               "scena sintetica. Configurare una telecamera dall'interfaccia.")
         return SorgenteSintetica()
+    if s.lower().startswith("fireweb://"):
+        return SorgenteFireWeb.da_specifica(s)
     if s.lower().startswith(("rtsp://", "http://", "https://")) or s.isdigit():
         return SorgenteTelecamera(s)
     percorso = Path(s)
@@ -269,6 +400,6 @@ def costruisci_sorgente(specifica: str, intervallo_secondi: int = 60) -> Sorgent
     # interrompeva l'avvio di tutte le altre e del thread di manutenzione
     raise SorgenteSconosciuta(
         f"Sorgente non riconosciuta: '{specifica}'. "
-        "Usa un URL rtsp://, un indice USB (0), una cartella, un file video "
-        "oppure 'sintetica'."
+        "Usa un URL rtsp://, un indice USB (0), una cartella, un file video, "
+        "un preset FireWeb (fireweb://29@-109.6) oppure 'sintetica'."
     )

@@ -253,6 +253,17 @@ LIMITI: Dict[str, Tuple[float, float]] = {
     "ora_rapporto_giornaliero": (0, 23),
 }
 
+# la verifica temporale non è solo attiva o spenta: su una telecamera dove non
+# rileva variazioni (bianco e nero, pennacchio chiaro nella foschia) il veto
+# 'statico' non scade mai, e sono i due modi non predefiniti a scavalcarlo
+MODI_VERIFICA: Dict[str, str] = {
+    "richiesta": "richiesta: l'allerta parte solo se la verifica conferma, "
+                 "o se scade dopo aver misurato una variazione",
+    "scadenza_anche_statico": "la scadenza vale anche quando la verifica non "
+                              "rileva variazioni",
+    "disattivata": "disattivata: basta la persistenza",
+}
+
 LIMITI_TELECAMERA: Dict[str, Tuple[float, float]] = {
     "campo_visivo_gradi": (1.0, 180.0),
     "azimut_centro":      (0.0, 360.0),
@@ -270,6 +281,7 @@ ETICHETTE: Dict[str, str] = {
     "soglia_rilevamento":       "Soglia di rilevamento",
     "soglia_verifica":          "Soglia della verifica temporale",
     "scadenza_verifica":        "Scadenza della verifica temporale (minuti)",
+    "modo_verifica":            "Verifica temporale",
     "pausa_allerte_minuti":     "Pausa dopo un'allerta (minuti)",
     "campo_visivo_gradi":       "Campo visivo (gradi)",
     "azimut_centro":            "Azimut del centro dell'inquadratura (gradi)",
@@ -382,6 +394,7 @@ class Config:
     soglia_rilevamento: float = 0.30
     soglia_verifica: float = 0.55
     scadenza_verifica: int = 5
+    modo_verifica: str = "richiesta"
     pausa_allerte_minuti: int = 15
 
     telegram_token: str = ""
@@ -490,6 +503,18 @@ class Config:
                      f"{self.persistenza_k} rilevamenti, ma la finestra è di "
                      f"{self.persistenza_n}: nessuna allerta può scattare. "
                      f"Allungare la finestra o ridurre l'intervallo.")
+        if self.modo_verifica not in MODI_VERIFICA:
+            e.append(f"{ETICHETTE['modo_verifica']}: '{self.modo_verifica}' non è un "
+                     f"valore valido ({', '.join(MODI_VERIFICA)}).")
+        # senza la verifica temporale l'unica difesa dal cespuglio è lo scarto
+        # dell'oggetto fermo, che valuta da tre riquadri in su: a K=2 la
+        # persistenza conferma prima, e un riquadro immobile genera un'allerta
+        elif self.modo_verifica != "richiesta" and self.persistenza_k < 3:
+            e.append(f"{ETICHETTE['modo_verifica']} '{self.modo_verifica}' con "
+                     f"{ETICHETTE['persistenza_k'].lower()} a {self.persistenza_k}: "
+                     f"servono almeno 3 rilevamenti, altrimenti lo scarto degli "
+                     f"oggetti fermi non fa in tempo a intervenire e un cespuglio "
+                     f"genera un'allerta.")
         e += self._errori_telecamere()
         return e
 
@@ -553,6 +578,18 @@ class Config:
         if self.pausa_allerte_minuti == 0:
             a.append("Pausa dopo l'allerta a zero: lo stesso incendio genera una "
                      "notifica al minuto finché resta visibile.")
+        if self.modo_verifica == "disattivata":
+            a.append("Verifica temporale disattivata: l'allerta parte appena la "
+                     "persistenza conferma. Restano il filtro K di N e lo scarto "
+                     "degli oggetti fermi, non il controllo che la regione cresca "
+                     "e salga. Da usare solo dove la verifica non può funzionare, "
+                     "e con i falsi allarmi misurati sulle immagini della "
+                     "postazione.")
+        elif self.modo_verifica == "scadenza_anche_statico":
+            a.append("La scadenza della verifica temporale vale anche quando la "
+                     "verifica non rileva variazioni: un cespuglio o un tetto "
+                     "confermati dalla persistenza generano un'allerta dopo "
+                     f"{self.scadenza_verifica} cicli.")
         if not self.analisi_a_tasselli:
             a.append("Analisi a tasselli disattivata: su 18 incendi FIgLib ne rileva "
                      "uno in meno, con mezzo minuto di ritardo in più, ma riduce di "

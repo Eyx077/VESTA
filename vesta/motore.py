@@ -330,6 +330,7 @@ class MotoreTelecamera:
             soglia_rilevamento=self.config.soglia_rilevamento,
             soglia_verifica=self.config.soglia_verifica,
             scadenza_verifica=self.config.scadenza_verifica,
+            modo_verifica=self.config.modo_verifica,
             k=self.config.persistenza_k,
             n=self.config.persistenza_n,
             zone_escluse=ZoneEscluse(self.telecamera.zone_escluse),
@@ -463,7 +464,8 @@ class MotoreTelecamera:
             self.allerta_in_corso = False
 
         immagine = None
-        if (esito["stato"] in {"allerta", "allerta_per_scadenza", "in_pausa"}
+        if (esito["stato"] in {"allerta", "allerta_per_scadenza",
+                               "allerta_senza_verifica", "in_pausa"}
                 or self._salva_foto_scarto_se_dovuta(esito, adesso)):
             immagine = self._salva_immagine(frame, esito, adesso)
             esito["immagine"] = immagine
@@ -693,6 +695,7 @@ class MotoreTelecamera:
             "soglie": {
                 "rilevamento": self.config.soglia_rilevamento,
                 "verifica": self.config.soglia_verifica,
+                "modo_verifica": self.config.modo_verifica,
                 "k": self.config.persistenza_k,
                 "n": self.config.persistenza_n,
                 "pausa_allerte": self.config.pausa_allerte_minuti,
@@ -713,6 +716,7 @@ class MotoreTelecamera:
             self.pipeline.soglia_rilevamento = config.soglia_rilevamento
             self.pipeline.soglia_verifica = config.soglia_verifica
             self.pipeline.scadenza_verifica = config.scadenza_verifica
+            self.pipeline.modo_verifica = config.modo_verifica
             self.pipeline.filtro.k = config.persistenza_k
             self.pipeline.filtro.n = config.persistenza_n
             self.pipeline.zone_escluse = ZoneEscluse(self.telecamera.zone_escluse)
