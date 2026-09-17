@@ -2028,6 +2028,24 @@ def _modo_verifica_valido():
         "il vincolo su K si applica solo ai modi senza verifica")
 
 
+@prova("impostazioni: un preset FireWeb a 60 secondi avvisa del falso guasto")
+def _fireweb_intervallo_avvisato():
+    from vesta.config import Config, Telecamera
+
+    def avvisi(secondi):
+        c = Config(telecamere=[Telecamera(sorgente="fireweb://29@-109.6")],
+                   intervallo_secondi=secondi)
+        return [a for a in c.avvertenze() if "FireWeb" in a]
+
+    # l'attesa del preset arriva a 210 s e stato_operativo() dichiara il ciclo
+    # fermo oltre 3 x intervallo + 60: a 60 s sono 240 s, e la barra mostrerebbe
+    # GUASTO su una postazione sana
+    assert avvisi(60), "nessun avviso: chi configura 60 s vedrebbe un guasto inesistente"
+    assert not avvisi(120), avvisi(120)
+    assert not [a for a in Config().avvertenze() if "FireWeb" in a], (
+        "l'avviso compare anche senza sorgenti FireWeb")
+
+
 @prova("impostazioni: una soglia di rilevamento troppo bassa genera un avviso")
 def _soglia_bassa_avvisata():
     from vesta.config import Config

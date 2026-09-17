@@ -183,8 +183,40 @@ un campo per telecamera, da aggiungere a `Telecamera` e a `CHIAVI_RIAVVIO`.
 Tre prove senza rete coprono l'instradamento, il ritaglio con il giro degli
 angoli attorno a ±180° e il mascheramento delle credenziali negli errori di rete.
 
-**Fatto quando** VESTA gira su un preset e la barra di stato resta su NORMALE
-per un'ora, con l'anteprima che si aggiorna.
+### La prova dal vivo, passo per passo
+
+Va eseguita da chi ha la postazione, perché richiede un'ora di luce e una VESTA
+che resta accesa.
+
+1. Impostazioni, telecamera 1: sorgente `fireweb://29@-109.6`, nome
+   `CSN 3 Montalbano`. Campo visivo e azimut restano come sono: i 116° stimati
+   vanno verificati su un fotogramma diurno con due riferimenti noti
+   sull'orizzonte, come per qualsiasi telecamera di VESTA.
+2. `intervallo_secondi` a 120, invio delle notifiche disattivato, *Verifica
+   temporale* sul valore predefinito `richiesta`. La prima prova dal vivo serve a
+   separare i difetti della sorgente da quelli dell'opzione nuova: se qualcosa non
+   funziona, è la sorgente.
+3. Di giorno. Al buio non c'è niente da rilevare, e la verifica temporale non
+   misura niente.
+4. Dopo un'ora, la prova è superata se:
+   - la barra di stato non è mai passata a GUASTO;
+   - lo storico ha una trentina di righe, una ogni due minuti, senza silenzi da
+     dieci minuti. Un preset saltato perché un operatore ha spostato la telecamera
+     è normale, un'ora di silenzio no;
+   - l'anteprima cambia fra una riga e l'altra. Due fotogrammi identici di seguito
+     vogliono dire che il controllo su `Last-Modified` non ha funzionato;
+   - su un'immagine salvata dallo storico non resta traccia della banda `Pan/Tilt`,
+     del logo CSN o dell'orologio.
+5. Quello che questa prova **non** dice è quanti falsi allarmi genera il versante.
+   Per quel numero servono l'archivio della Fase 1 e `collauda --negativo`, cioè
+   giorni di immagini.
+
+L'intervallo di 120 secondi non è una preferenza. La lettura di un preset attende
+fino a 210 secondi, e `stato_operativo()` dichiara il ciclo fermo oltre
+`3 × intervallo + 60`: a 60 secondi la soglia è 240 e la barra mostrerebbe GUASTO
+su una postazione sana. `Config.avvertenze()` lo segnala, e una prova lo verifica.
+
+**Fatto quando** quei quattro controlli passano su un'ora di immagini diurne.
 
 ### Fase 3: taratura sui fotogrammi raccolti
 
