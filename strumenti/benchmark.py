@@ -35,6 +35,9 @@ PARAMETRI_MISURA = (
 
 _RILEVATORE = None
 _CONFIG = None
+_CACHE_CARTELLA = None
+_CACHE_SCRITTURA = False
+_IMPRONTA = None
 
 
 def parametri(config) -> dict:
@@ -64,8 +67,10 @@ def costruisci_config(predefinita: bool, imposta=()):
     return config
 
 
-def _inizializza_processo(thread: int, predefinita: bool = False, imposta=()) -> None:
-    global _RILEVATORE, _CONFIG
+def _inizializza_processo(thread: int, predefinita: bool = False, imposta=(),
+                          cache_cartella=None, cache_scrittura: bool = False) -> None:
+    global _RILEVATORE, _CONFIG, _CACHE_CARTELLA, _CACHE_SCRITTURA, _IMPRONTA
+    from strumenti.cache_rilevatore import impronta
     from vesta.motore import percorso_pesi_configurati
     from vesta.rilevatori import RilevatoreONNX, costruisci_rilevatore
     from vesta.temporale import RilevatoreATasselli
@@ -73,6 +78,16 @@ def _inizializza_processo(thread: int, predefinita: bool = False, imposta=()) ->
     cfgmod.crea_cartelle()
     _CONFIG = costruisci_config(predefinita, imposta)
     percorso = percorso_pesi_configurati(_CONFIG)
+    _CACHE_CARTELLA = Path(cache_cartella) if cache_cartella else None
+    _CACHE_SCRITTURA = cache_scrittura
+    _IMPRONTA = impronta(_CONFIG, percorso) if _CACHE_CARTELLA else None
+
+    # riproducendo dalla registrazione la sessione ONNX non serve: è il caricamento
+    # dei pesi piu' l'inferenza, cioe' quasi tutto il tempo di un benchmark
+    if _CACHE_CARTELLA is not None and not cache_scrittura:
+        _RILEVATORE = None
+        return
+
     base = costruisci_rilevatore(_CONFIG, percorso)
     if isinstance(base, RilevatoreONNX):
         # thread ONNX fissi per processo, altrimenti i pool si contendono i core
@@ -86,10 +101,19 @@ def _elabora_sequenza(cartella: str) -> dict:
 
     percorso = Path(cartella)
     inizio = time.monotonic()
+    cache = None
     try:
+        if _CACHE_CARTELLA is not None:
+            from strumenti.cache_rilevatore import CacheRilevatore
+            cache = CacheRilevatore(_CACHE_CARTELLA, percorso.name, _IMPRONTA,
+                                    scrittura=_CACHE_SCRITTURA)
         ignizione = ignizione_dal_nome(percorso)
-        esiti = riproduci(percorso, _RILEVATORE, _CONFIG)
+        esiti = riproduci(percorso, _RILEVATORE, _CONFIG, cache=cache)
         m = misura(esiti, ignizione)
+        # solo dopo una sequenza completa: una registrazione parziale verrebbe
+        # riletta come valida e la misura successiva si fermerebbe a meta'
+        if cache is not None:
+            cache.chiudi()
     except Exception as errore:
         return {"sequenza": percorso.name, "errore": f"{type(errore).__name__}: {errore}"}
 
@@ -124,7 +148,7 @@ def sequenze_disponibili(cartella: Path) -> List[Path]:
 
 def esegui(cartelle: List[Path], processi: int, thread: int,
            predefinita: bool = False, imposta=(),
-           alla_riga=None) -> List[dict]:
+           alla_riga=None, cache_cartella=None, cache_scrittura: bool = False) -> List[dict]:
     from concurrent.futures import ProcessPoolExecutor
 
     righe: List[dict] = []
@@ -136,14 +160,17 @@ def esegui(cartelle: List[Path], processi: int, thread: int,
         if alla_riga is not None:
             alla_riga(r)
 
+    argomenti = (thread, predefinita, imposta,
+                 str(cache_cartella) if cache_cartella else None, cache_scrittura)
+
     if processi <= 1:
-        _inizializza_processo(thread, predefinita, imposta)
+        _inizializza_processo(*argomenti)
         for i, c in enumerate(cartelle, 1):
             _registra_riga(i, _elabora_sequenza(str(c)))
         return righe
 
     with ProcessPoolExecutor(max_workers=processi, initializer=_inizializza_processo,
-                             initargs=(thread, predefinita, imposta)) as pool:
+                             initargs=argomenti) as pool:
         for i, r in enumerate(pool.map(_elabora_sequenza, [str(c) for c in cartelle]), 1):
             _registra_riga(i, r)
     return righe
@@ -329,7 +356,16 @@ def main(argv=None) -> int:
                    help="ignora config.json e misura con i valori predefiniti")
     p.add_argument("--imposta", metavar="CHIAVE=VALORE", action="append", default=[],
                    help="imposta un parametro solo per questa misura (ripetibile)")
+    p.add_argument("--registra-rilevatore", action="store_true",
+                   help="salva le uscite del rilevatore, per riprodurre senza inferenza")
+    p.add_argument("--da-cache", action="store_true",
+                   help="riproduce la pipeline sulle uscite registrate, senza inferenza")
+    p.add_argument("--cache", metavar="CARTELLA",
+                   help="cartella della registrazione (predefinita: VESTA-dati/cache-rilevatore)")
     args = p.parse_args(argv)
+    if args.registra_rilevatore and args.da_cache:
+        print("\n  --registra-rilevatore e --da-cache si escludono: o si registra o si riproduce\n")
+        return 1
     imposta = tuple(tuple(v.split("=", 1)) for v in args.imposta)
     for coppia in imposta:
         if len(coppia) != 2:
@@ -359,11 +395,31 @@ def main(argv=None) -> int:
         print(f"    {chiave:<22} {valore}")
     print()
 
+    cache_cartella = None
+    if args.registra_rilevatore or args.da_cache:
+        from strumenti.cache_rilevatore import (CacheIncompatibile, cartella_predefinita,
+                                                controlla_impronta)
+        from vesta.motore import percorso_pesi_configurati
+        cache_cartella = Path(args.cache) if args.cache else cartella_predefinita()
+        # controllata qui e non nel processo figlio: altrimenti l'impronta
+        # sbagliata diventa trenta righe di errore dopo trenta avvii inutili
+        config = costruisci_config(args.predefinita, imposta)
+        try:
+            controlla_impronta(cache_cartella, config,
+                               percorso_pesi_configurati(config), args.da_cache)
+        except CacheIncompatibile as errore:
+            print(f"\n  {errore}\n")
+            return 1
+        print(f"  uscite del rilevatore: "
+              f"{'registrate in' if args.registra_rilevatore else 'riprodotte da'} "
+              f"{cache_cartella}\n")
+
     scrittore = ScrittoreCsvIncrementale(Path(args.csv), valori_parametri) if args.csv else None
     inizio = time.monotonic()
     try:
         righe = esegui(cartelle, processi, args.thread, args.predefinita, imposta,
-                       alla_riga=scrittore)
+                       alla_riga=scrittore, cache_cartella=cache_cartella,
+                       cache_scrittura=args.registra_rilevatore)
     finally:
         if scrittore is not None:
             scrittore.chiudi()

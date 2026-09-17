@@ -27,7 +27,7 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `85 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `88 superate, 0 fallite, 1 saltate`.
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -128,6 +128,23 @@ applica.** `riproduci()` (`strumenti/collauda.py`) costruiva la pipeline senza
 scadenza_verifica=...` non aveva effetto e la misura diceva il falso. Una prova
 legge il sorgente di `riproduci()` e pretende che ogni chiave di
 `PARAMETRI_MISURA` compaia, tolte quelle che riguardano il rilevatore.
+
+**Le uscite del rilevatore si registrano una volta sola.** Un benchmark sulle 30
+sequenze dura circa due ore, e quasi tutto è inferenza ONNX ripetuta sugli stessi
+fotogrammi: le due misure di `modo_verifica` hanno pagato 115 minuti ciascuna per
+uscite del rilevatore identiche. `benchmark --registra-rilevatore` le salva in
+`VESTA-dati/cache-rilevatore`, `--da-cache` riproduce la sola pipeline.
+`strumenti/cache_rilevatore.py` salva accanto alla registrazione l'impronta dei
+parametri che determinano quelle uscite (risoluzione, soglie del rilevatore,
+tasselli, sha256 dei pesi) e rifiuta la riproduzione se non coincide, dicendo
+quale valore è cambiato. **`soglia_rilevamento` e `larghezza_analisi` restano
+fuori dall'impronta di proposito**: la prima la applica `PipelineTemporale` ed è
+il parametro che si prova più spesso, la seconda dipende dalla RAM del computer e
+renderebbe la registrazione inutilizzabile altrove. L'impronta non è
+`PARAMETRI_MISURA`: quella dice cosa rende confrontabili due CSV, questa cosa
+rende riusabile una registrazione. Un fotogramma assente dalla registrazione è un
+errore, non un fotogramma saltato, perché una registrazione interrotta darebbe
+una misura diversa senza dirlo. Tre prove lo verificano.
 
 **Una misura senza i suoi parametri non è confrontabile.** Il benchmark usa la
 `config.json` del computer, non i valori predefiniti: due CSV con ritardi

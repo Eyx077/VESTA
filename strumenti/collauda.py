@@ -47,7 +47,7 @@ def ignizione_dal_nome(cartella: Path) -> Optional[int]:
     return migliore
 
 
-def riproduci(cartella: Path, rilevatore, config: Config) -> List[dict]:
+def riproduci(cartella: Path, rilevatore, config: Config, cache=None) -> List[dict]:
     pipeline = PipelineTemporale(
         soglia_rilevamento=config.soglia_rilevamento,
         soglia_verifica=config.soglia_verifica,
@@ -70,7 +70,14 @@ def riproduci(cartella: Path, rilevatore, config: Config) -> List[dict]:
         if frame is None:
             continue
         adesso = t0 + timedelta(minutes=minuto)
-        risultato = rilevatore.analizza(frame)
+        # la cache sostituisce solo l'inferenza: i pixel servono ancora alla
+        # verifica temporale, quindi il fotogramma si legge comunque dal disco
+        if cache is not None and not cache.scrittura:
+            risultato = cache.leggi(percorso.name)
+        else:
+            risultato = rilevatore.analizza(frame)
+            if cache is not None:
+                cache.scrivi(percorso.name, risultato)
         e = pipeline.elabora(adesso, frame, risultato)
         e["minuto"] = minuto
         e["file"] = percorso.name

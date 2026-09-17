@@ -2134,6 +2134,113 @@ def _parametri_con_lato():
         f"RAM, e due baseline di computer diversi sembrerebbero confrontabili")
 
 
+def _sequenza_di_prova(dove: Path, fotogrammi: int = 5) -> Path:
+    import cv2
+    from vesta.temporale import _scena_sintetica
+
+    dove.mkdir(parents=True, exist_ok=True)
+    for i in range(fotogrammi):
+        scena = _scena_sintetica(seme=7 + i)
+        cv2.imwrite(str(dove / f"prova_{i - 2:+d}.jpg"), scena)
+    return dove
+
+
+class _RilevatoreFinto:
+    nome = "finto"
+    pronto = True
+
+    def __init__(self):
+        self.chiamate = 0
+
+    def analizza(self, frame):
+        from vesta.rilevatori import Rilevamento, RisultatoInferenza
+        self.chiamate += 1
+        x = 100 + self.chiamate * 5
+        return RisultatoInferenza(
+            modello="finto", confidenza=0.6,
+            rilevamenti=[Rilevamento("smoke", 0.6, (x, 120, x + 60, 190))],
+            millisecondi=1.0)
+
+
+@prova("cache del rilevatore: riprodurre dalla registrazione dà gli stessi esiti")
+def _cache_esiti_identici():
+    from strumenti.cache_rilevatore import CacheRilevatore
+    from strumenti.collauda import riproduci
+    from vesta.config import Config
+
+    base = Path(tempfile.mkdtemp(prefix="cache-", dir=os.environ["VESTA_DATI"]))
+    sequenza = _sequenza_di_prova(base / "20260101_FIRE_prova")
+    config, impronta = Config(), {"prova": 1}
+
+    rilevatore = _RilevatoreFinto()
+    scrittura = CacheRilevatore(base / "cache", sequenza.name, impronta, scrittura=True)
+    attesi = riproduci(sequenza, rilevatore, config, cache=scrittura)
+    scrittura.chiudi()
+    assert rilevatore.chiamate == len(attesi), "il rilevatore non è stato chiamato a ogni fotogramma"
+
+    # il rilevatore qui è quello vero della riproduzione: se la cache non venisse
+    # usata, chiamate risalirebbe e gli esiti cambierebbero
+    muto = _RilevatoreFinto()
+    lettura = CacheRilevatore(base / "cache", sequenza.name, impronta)
+    ottenuti = riproduci(sequenza, muto, config, cache=lettura)
+    assert muto.chiamate == 0, f"la riproduzione ha rifatto {muto.chiamate} inferenze"
+    assert repr(ottenuti) == repr(attesi), (
+        "la riproduzione dalla registrazione non coincide fotogramma per fotogramma")
+
+
+@prova("cache del rilevatore: l'impronta copre i parametri del rilevatore e non quelli della pipeline")
+def _cache_impronta():
+    from strumenti.cache_rilevatore import PARAMETRI_RILEVATORE, impronta
+    from vesta.config import Config
+
+    assert impronta(Config(), None) == impronta(Config(soglia_rilevamento=0.9), None), (
+        "soglia_rilevamento invalida la registrazione: la applica la pipeline, non "
+        "il rilevatore, ed è il parametro che si prova più spesso")
+    assert impronta(Config(), None) == impronta(Config(larghezza_analisi=640), None), (
+        "larghezza_analisi invalida la registrazione: dipende dalla RAM, e la cache "
+        "non sarebbe riusabile su un altro computer")
+    for chiave in PARAMETRI_RILEVATORE:
+        valore = getattr(Config(), chiave)
+        diverso = (not valore) if isinstance(valore, bool) else type(valore)(valore) + 1
+        assert impronta(Config(**{chiave: diverso}), None) != impronta(Config(), None), (
+            f"'{chiave}' cambia le uscite del rilevatore ma non l'impronta: la "
+            f"registrazione verrebbe riusata per un modello diverso")
+
+
+@prova("cache del rilevatore: un'impronta diversa e un fotogramma mancante si fermano subito")
+def _cache_rifiuti():
+    from strumenti.cache_rilevatore import CacheIncompatibile, CacheRilevatore
+
+    base = Path(tempfile.mkdtemp(prefix="cache-", dir=os.environ["VESTA_DATI"])) / "cache"
+    scrittura = CacheRilevatore(base, "seq", {"risoluzione_inferenza": 1024}, scrittura=True)
+    scrittura.scrivi("a.jpg", _RilevatoreFinto().analizza(None))
+    scrittura.chiudi()
+
+    try:
+        CacheRilevatore(base, "seq", {"risoluzione_inferenza": 640})
+    except CacheIncompatibile as errore:
+        assert "risoluzione_inferenza" in str(errore), errore
+    else:
+        raise AssertionError("una registrazione fatta con altri parametri è stata accettata")
+
+    try:
+        CacheRilevatore(base, "mai_registrata", {"risoluzione_inferenza": 1024})
+    except CacheIncompatibile:
+        pass
+    else:
+        raise AssertionError("una sequenza mai registrata è stata accettata")
+
+    # un fotogramma assente è un errore: saltarlo darebbe una misura diversa
+    # senza dirlo, ed è il modo in cui una registrazione interrotta mente
+    lettura = CacheRilevatore(base, "seq", {"risoluzione_inferenza": 1024})
+    try:
+        lettura.leggi("b.jpg")
+    except CacheIncompatibile as errore:
+        assert "b.jpg" in str(errore), errore
+    else:
+        raise AssertionError("un fotogramma non registrato è stato accettato")
+
+
 def _archivio_di_prova(dove: Path, file: dict) -> Path:
     import zipfile
     dove.parent.mkdir(parents=True, exist_ok=True)
