@@ -133,7 +133,12 @@ legge il sorgente di `riproduci()` e pretende che ogni chiave di
 sequenze dura circa due ore, e quasi tutto è inferenza ONNX ripetuta sugli stessi
 fotogrammi: le due misure di `modo_verifica` hanno pagato 115 minuti ciascuna per
 uscite del rilevatore identiche. `benchmark --registra-rilevatore` le salva in
-`VESTA-dati/cache-rilevatore`, `--da-cache` riproduce la sola pipeline.
+`VESTA-dati/cache-rilevatore`, `--da-cache` riproduce la sola pipeline. Misurato
+il 17/09/2026 sulle 30 sequenze: **149,2 minuti registrando, 2,1 riproducendo**,
+CSV identici colonna per colonna e coincidenti con `misure/baseline_30.csv`, 752
+KB di registrazione. I due minuti che restano sono la decodifica dei JPEG più la
+pipeline temporale, che la cache non tocca: chi si aspetta i venti secondi di uno
+script che teneva in memoria anche i buffer sta confrontando due cose diverse.
 `strumenti/cache_rilevatore.py` salva accanto alla registrazione l'impronta dei
 parametri che determinano quelle uscite (risoluzione, soglie del rilevatore,
 tasselli, sha256 dei pesi) e rifiuta la riproduzione se non coincide, dicendo

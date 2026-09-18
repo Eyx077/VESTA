@@ -10,35 +10,33 @@ Versione interattiva con gli stessi contenuti: https://claude.ai/code/artifact/f
 
 ## Prossima attività
 
-**Portare nel repository la riproduzione dalla cache.**
+**Separare un cespuglio da un fumo che la verifica temporale non vede.**
 
-Il 13/09/2026 le uscite del rilevatore sulle 30 sequenze FIgLib sono state
-salvate una volta; da quel momento la pipeline si riproduceva in 20 secondi
-invece di 90 minuti, con esiti identici fotogramma per fotogramma. Senza cache,
-capire perché la verifica temporale scartava i dodici incendi (README, *Limiti
-noti*) avrebbe richiesto una giornata di benchmark; con la cache sono bastate
-tredici varianti in un pomeriggio. Oggi è uno script temporaneo fuori dal
-repository.
+Riguarda cinque incendi su trenta. Il veto `statico` scatta quando la maschera di
+variazione resta vuota, e questo succede sia davanti a un sasso sia davanti a un
+pennacchio chiaro contro la foschia: il veto non distingue i due casi, e per
+questo non scade mai. È il punto in cui VESTA perde qualcosa di reale.
 
-Requisiti:
+Quello che è già misurato, e che vincola la ricerca:
 
-- `benchmark --registra-rilevatore` salva, sequenza per sequenza, la risposta
-  del rilevatore a ogni fotogramma;
-- `benchmark --da-cache` riproduce solo la pipeline, con la configurazione
-  corrente;
-- la cache registra l'impronta dei parametri che determinano le uscite del
-  rilevatore (pesi, `risoluzione_inferenza`, `analisi_a_tasselli`,
-  `lato_tassello`, `soglia_inferenza`, `soglia_iou`) e rifiuta la riproduzione
-  se non coincide;
-- prima prova: la riproduzione senza modifiche restituisce
-  `misure/baseline_30.csv` identica.
+- togliere il veto funziona e costa troppo: `modo_verifica=disattivata` porta gli
+  incendi da 19 a 28 su 30, e i falsi allarmi da zero a 24,4 per
+  telecamera-giorno (`misure/verifica_disattivata_30.csv`). Far scadere il veto
+  invece di ignorarlo non è un compromesso: 27 incendi e 19,5 falsi
+  (`misure/scadenza_anche_statico_30.csv`);
+- cinque dei nove incendi recuperati guadagnano allerte premature **sulla stessa
+  sequenza**: quel veto non tratteneva solo incendi;
+- abbassare `soglia_verifica` non recupera nessuno dei dodici mancati, perché
+  nessuno si è fermato su un punteggio: la risposta era sempre `statico`;
+- dimezzare le soglie della verifica dà 24 incendi su 30 con 5 falsi allarmi.
 
-Con la cache le altre misure dell'autunno richiedono secondi, e in primavera lo
-stesso vale per ogni ciclo di taratura.
+Serve quindi un criterio che guardi qualcosa che il veto oggi non guarda, non una
+soglia diversa su quello che già guarda. Con `--da-cache` una variante si prova in
+due minuti invece che in due ore e mezzo, quindi il vincolo non è più il calcolo.
 
-**Da evitare:** abbassare `soglia_verifica` per recuperare incendi. Nessuno dei
-dodici incendi non rilevati si è fermato sul punteggio della verifica temporale:
-la risposta era sempre `statico`, e una soglia più bassa non la modifica.
+**Fatta quando** una variante recupera incendi mantenendo le allerte premature a
+zero sulle 19,7 ore di negativo, oppure quando è scritto perché nessuna ci riesce
+e cosa servirebbe per deciderlo (immagini del versante reale, verosimilmente).
 
 ---
 
@@ -55,7 +53,9 @@ si registra solo a dicembre.
 - [x] Capire perché la verifica temporale scarta: sempre `statico`, mai per
       punteggio. Quattro cause; la verifica a 2048 px con apertura 3x3 recupera
       un incendio senza falsi allarmi (2.0.10)
-- [ ] Portare nel repository la riproduzione dalla cache
+- [x] Portare nel repository la riproduzione dalla cache (17/09:
+      `--registra-rilevatore` e `--da-cache`; 149,2 minuti contro 2,1, CSV
+      identico alla baseline)
 - [ ] Il veto `statico` non distingue un cespuglio da un fumo che la verifica
       temporale non vede: trovare un criterio che li separi. Riguarda cinque
       incendi su trenta
