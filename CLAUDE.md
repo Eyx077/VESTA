@@ -27,7 +27,7 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `89 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `90 superate, 0 fallite, 1 saltate`.
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -89,6 +89,12 @@ aggiorna. Per questo `ultimo_jpeg_ora` si assegna in un solo punto, dentro
 `_aggiorna_anteprima`, e solo dopo una codifica riuscita: assegnarla dal
 chiamante la farebbe avanzare anche quando l'immagine non cambia. Una prova lo
 verifica leggendo il sorgente. La stessa regola vale per ogni nuovo indicatore.
+**Prima del primo fotogramma `secondi_senza_ciclo` non esiste**, e la barra lo
+leggeva come zero: un motore bloccato nel primo ciclo mostrava NORMALE per
+sempre. Con FireWeb una lettura dura fino a 210 s, e il 22/09 la prima prova dal
+vivo ha mostrato quattro minuti di NORMALE senza un fotogramma. Ora, finché
+`anteprima_ora` è vuota, la barra mostra IN AVVIO, e GUASTO oltre la stessa soglia
+del ciclo fermo contata da `avviato_il`.
 
 **La barra di stato ha altezza fissa.** Le descrizioni occupano da una a tre
 righe e l'errore della telecamera non ha lunghezza massima: senza l'altezza

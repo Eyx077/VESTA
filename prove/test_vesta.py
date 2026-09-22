@@ -1087,6 +1087,35 @@ def _ultimo_errore_mascherato():
     assert "Segret0Vero" not in partiti[-1]["rapporto_giornaliero"], partiti[-1]["rapporto_giornaliero"]
 
 
+@prova("barra di stato: prima del primo fotogramma non può mostrare NORMALE")
+def _stato_prima_del_primo_fotogramma():
+    from datetime import datetime, timedelta
+    from vesta.nativa.stato import stato_operativo
+
+    ora = datetime.now()
+    base = {"attivo": True, "intervallo_secondi": 120, "soglie": {},
+            "anteprima_ora": None, "secondi_senza_ciclo": None}
+
+    appena = stato_operativo({**base, "avviato_il": (ora - timedelta(seconds=30)).isoformat()})
+    assert appena.classe != "normale", (
+        f"senza nessun fotogramma analizzato la barra mostra {appena.titolo}: "
+        f"dice 'nessun fumo' su un settore che nessuno ha ancora guardato")
+
+    # una lettura FireWeb dura fino a 210 s: tre letture fallite erano dieci
+    # minuti di NORMALE, e un motore bloccato nel primo ciclo lo era per sempre
+    fermo = stato_operativo({**base, "avviato_il": (ora - timedelta(minutes=10)).isoformat(),
+                             "ultimo_errore": "il preset -109.6° non è tornato"})
+    assert fermo.classe == "guasto", f"dieci minuti senza fotogrammi e la barra mostra {fermo.titolo}"
+    assert "non è tornato" in fermo.descrizione, (
+        f"il guasto non dice perché: {fermo.descrizione}")
+
+    arrivato = stato_operativo({**base, "avviato_il": (ora - timedelta(minutes=10)).isoformat(),
+                                "anteprima_ora": (ora - timedelta(seconds=20)).isoformat(),
+                                "secondi_senza_ciclo": 20})
+    assert arrivato.classe == "normale", (
+        f"con un fotogramma analizzato la regola dell'avvio non deve più valere: {arrivato.titolo}")
+
+
 @prova("barra di stato: un'anteprima non aggiornata non può sembrare attuale")
 def _anteprima_ferma_e_un_guasto():
     from datetime import datetime, timedelta

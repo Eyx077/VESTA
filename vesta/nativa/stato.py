@@ -55,6 +55,26 @@ def stato_operativo(s: Dict[str, Any]) -> StatoOperativo:
                               "rilevatore simulato attivo: VESTA non sta sorvegliando. "
                               "Mancano i pesi del modello.")
 
+    # prima del primo fotogramma secondi_senza_ciclo non esiste: un motore bloccato
+    # nel primo ciclo mostrava NORMALE per sempre. Con FireWeb una lettura dura
+    # fino a 210 s, e tre letture fallite erano dieci minuti di NORMALE senza aver
+    # guardato niente. L'ora è quella reale, come avviato_il, e non quella del
+    # motore, che per le sorgenti simulate è virtuale
+    avviato_il = s.get("avviato_il")
+    if avviato_il and not s.get("anteprima_ora"):
+        try:
+            dall_avvio = (datetime.now() - datetime.fromisoformat(avviato_il)).total_seconds()
+        except ValueError:
+            dall_avvio = 0.0
+        errore = s.get("ultimo_errore")
+        if dall_avvio > 3 * (s.get("intervallo_secondi") or 60) + 60:
+            return StatoOperativo("guasto", "GUASTO",
+                                  f"nessun fotogramma in {int(dall_avvio // 60)} minuti "
+                                  f"dall'avvio" + (f": {errore}" if errore else "."))
+        return StatoOperativo("osservazione", "IN AVVIO",
+                              "nessun fotogramma ancora analizzato"
+                              + (f": {errore}" if errore else "."))
+
     secondi_senza_ciclo = s.get("secondi_senza_ciclo") or 0
     # un motore bloccato non deve poter mostrare NORMALE
     if secondi_senza_ciclo > 3 * (s.get("intervallo_secondi") or 60) + 60:
