@@ -457,6 +457,7 @@ def _fireweb_previsione_giro():
     class Orologio:
         t = 0.0
         spostata_dopo = None
+        parcheggiata = False
 
         def __call__(self):
             return self.t
@@ -468,8 +469,8 @@ def _fireweb_previsione_giro():
             # giro di 105 s, il preset pubblicato 15 s a partire da 15 s; dopo
             # spostata_dopo un operatore sposta la telecamera e il giro slitta
             fase = 15.0 + (40.0 if self.spostata_dopo and self.t > self.spostata_dopo else 0.0)
-            visibile = (self.t - fase) % 105.0 < 15.0
-            giro = int((self.t - fase) // 105.0)
+            visibile = self.parcheggiata or (self.t - fase) % 105.0 < 15.0
+            giro = int(self.t // 15.0) if self.parcheggiata else int((self.t - fase) // 105.0)
 
             class Risposta:
                 def raise_for_status(self):
@@ -481,30 +482,50 @@ def _fireweb_previsione_giro():
                 r.content, r.headers = jpeg, {"Last-Modified": f"{giro}-{visibile}"}
             return r
 
-    def cicli(n, spostata_dopo=None):
+    def cicli(n, spostata_dopo=None, parcheggiata=False, intervallo=120.0):
         o = Orologio()
-        o.spostata_dopo = spostata_dopo
+        o.spostata_dopo, o.parcheggiata = spostata_dopo, parcheggiata
         s = SorgenteFireWeb("29", -109.6)
         s._sessione, s._orologio, s._attendi = (lambda: o), o, o.dormi
         letti = mancati = 0
+        attesa = eta_anteprima = ultimo = 0.0
         for _ in range(n):
             inizio = o.t
             try:
                 s.leggi()
                 letti += 1
+                eta_anteprima, ultimo = max(eta_anteprima, o.t - ultimo), o.t
             except FrameNonDisponibile:
                 mancati += 1
-            o.t = max(o.t + 3.0, inizio + 120.0)
-        return letti, mancati, s.interrogazioni / n
+            attesa = max(attesa, o.t - inizio)
+            o.t = max(o.t + 3.0, inizio + intervallo)
+        cicli.eta_anteprima = eta_anteprima
+        return letti, mancati, s.interrogazioni / n, attesa
 
     # senza previsione erano 11 interrogazioni per fotogramma in media e 20 al
     # massimo, su un sito che non è nostro
-    letti, mancati, media = cicli(100)
+    letti, mancati, media, _ = cicli(100)
     assert (letti, mancati) == (100, 0), f"fotogrammi persi: {mancati} su 100"
     assert media <= 7, f"{media:.1f} interrogazioni del pan per fotogramma: la previsione non lavora"
 
+    # il 22/09 la telecamera era parcheggiata sul preset: la previsione del giro
+    # non deve farla aspettare, altrimenti a 60 s si legge un fotogramma ogni 105
+    letti, mancati, media, attesa = cicli(100, parcheggiata=True, intervallo=60.0)
+    assert (letti, mancati) == (100, 0), f"telecamera ferma: persi {mancati} fotogrammi"
+    assert attesa == 0.0, f"telecamera ferma sul preset e la lettura aspetta {attesa:.0f} s"
+    assert media <= 2, f"telecamera ferma: {media:.1f} interrogazioni per fotogramma"
+
+    # a 60 s con il giro regolare l'anteprima invecchia al massimo di un giro e
+    # poco più: l'attesa di 210 s vale solo quando il giro slitta, non per ogni
+    # lettura. Se l'attesa del preset crescesse oltre 3 x intervallo + 60, la
+    # barra mostrerebbe GUASTO su una telecamera che funziona
+    cicli(100, intervallo=60.0)
+    assert cicli.eta_anteprima < 3 * 60 + 60, (
+        f"a 60 s l'anteprima invecchia fino a {cicli.eta_anteprima:.0f} s: la barra "
+        f"mostrerebbe GUASTO su una telecamera che funziona")
+
     # un operatore che sposta la telecamera costa un fotogramma, non la sorgente
-    letti, mancati, _ = cicli(100, spostata_dopo=1800)
+    letti, mancati, _, _ = cicli(100, spostata_dopo=1800)
     assert mancati <= 1 and letti >= 99, (
         f"dopo uno spostamento del giro persi {mancati} fotogrammi: la previsione "
         f"sbagliata non viene buttata")
@@ -2119,24 +2140,6 @@ def _modo_verifica_valido():
         f"K=2 senza verifica temporale lascia passare un'allerta sul cespuglio: {fragile}")
     assert not Config(modo_verifica="richiesta", persistenza_k=2).errori(), (
         "il vincolo su K si applica solo ai modi senza verifica")
-
-
-@prova("impostazioni: un preset FireWeb a 60 secondi avvisa del falso guasto")
-def _fireweb_intervallo_avvisato():
-    from vesta.config import Config, Telecamera
-
-    def avvisi(secondi):
-        c = Config(telecamere=[Telecamera(sorgente="fireweb://29@-109.6")],
-                   intervallo_secondi=secondi)
-        return [a for a in c.avvertenze() if "FireWeb" in a]
-
-    # l'attesa del preset arriva a 210 s e stato_operativo() dichiara il ciclo
-    # fermo oltre 3 x intervallo + 60: a 60 s sono 240 s, e la barra mostrerebbe
-    # GUASTO su una postazione sana
-    assert avvisi(60), "nessun avviso: chi configura 60 s vedrebbe un guasto inesistente"
-    assert not avvisi(120), avvisi(120)
-    assert not [a for a in Config().avvertenze() if "FireWeb" in a], (
-        "l'avviso compare anche senza sorgenti FireWeb")
 
 
 @prova("impostazioni: una soglia di rilevamento troppo bassa genera un avviso")

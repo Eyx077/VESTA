@@ -590,16 +590,6 @@ class Config:
                      "verifica non rileva variazioni: un cespuglio o un tetto "
                      "confermati dalla persistenza generano un'allerta dopo "
                      f"{self.scadenza_verifica} cicli.")
-        # la lettura di un preset attende fino a 210 s, e stato_operativo()
-        # dichiara il ciclo fermo oltre 3 x intervallo + 60: a 60 s la barra
-        # mostra GUASTO su una postazione sana
-        if (self.intervallo_secondi < 120 and
-                any(str(t.sorgente).lower().startswith("fireweb://")
-                    for t in self.telecamere)):
-            a.append(f"Intervallo di {self.intervallo_secondi} secondi con una "
-                     f"sorgente FireWeb: il preset torna ogni 105 secondi, e sotto "
-                     f"120 la barra di stato segnala un guasto che non c'è, perché "
-                     f"l'attesa del preset supera la soglia del ciclo fermo.")
         if not self.analisi_a_tasselli:
             a.append("Analisi a tasselli disattivata: su 18 incendi FIgLib ne rileva "
                      "uno in meno, con mezzo minuto di ritardo in più, ma riduce di "

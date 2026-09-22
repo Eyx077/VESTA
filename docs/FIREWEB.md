@@ -78,6 +78,12 @@ telecamera con `PutCamPan.php`, e il giro riprende dopo. La sorgente deve
 trattare come normale un preset che non compare per qualche minuto, e non
 contare quel silenzio come guasto della telecamera.
 
+**E può restare ferma.** Il 22/09/2026 dalle 19:40 era parcheggiata a −153,21°,
+fuori dai sette preset, e pubblicava un'immagine nuova ogni 15 secondi; il 16/09
+alle 21 faceva il giro. Chi l'ha fermata, e per quanto, non si sa. Da ferma è una
+telecamera fissa, cioè il caso per cui VESTA è progettata: un fotogramma al
+minuto e nessuna attesa del preset.
+
 L'azimut della terza colonna è una stima: deriva dalla correzione `-134.00` che
 FireWeb applica agli angoli, e va verificata su un fotogramma diurno con due
 riferimenti noti sull'orizzonte, come per qualsiasi telecamera di VESTA. I
@@ -158,10 +164,14 @@ preset.
 - `leggi()` interroga `GetCamPan.php` e scarica il JPEG quando il pan dista meno
   di 0,5° dal preset. Attesa massima due giri, 210 secondi, poi
   `FrameNonDisponibile` con il motivo;
-- **non interroga di continuo.** Dopo aver visto il preset sa che tornerà fra 105
-  secondi, e fino a 20 secondi prima di quel momento non chiede niente al sito.
-  Simulato su 200 cicli a 120 secondi: da 11 interrogazioni per fotogramma in
-  media (massimo 20) a 5,4 (massimo 7), senza fotogrammi persi. Se un operatore
+- **non interroga di continuo.** La prima interrogazione del pan parte subito,
+  così una telecamera ferma sul preset consegna il fotogramma senza attese. Se il
+  preset non c'è, la sorgente sa che tornerà 105 secondi dopo l'ultima volta che
+  l'ha visto, e fino a 20 secondi prima di quel momento non chiede niente al sito.
+  Simulato su 200 cicli: con il giro e 120 secondi di intervallo, da 11
+  interrogazioni del pan per fotogramma in media a 6,0; con la telecamera ferma e
+  60 secondi, 2,0 (prima e dopo lo scaricamento) e nessuna attesa. Nessun
+  fotogramma perso in entrambi i casi. Se un operatore
   sposta la telecamera il giro slitta, la previsione sbaglia una volta, la
   lettura va in errore e la successiva interroga di continuo finché non ritrova
   il preset: costa un fotogramma;
@@ -183,11 +193,16 @@ Provata dal vivo contro Montalbano il 16/09/2026, tre letture consecutive:
 20, 128 e 3 secondi di attesa, tre fotogrammi diversi, tutti al preset
 richiesto (pan −109,62, −109,57, −109,62).
 
-`intervallo_secondi` va portato a 120, perché un preset torna ogni 105 secondi.
+`intervallo_secondi` resta a 60. Con la telecamera ferma i fotogrammi arrivano al
+minuto; quando gira, ogni lettura attende il preset e i fotogrammi arrivano ogni
+105 secondi, con qualsiasi intervallo inferiore a quella durata.
 
-**Su Montalbano la verifica temporale è disattivata**, per scelta del 22/09/2026:
-presuppone una telecamera rigida a un fotogramma al minuto, e FireWeb consegna un
-preset ogni ~105 secondi con arrivi irregolari e fino a 3,3 pixel di scarto. Le
+**Su Montalbano la verifica temporale è disattivata**, per scelta del 22/09/2026,
+anche con la telecamera ferma: presuppone una telecamera rigida a un fotogramma
+al minuto, e quando la telecamera gira FireWeb consegna un preset ogni ~105
+secondi con fino a 3,3 pixel di scarto. Il giro può riprendere in qualsiasi
+momento, e un'impostazione che cambia con la telecamera sarebbe un difetto in
+più da cercare. Le
 difese che restano sono la persistenza e lo scarto degli oggetti fermi, e il
 secondo è fragile proprio qui: `_immobile()` chiede un IoU di almeno 0,92, e su un
 riquadro di 40 pixel basta un pixel di spostamento in diagonale per scendere a
@@ -208,20 +223,20 @@ credenziali negli errori di rete.
 Va eseguita da chi ha la postazione, perché richiede un'ora di luce e una VESTA
 che resta accesa.
 
-1. Impostazioni, telecamera 1: sorgente `fireweb://29@-109.6`, nome
-   `CSN 3 Montalbano`. Campo visivo e azimut restano come sono: i 116° stimati
+1. Impostazioni, telecamera 1: sorgente `fireweb://29@-153.21` se la telecamera
+   è ancora parcheggiata come il 22/09, altrimenti il pan del preset scelto
+   (`fireweb://29@-109.6`), nome `CSN 3 Montalbano`. Campo visivo e azimut restano come sono: i 116° stimati
    vanno verificati su un fotogramma diurno con due riferimenti noti
    sull'orizzonte, come per qualsiasi telecamera di VESTA.
-2. `intervallo_secondi` a 120, invio delle notifiche disattivato, *Verifica
-   temporale* sul valore predefinito `richiesta`. La prima prova dal vivo serve a
-   separare i difetti della sorgente da quelli dell'opzione nuova: se qualcosa non
-   funziona, è la sorgente.
-3. Di giorno. Al buio non c'è niente da rilevare, e la verifica temporale non
-   misura niente.
+2. `intervallo_secondi` a 60, invio delle notifiche disattivato, *Verifica
+   temporale* su `disattivata`, che su Montalbano è la scelta del 22/09.
+3. I quattro controlli si leggono di giorno. La notte conta per i falsi allarmi:
+   senza verifica temporale una luce ferma vista tre volte in dieci minuti è
+   un'allerta, se `_immobile()` non la riconosce come ferma.
 4. Dopo un'ora, la prova è superata se:
    - la barra di stato non è mai passata a GUASTO;
-   - lo storico ha una trentina di righe, una ogni due minuti, senza silenzi da
-     dieci minuti. Un preset saltato perché un operatore ha spostato la telecamera
+   - lo storico ha una sessantina di righe con la telecamera ferma, una trentina
+     se gira, senza silenzi da dieci minuti. Un preset saltato perché un operatore ha spostato la telecamera
      è normale, un'ora di silenzio no;
    - l'anteprima cambia fra una riga e l'altra. Due fotogrammi identici di seguito
      vogliono dire che il controllo su `Last-Modified` non ha funzionato;
@@ -231,10 +246,15 @@ che resta accesa.
    Per quel numero servono l'archivio della Fase 1 e `collauda --negativo`, cioè
    giorni di immagini.
 
-L'intervallo di 120 secondi non è una preferenza. La lettura di un preset attende
-fino a 210 secondi, e `stato_operativo()` dichiara il ciclo fermo oltre
-`3 × intervallo + 60`: a 60 secondi la soglia è 240 e la barra mostrerebbe GUASTO
-su una postazione sana. `Config.avvertenze()` lo segnala, e una prova lo verifica.
+Fino al 22/09 questo documento chiedeva 120 secondi, e `Config.avvertenze()` lo
+segnalava: il calcolo trattava l'attesa massima di una lettura, 210 secondi, come
+l'attesa di ogni lettura. Simulato su 200 cicli a 60 secondi con il giro
+regolare, l'anteprima invecchia al massimo di 108 secondi, sotto la soglia del
+guasto di 240 (`3 × intervallo + 60`). La supera, fino a 251 secondi, solo
+quando un operatore sposta la telecamera e il preset manca per qualche minuto:
+in quei minuti il bosco non è sorvegliato, e GUASTO è l'indicazione giusta.
+L'avvertenza è stata tolta, e la prova della previsione controlla l'anteprima a
+60 secondi.
 
 **Fatto quando** quei quattro controlli passano su un'ora di immagini diurne.
 
@@ -263,6 +283,11 @@ immagini del versante.
 
 ### Fase 4: chiedere ai Volontari del CSN
 
+**Decisione del 22/09/2026: al CSN non si chiede niente.** Le domande restano
+qui perché le risposte cambierebbero il lavoro. Il carico che VESTA mette sul
+sito, con la telecamera ferma e 60 secondi, è un'immagine e due interrogazioni
+del pan al minuto.
+
 Da fare in parallelo alla Fase 1, non dopo. Le domande:
 
 1. **Il permesso.** Interrogare il sito ogni 105 secondi è uso automatico di un
@@ -285,16 +310,17 @@ semplificano e il resto di questo documento serve solo a spiegare perché.
 
 | parametro | valore oggi | con FireWeb | perché |
 |---|---:|---:|---|
-| `intervallo_secondi` | 60 | 120 | il preset torna ogni 105 s |
-| `persistenza_n` | 10 | 14 | a 120 s la finestra contiene 5 fotogrammi, e K=3 lascia poco margine |
+| `intervallo_secondi` | 60 | 60 | da ferma un fotogramma al minuto; se gira ne arriva comunque uno ogni 105 s |
+| `persistenza_n` | 10 | 10, 14 se gira | con il giro dieci minuti contengono 5-6 fotogrammi, e K=3 lascia poco margine |
 | `giorni_conservazione` | 60 | 180 | l'archivio serve alla taratura di primavera |
-| `modo_verifica` | `richiesta` | da decidere | costa 24 falsi allarmi al giorno su FIgLib, e qui il numero va rimisurato |
+| `modo_verifica` | `richiesta` | `disattivata` | scelta del 22/09; costa 24 falsi allarmi al giorno su FIgLib, e qui il numero va rimisurato |
 | `invio_attivo` | falso | falso | nessuna allerta finché i falsi positivi del versante non sono catalogati |
 | `BANDA_ORIZZONTE` | 0,25-0,85 | da scegliere | l'orizzonte di questa inquadratura sta più in alto |
 | zone escluse | nessuna | da tracciare | nell'inquadratura c'è un palo che taglia la scena in verticale |
 
-Il ritardo di rilevamento raddoppia: la baseline di 12,8 minuti è misurata a un
-fotogramma al minuto, e qui i fotogrammi arrivano ogni due.
+Se la telecamera gira il ritardo di rilevamento cresce: la baseline di 12,8
+minuti è misurata a un fotogramma al minuto, e il giro ne consegna uno ogni 105
+secondi. Da ferma la cadenza è quella di FIgLib.
 
 ## 7. Credenziali
 

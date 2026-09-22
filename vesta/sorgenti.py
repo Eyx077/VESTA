@@ -220,8 +220,13 @@ class SorgenteFireWeb(SorgenteFrame):
         frame = None
         try:
             requests = self._sessione()
+            primo = True
             while frame is None:
-                finestra = self._prossima_finestra(self._orologio())
+                # la prima interrogazione non aspetta: una telecamera parcheggiata
+                # sul preset lo pubblica sempre, e dormire fino alla finestra
+                # prevista la rallenterebbe a un fotogramma ogni giro
+                finestra = None if primo else self._prossima_finestra(self._orologio())
+                primo = False
                 if finestra is not None:
                     self._attendi(max(0.0, min(finestra, scaduto) - self._orologio()))
                 pan = self._pan_corrente(requests)
