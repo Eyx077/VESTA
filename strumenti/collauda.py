@@ -33,6 +33,17 @@ def _immagini(cartella: Path) -> List[Path]:
     return file
 
 
+def _istanti(file: List[Path]) -> List[datetime]:
+    # una raccolta dal vivo si interrompe a ogni riavvio: contando un minuto per
+    # file, la persistenza unirebbe fotogrammi lontani mezz'ora. I nomi FIgLib non
+    # hanno l'orario e restano a un minuto per file, come nella baseline
+    try:
+        return [datetime.strptime(p.stem, "%Y%m%d_%H%M%S") for p in file]
+    except ValueError:
+        t0 = datetime(2026, 1, 1, 0, 0, 0)
+        return [t0 + timedelta(minutes=i) for i in range(len(file))]
+
+
 def ignizione_dal_nome(cartella: Path) -> Optional[int]:
     import re
     file = _immagini(cartella)
@@ -62,14 +73,13 @@ def riproduci(cartella: Path, rilevatore, config: Config, cache=None) -> List[di
         azimut_centro=config.telecamere[0].azimut_centro,
         larghezza_analisi=config.larghezza_analisi_effettiva(),
     )
-    t0 = datetime(2026, 1, 1, 0, 0, 0)
+    file = _immagini(cartella)
     esiti = []
     pausa_allerte_fino: Optional[datetime] = None
-    for minuto, percorso in enumerate(_immagini(cartella)):
+    for minuto, (percorso, adesso) in enumerate(zip(file, _istanti(file))):
         frame = cv2.imread(str(percorso))
         if frame is None:
             continue
-        adesso = t0 + timedelta(minutes=minuto)
         # la cache sostituisce solo l'inferenza: i pixel servono ancora alla
         # verifica temporale, quindi il fotogramma si legge comunque dal disco
         if cache is not None and not cache.scrittura:

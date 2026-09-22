@@ -2295,6 +2295,31 @@ def _cache_esiti_identici():
         "la riproduzione dalla registrazione non coincide fotogramma per fotogramma")
 
 
+@prova("collaudo: una raccolta interrotta non unisce nella persistenza fotogrammi lontani")
+def _riproduzione_con_orari():
+    import shutil
+    from strumenti.collauda import riproduci
+    from vesta.config import Config
+
+    base = Path(tempfile.mkdtemp(prefix="orari-", dir=os.environ["VESTA_DATI"]))
+    sorgente = _sequenza_di_prova(base / "sintetica", fotogrammi=3)
+    immagini = sorted(sorgente.iterdir())
+
+    def conteggio_massimo(nomi):
+        cartella = base / nomi[-1]
+        cartella.mkdir()
+        for immagine, nome in zip(immagini, nomi):
+            shutil.copy(immagine, cartella / f"{nome}.jpg")
+        return max(e["conteggio"] for e in riproduci(cartella, _RilevatoreFinto(), Config()))
+
+    # tre minuti di fila confermano a K=3; con un riavvio di mezz'ora in mezzo
+    # no, perché il terzo cade fuori dalla finestra di N minuti
+    assert conteggio_massimo(["20260922_180100", "20260922_180200", "20260922_180300"]) >= 3, (
+        "tre rilevamenti consecutivi non confermano: la prova non misura niente")
+    assert conteggio_massimo(["20260922_190100", "20260922_190200", "20260922_193200"]) < 3, (
+        "la riproduzione ignora l'orario nel nome: un buco di mezz'ora conta un minuto")
+
+
 @prova("cache del rilevatore: l'impronta copre i parametri del rilevatore e non quelli della pipeline")
 def _cache_impronta():
     from strumenti.cache_rilevatore import PARAMETRI_RILEVATORE, impronta
