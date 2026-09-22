@@ -446,6 +446,70 @@ def _fireweb_ritaglio_e_angoli():
     assert sorgente._differenza_angolare(-170.75, -170.8) < 0.1
 
 
+@prova("FireWeb: la lettura aspetta il ritorno del preset invece di interrogare di continuo")
+def _fireweb_previsione_giro():
+    import cv2
+    import numpy as np
+    from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb
+
+    jpeg = cv2.imencode(".jpg", np.zeros((1080, 1920, 3), np.uint8))[1].tobytes()
+
+    class Orologio:
+        t = 0.0
+        spostata_dopo = None
+
+        def __call__(self):
+            return self.t
+
+        def dormi(self, secondi):
+            self.t += max(0.0, secondi)
+
+        def get(self, url, **k):
+            # giro di 105 s, il preset pubblicato 15 s a partire da 15 s; dopo
+            # spostata_dopo un operatore sposta la telecamera e il giro slitta
+            fase = 15.0 + (40.0 if self.spostata_dopo and self.t > self.spostata_dopo else 0.0)
+            visibile = (self.t - fase) % 105.0 < 15.0
+            giro = int((self.t - fase) // 105.0)
+
+            class Risposta:
+                def raise_for_status(self):
+                    pass
+            r = Risposta()
+            if "GetCamPan" in url:
+                r.text = "-109.6\n" if visibile else "-50.8\n"
+            else:
+                r.content, r.headers = jpeg, {"Last-Modified": f"{giro}-{visibile}"}
+            return r
+
+    def cicli(n, spostata_dopo=None):
+        o = Orologio()
+        o.spostata_dopo = spostata_dopo
+        s = SorgenteFireWeb("29", -109.6)
+        s._sessione, s._orologio, s._attendi = (lambda: o), o, o.dormi
+        letti = mancati = 0
+        for _ in range(n):
+            inizio = o.t
+            try:
+                s.leggi()
+                letti += 1
+            except FrameNonDisponibile:
+                mancati += 1
+            o.t = max(o.t + 3.0, inizio + 120.0)
+        return letti, mancati, s.interrogazioni / n
+
+    # senza previsione erano 11 interrogazioni per fotogramma in media e 20 al
+    # massimo, su un sito che non è nostro
+    letti, mancati, media = cicli(100)
+    assert (letti, mancati) == (100, 0), f"fotogrammi persi: {mancati} su 100"
+    assert media <= 7, f"{media:.1f} interrogazioni del pan per fotogramma: la previsione non lavora"
+
+    # un operatore che sposta la telecamera costa un fotogramma, non la sorgente
+    letti, mancati, _ = cicli(100, spostata_dopo=1800)
+    assert mancati <= 1 and letti >= 99, (
+        f"dopo uno spostamento del giro persi {mancati} fotogrammi: la previsione "
+        f"sbagliata non viene buttata")
+
+
 @prova("FireWeb: un errore di rete non stampa la password della telecamera")
 def _fireweb_errore_mascherato():
     from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb
@@ -2095,6 +2159,17 @@ def _bianco_e_nero_non_e_normale():
                                                           "allerta": True,
                                                           "monocromatica": True}})
     assert allerta.classe == "allerta", "una segnalazione manuale non può essere nascosta dall'avviso"
+
+    # senza il veto della verifica l'allerta parte anche in bianco e nero: la
+    # barra non può dire il contrario di quello che fa il motore
+    for modo in ("disattivata", "scadenza_anche_statico"):
+        senza_veto = stato_operativo({**base, "soglie": {"modo_verifica": modo},
+                                      "ultimo_evento": {"stato": "in_osservazione",
+                                                        "monocromatica": True}})
+        assert senza_veto.classe == "osservazione", (modo, senza_veto.classe)
+        assert "nessuna allerta" not in senza_veto.descrizione, (
+            f"con modo_verifica={modo} la barra dice che nessuna allerta può partire, "
+            f"ma il motore la invia: {senza_veto.descrizione}")
 
 
 @prova("memoria: il riferimento si misura a buffer pieni, non all'avvio")

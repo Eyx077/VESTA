@@ -155,9 +155,16 @@ quali preset inquadrano bosco e quali inquadrano case e strade.
 `fireweb://29@-109.6`: identificativo della telecamera su FireWeb e pan del
 preset.
 
-- `leggi()` interroga `GetCamPan.php` ogni 5 secondi e scarica il JPEG quando il
-  pan dista meno di 0,5° dal preset. Attesa massima due giri, 210 secondi, poi
+- `leggi()` interroga `GetCamPan.php` e scarica il JPEG quando il pan dista meno
+  di 0,5° dal preset. Attesa massima due giri, 210 secondi, poi
   `FrameNonDisponibile` con il motivo;
+- **non interroga di continuo.** Dopo aver visto il preset sa che tornerà fra 105
+  secondi, e fino a 20 secondi prima di quel momento non chiede niente al sito.
+  Simulato su 200 cicli a 120 secondi: da 11 interrogazioni per fotogramma in
+  media (massimo 20) a 5,4 (massimo 7), senza fotogrammi persi. Se un operatore
+  sposta la telecamera il giro slitta, la previsione sbaglia una volta, la
+  lettura va in errore e la successiva interroga di continuo finché non ritrova
+  il preset: costa un fotogramma;
 - consegna un fotogramma solo se il suo `Last-Modified` è diverso dall'ultimo
   consegnato: lo stesso scatto resta pubblicato quindici secondi, e due
   fotogrammi identici per la pipeline sono un oggetto fermo;
@@ -177,11 +184,24 @@ Provata dal vivo contro Montalbano il 16/09/2026, tre letture consecutive:
 richiesto (pan −109,62, −109,57, −109,62).
 
 `intervallo_secondi` va portato a 120, perché un preset torna ogni 105 secondi.
-È un valore globale: quando la postazione avrà anche una telecamera vera servirà
-un campo per telecamera, da aggiungere a `Telecamera` e a `CHIAVI_RIAVVIO`.
 
-Tre prove senza rete coprono l'instradamento, il ritaglio con il giro degli
-angoli attorno a ±180° e il mascheramento delle credenziali negli errori di rete.
+**Su Montalbano la verifica temporale è disattivata**, per scelta del 22/09/2026:
+presuppone una telecamera rigida a un fotogramma al minuto, e FireWeb consegna un
+preset ogni ~105 secondi con arrivi irregolari e fino a 3,3 pixel di scarto. Le
+difese che restano sono la persistenza e lo scarto degli oggetti fermi, e il
+secondo è fragile proprio qui: `_immobile()` chiede un IoU di almeno 0,92, e su un
+riquadro di 40 pixel basta un pixel di spostamento in diagonale per scendere a
+0,906. Va misurato sui fotogrammi veri prima di fidarsi.
+
+`modo_verifica` e `intervallo_secondi` sono **globali**. Con una telecamera sola va
+bene; quando la postazione avrà anche la telecamera della sezione dovranno
+diventare campi di `Telecamera` (e di `CHIAVI_RIAVVIO`), altrimenti spegnere la
+verifica su Montalbano la spegnerebbe anche lì. Non l'ho fatto adesso perché
+richiede una migrazione di `config.json` per un caso che ancora non esiste.
+
+Quattro prove senza rete coprono l'instradamento, il ritaglio con il giro degli
+angoli attorno a ±180°, la previsione del giro e il mascheramento delle
+credenziali negli errori di rete.
 
 ### La prova dal vivo, passo per passo
 

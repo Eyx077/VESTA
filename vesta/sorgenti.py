@@ -120,6 +120,10 @@ class SorgenteTelecamera(SorgenteFrame):
 FIREWEB_BASE = "https://fireweb.cvt-aib.org/"
 FIREWEB_ATTESA_PRESET = 210.0
 FIREWEB_PASSO_INTERROGAZIONE = 5.0
+# misurato il 16/09/2026: sette preset da ~15 s, giro di 105 s. Il margine copre
+# la durata della pubblicazione e l'incertezza su quando è cominciata
+FIREWEB_GIRO_SECONDI = 105.0
+FIREWEB_MARGINE_GIRO = 20.0
 FIREWEB_TOLLERANZA_GRADI = 0.5
 # la banda con pan e tilt, il logo e l'orologio cambiano a ogni fotogramma: il
 # rilevatore li vede e la verifica temporale li conta come variazione. Il bordo
@@ -146,7 +150,11 @@ class SorgenteFireWeb(SorgenteFrame):
         self.ultimo_pan: Optional[float] = None
         self.ultimo_errore: Optional[str] = None
         self.catture_fallite = 0
+        self.interrogazioni = 0
         self._ultima_pubblicazione: Optional[str] = None
+        self._visto_alle: Optional[float] = None
+        self._orologio = time.monotonic
+        self._attendi = time.sleep
 
     @classmethod
     def da_specifica(cls, specifica: str) -> "SorgenteFireWeb":
@@ -172,6 +180,7 @@ class SorgenteFireWeb(SorgenteFrame):
         return requests
 
     def _pan_corrente(self, requests) -> Optional[float]:
+        self.interrogazioni += 1
         url = (f"{FIREWEB_BASE}lib/GetCamPan.php?cam={self.identificativo}"
                f"&Link={quote('../' + self.percorso_immagine, safe='')}&Grade=1")
         risposta = requests.get(url, headers=FIREWEB_INTESTAZIONI,
@@ -194,22 +203,42 @@ class SorgenteFireWeb(SorgenteFrame):
     def ritaglia(self, frame: "np.ndarray") -> "np.ndarray":
         return frame[FIREWEB_RIGHE_SOVRIMPRESSIONE:, :]
 
+    # il sito non è nostro e nessuno ha dato il permesso di interrogarlo: fra una
+    # pubblicazione del preset e la successiva passano 105 s, e interrogare il pan
+    # ogni 5 s per tutto quel tempo erano circa venti richieste per fotogramma
+    def _prossima_finestra(self, adesso: float) -> Optional[float]:
+        if self._visto_alle is None:
+            return None
+        # la prima finestra k >= 1 che non si è ancora chiusa
+        giri = max(1, int((adesso - self._visto_alle - FIREWEB_MARGINE_GIRO)
+                          // FIREWEB_GIRO_SECONDI) + 1)
+        inizio = self._visto_alle + giri * FIREWEB_GIRO_SECONDI - FIREWEB_MARGINE_GIRO
+        return inizio if inizio > adesso else None
+
     def leggi(self, quando: Optional[datetime] = None) -> "np.ndarray":
-        scaduto = time.monotonic() + FIREWEB_ATTESA_PRESET
+        scaduto = self._orologio() + FIREWEB_ATTESA_PRESET
         frame = None
         try:
             requests = self._sessione()
             while frame is None:
+                finestra = self._prossima_finestra(self._orologio())
+                if finestra is not None:
+                    self._attendi(max(0.0, min(finestra, scaduto) - self._orologio()))
                 pan = self._pan_corrente(requests)
                 self.ultimo_pan = pan
                 if self._e_il_preset(pan):
+                    self._visto_alle = self._orologio()
                     frame = self._scarica_se_nuovo(requests)
                 if frame is None:
-                    if time.monotonic() > scaduto:
+                    if self._orologio() > scaduto:
+                        # il giro è cambiato, per esempio perché un operatore ha
+                        # spostato la telecamera: la previsione va buttata, e la
+                        # lettura successiva interroga di continuo e la ricostruisce
+                        self._visto_alle = None
                         raise FrameNonDisponibile(
                             f"il preset {self.preset_gradi:g}° non è tornato in "
                             f"{FIREWEB_ATTESA_PRESET:.0f} secondi (ultimo pan: {pan})")
-                    time.sleep(FIREWEB_PASSO_INTERROGAZIONE)
+                    self._attendi(FIREWEB_PASSO_INTERROGAZIONE)
         except FrameNonDisponibile as exc:
             self.catture_fallite += 1
             self.ultimo_errore = maschera_credenziali_nel_testo(str(exc))

@@ -107,6 +107,13 @@ def stato_operativo(s: Dict[str, Any]) -> StatoOperativo:
     # un'immagine in bianco e nero non ne rileva mai, e la barra di stato
     # mostrerebbe NORMALE su una telecamera che non può generare nessuna allerta
     if e.get("monocromatica"):
+        # senza il veto della verifica l'allerta parte sulla sola persistenza anche
+        # in bianco e nero: dire che nessuna allerta può partire sarebbe falso
+        if (s.get("soglie") or {}).get("modo_verifica", "richiesta") != "richiesta":
+            return StatoOperativo("osservazione", "BIANCO E NERO",
+                                  "immagine in bianco e nero (infrarosso?): la verifica "
+                                  "temporale non è richiesta, quindi le allerte partono "
+                                  "sulla sola persistenza, con più falsi allarmi.")
         return StatoOperativo("guasto", "BIANCO E NERO",
                               "immagine in bianco e nero (infrarosso?): la verifica "
                               "temporale non rileva il fumo e nessuna allerta automatica "
