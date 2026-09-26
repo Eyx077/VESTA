@@ -531,6 +531,47 @@ def _fireweb_previsione_giro():
         f"sbagliata non viene buttata")
 
 
+@prova("FireWeb: un'immagine scaricata a metà non arriva alla pipeline")
+def _fireweb_immagine_troncata():
+    import cv2
+    import numpy as np
+    from vesta.sorgenti import SorgenteFireWeb
+
+    caso = np.random.default_rng(3)
+    scena = caso.integers(0, 255, (1080, 1920, 3), dtype=np.uint8)
+    completa = cv2.imencode(".jpg", scena)[1].tobytes()
+    # come il 26/09: la lunghezza è giusta, ma l'ultimo terzo è ancora da scrivere
+    # e manca il marcatore di fine. Un file solo accorciato non basterebbe:
+    # imdecode restituirebbe None, mentre così restituisce un'immagine
+    parte = len(completa) * 2 // 3
+    troncata = completa[:parte] + bytes(caso.integers(0, 254, len(completa) - parte, dtype=np.uint8))
+    risposte = [troncata, completa]
+    assert cv2.imdecode(np.frombuffer(risposte[0], np.uint8), cv2.IMREAD_COLOR) is not None
+
+    class Sito:
+        immagini = 0
+
+        def get(self, url, **k):
+            class Risposta:
+                def raise_for_status(self):
+                    pass
+            r = Risposta()
+            if "GetCamPan" in url:
+                r.text = "-153.21\n"
+            else:
+                r.content = risposte[min(Sito.immagini, 1)]
+                r.headers = {"Last-Modified": f"scatto {Sito.immagini}"}
+                Sito.immagini += 1
+            return r
+
+    sorgente = SorgenteFireWeb("29", -153.21)
+    sorgente._sessione, sorgente._attendi = (lambda: Sito()), (lambda secondi: None)
+    frame = sorgente.leggi()
+    attesa = sorgente.ritaglia(cv2.imdecode(np.frombuffer(completa, np.uint8), cv2.IMREAD_COLOR))
+    assert np.array_equal(frame, attesa), "la pipeline ha ricevuto l'immagine troncata"
+    assert Sito.immagini == 2, "l'immagine troncata non è stata scartata e riscaricata"
+
+
 @prova("FireWeb: un errore di rete non stampa la password della telecamera")
 def _fireweb_errore_mascherato():
     from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb

@@ -84,6 +84,20 @@ alle 21 faceva il giro. Chi l'ha fermata, e per quanto, non si sa. Da ferma è u
 telecamera fissa, cioè il caso per cui VESTA è progettata: un fotogramma al
 minuto e nessuna attesa del preset.
 
+**O girare senza fermarsi.** Il 26/09/2026 alle 18:15 ruotava di continuo, circa
+11° ogni 6 secondi, un giro completo in tre-quattro minuti. Nessun pan resta
+uguale fra due interrogazioni, quindi `SorgenteFireWeb` non consegna fotogrammi e
+la barra passa a GUASTO: è l'indicazione giusta, perché nessun settore è
+sorvegliato. Il pan scritto nella sovrimpressione dell'immagine restava indietro
+di 5-20° rispetto a quello di `GetCamPan.php`, perché l'immagine è di qualche
+secondo prima. Da ferma non conta; se il giro dei preset riprende, va controllato
+sulla sovrimpressione che l'immagine scaricata appartenga davvero al preset,
+perché il controllo del pan prima e dopo lo scaricamento non vede questo scarto.
+
+In dieci giorni tre comportamenti: il giro dei sette preset (16/09), ferma a
+−153,21° (22-23/09), la rotazione continua (26/09). VESTA lavora nei primi due e
+si ferma nel terzo. Chi decide come si muove la telecamera non è VAB sez. C.M.
+
 L'azimut della terza colonna è una stima: deriva dalla correzione `-134.00` che
 FireWeb applica agli angoli, e va verificata su un fotogramma diurno con due
 riferimenti noti sull'orizzonte, come per qualsiasi telecamera di VESTA. I
@@ -183,6 +197,10 @@ preset.
   pubblicazione: senza questo controllo VESTA riceverebbe ogni tanto il preset
   successivo, cioè un altro panorama;
 - ritaglia le prime 140 righe con le sovrimpressioni, e restituisce 1920x940;
+- scarta un JPEG senza il marcatore di fine e riprova al passo successivo. Il
+  26/09 il sito ne ha servito uno con l'ultimo terzo ancora da scrivere: OpenCV lo
+  decodifica lo stesso, con la parte inferiore fatta di strisce casuali, e la
+  pipeline l'avrebbe analizzato;
 - usa `requests` con timeout separati per connessione e lettura, e un
   `User-Agent` che nomina VESTA e la sezione VAB sez. C.M.;
 - ogni messaggio di errore passa da `maschera_credenziali_nel_testo()`;
@@ -214,9 +232,9 @@ diventare campi di `Telecamera` (e di `CHIAVI_RIAVVIO`), altrimenti spegnere la
 verifica su Montalbano la spegnerebbe anche lì. Non l'ho fatto adesso perché
 richiede una migrazione di `config.json` per un caso che ancora non esiste.
 
-Quattro prove senza rete coprono l'instradamento, il ritaglio con il giro degli
-angoli attorno a ±180°, la previsione del giro e il mascheramento delle
-credenziali negli errori di rete.
+Cinque prove senza rete coprono l'instradamento, il ritaglio con il giro degli
+angoli attorno a ±180°, la previsione del giro, l'immagine scritta a metà e il
+mascheramento delle credenziali negli errori di rete.
 
 ### La prova dal vivo, passo per passo
 

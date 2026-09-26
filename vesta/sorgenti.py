@@ -271,6 +271,11 @@ class SorgenteFireWeb(SorgenteFrame):
         # giusto, l'immagine appena scaricata appartiene al preset richiesto
         if not self._e_il_preset(self._pan_corrente(requests)):
             return None
+        # il sito può servire il file mentre lo sta ancora scrivendo (26/09/2026):
+        # imdecode lo decodifica lo stesso, con la metà inferiore casuale, e la
+        # pipeline analizzerebbe quel rumore. Senza il marcatore di fine si riprova
+        if not risposta.content.rstrip(b"\x00").endswith(b"\xff\xd9"):
+            return None
         frame = cv2.imdecode(np.frombuffer(risposta.content, np.uint8), cv2.IMREAD_COLOR)
         if frame is None or not frame.size:
             raise FrameNonDisponibile("immagine non decodificabile")
