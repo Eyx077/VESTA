@@ -276,6 +276,44 @@ L'avvertenza è stata tolta, e la prova della previsione controlla l'anteprima a
 
 **Fatto quando** quei quattro controlli passano su un'ora di immagini diurne.
 
+### La prima notte dal vivo (22-23/09/2026)
+
+Motore vero senza interfaccia, sul cloud, con la telecamera ferma a −153,21°:
+`disattivata`, K=3, N=10, 60 secondi, invio spento. Dalle 20:04 alle 03:19 ora
+italiana, con due interruzioni del contenitore: **379 fotogrammi, 6,3 ore**.
+Misura in `misure/montalbano_notte_20260922.csv`, uscite del rilevatore
+registrate una volta e riprodotte dalla cache.
+
+- Un fotogramma al minuto, 2 interrogazioni del pan ciascuno, barra mai su
+  GUASTO, nessuna sovrimpressione, nessun fotogramma monocromatico: di notte
+  l'immagine resta a colori.
+- **Nessuna allerta**, conteggio massimo 2 su 3.
+- Il rilevatore vede una luce sul versante in primo piano (circa 22×18 pixel)
+  44 volte, ma solo in 14 fotogrammi sopra la soglia di 0,30, mai tre in dieci
+  minuti. Altri cinque punti superano la soglia una o due volte.
+- **`_immobile()` non riconoscerebbe quella luce come ferma.** La telecamera
+  non si è mossa, ma il riquadro del rilevatore su un oggetto di 20 pixel cambia
+  di qualche pixel a ogni fotogramma: fra due rilevamenti consecutivi l'IoU
+  mediano è 0,77, e nessuna delle 42 terne consecutive arriva al 92%. Allineare i
+  fotogrammi non servirebbe, perché l'incertezza è del riquadro e non della
+  telecamera. Quella notte l'unica difesa è stata la confidenza, rimasta quasi
+  sempre sotto soglia.
+- La riproduzione coincide con lo storico dal vivo in 330 minuti su 379. I 49
+  diversi sono rilevamenti vicini a 0,30 che cambiano lato della soglia perché
+  il fotogramma salvato è ricodificato in JPEG. In entrambi i casi nessuna
+  allerta e conteggio massimo 2.
+
+Il giudizio: sei ore di notte senza allerte non bastano a stimare i falsi
+allarmi del versante. Il dato che conta è un altro: **una luce che una notte
+superasse la soglia tre volte in dieci minuti partirebbe come allerta**, perché
+senza verifica temporale l'unico filtro che resta per gli oggetti fermi non ha
+funzionato su un oggetto di 20 pixel. Se la telecamera torna ferma e la raccolta riprende, va misurato quante
+notti succede; la correzione possibile è un confronto del riquadro più
+tollerante per gli oggetti piccoli, da misurare anche sulla baseline FIgLib.
+
+Nessun fotogramma diurno: il 26/09 alle 18 la telecamera ruotava senza
+fermarsi, e la raccolta di giorno non è partita.
+
 ### Fase 3: taratura sui fotogrammi raccolti
 
 Con l'archivio della Fase 1, `collauda --negativo` misura i falsi allarmi del
