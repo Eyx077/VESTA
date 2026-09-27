@@ -572,6 +572,56 @@ def _fireweb_immagine_troncata():
     assert Sito.immagini == 2, "l'immagine troncata non è stata scartata e riscaricata"
 
 
+@prova("FireWeb: uno scaricamento interrotto si riprova, un sito irraggiungibile resta un errore")
+def _fireweb_scaricamento_interrotto():
+    import cv2
+    import numpy as np
+    from requests.exceptions import ChunkedEncodingError
+    from vesta.sorgenti import FIREWEB_TENTATIVI_SCARICAMENTO, FrameNonDisponibile, SorgenteFireWeb
+
+    jpeg = cv2.imencode(".jpg", np.full((1080, 1920, 3), 90, np.uint8))[1].tobytes()
+
+    def sito(interrotti):
+        class Sito:
+            immagini = 0
+
+            def get(self, url, **k):
+                class Risposta:
+                    def raise_for_status(self):
+                        pass
+                r = Risposta()
+                if "GetCamPan" in url:
+                    r.text = "147.07\n"
+                    return r
+                Sito.immagini += 1
+                if Sito.immagini <= interrotti:
+                    # il messaggio vero del 27/09
+                    raise ChunkedEncodingError("Connection broken: IncompleteRead"
+                                               "(307360 bytes read, 793 more expected)")
+                r.content, r.headers = jpeg, {"Last-Modified": f"scatto {Sito.immagini}"}
+                return r
+        return Sito
+
+    Sito = sito(interrotti=1)
+    sorgente = SorgenteFireWeb("29", 147.07)
+    sorgente._sessione, sorgente._attendi = (lambda: Sito()), (lambda secondi: None)
+    sorgente.leggi()
+    assert Sito.immagini == 2, "uno scaricamento interrotto ha fatto perdere il minuto"
+
+    Sito = sito(interrotti=1000)
+    sorgente = SorgenteFireWeb("29", 147.07)
+    sorgente._sessione, sorgente._attendi = (lambda: Sito()), (lambda secondi: None)
+    try:
+        sorgente.leggi()
+    except FrameNonDisponibile as exc:
+        assert "IncompleteRead" in str(exc), f"l'errore non dice perché: {exc}"
+    else:
+        raise AssertionError("un sito che interrompe ogni scaricamento consegna un fotogramma")
+    assert Sito.immagini == FIREWEB_TENTATIVI_SCARICAMENTO, (
+        f"{Sito.immagini} tentativi: con il sito irraggiungibile la lettura deve "
+        f"arrendersi presto, o la barra resta su NORMALE per minuti")
+
+
 @prova("FireWeb: un errore di rete non stampa la password della telecamera")
 def _fireweb_errore_mascherato():
     from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb

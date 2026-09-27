@@ -201,6 +201,11 @@ preset.
   26/09 il sito ne ha servito uno con l'ultimo terzo ancora da scrivere: OpenCV lo
   decodifica lo stesso, con la parte inferiore fatta di strisce casuali, e la
   pipeline l'avrebbe analizzato;
+- riprova uno scaricamento interrotto, fino a tre volte per lettura. Il 27/09 il
+  sito ha chiuso la connessione a poche centinaia di byte dalla fine in 6 cicli
+  su 124 (`IncompleteRead`), e ognuno era un minuto perso; oltre il terzo
+  tentativo la lettura fallisce come prima, perché un sito irraggiungibile deve
+  arrivare alla barra di stato;
 - usa `requests` con timeout separati per connessione e lettura, e un
   `User-Agent` che nomina VESTA e la sezione VAB sez. C.M.;
 - ogni messaggio di errore passa da `maschera_credenziali_nel_testo()`;
@@ -232,9 +237,9 @@ diventare campi di `Telecamera` (e di `CHIAVI_RIAVVIO`), altrimenti spegnere la
 verifica su Montalbano la spegnerebbe anche lì. Non l'ho fatto adesso perché
 richiede una migrazione di `config.json` per un caso che ancora non esiste.
 
-Cinque prove senza rete coprono l'instradamento, il ritaglio con il giro degli
-angoli attorno a ±180°, la previsione del giro, l'immagine scritta a metà e il
-mascheramento delle credenziali negli errori di rete.
+Sei prove senza rete coprono l'instradamento, il ritaglio con il giro degli
+angoli attorno a ±180°, la previsione del giro, l'immagine scritta a metà, lo
+scaricamento interrotto e il mascheramento delle credenziali negli errori di rete.
 
 ### La prova dal vivo, passo per passo
 

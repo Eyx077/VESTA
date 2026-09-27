@@ -120,6 +120,7 @@ class SorgenteTelecamera(SorgenteFrame):
 FIREWEB_BASE = "https://fireweb.cvt-aib.org/"
 FIREWEB_ATTESA_PRESET = 210.0
 FIREWEB_PASSO_INTERROGAZIONE = 5.0
+FIREWEB_TENTATIVI_SCARICAMENTO = 3
 # misurato il 16/09/2026: sette preset da ~15 s, giro di 105 s. Il margine copre
 # la durata della pubblicazione e l'incertezza su quando è cominciata
 FIREWEB_GIRO_SECONDI = 105.0
@@ -221,6 +222,7 @@ class SorgenteFireWeb(SorgenteFrame):
         try:
             requests = self._sessione()
             primo = True
+            scaricamenti_falliti = 0
             while frame is None:
                 # la prima interrogazione non aspetta: una telecamera parcheggiata
                 # sul preset lo pubblica sempre, e dormire fino alla finestra
@@ -233,7 +235,17 @@ class SorgenteFireWeb(SorgenteFrame):
                 self.ultimo_pan = pan
                 if self._e_il_preset(pan):
                     self._visto_alle = self._orologio()
-                    frame = self._scarica_se_nuovo(requests)
+                    try:
+                        frame = self._scarica_se_nuovo(requests)
+                    except OSError:
+                        # FireWeb chiude a volte la connessione a poche centinaia
+                        # di byte dalla fine (27/09/2026: 6 cicli su 124). Si
+                        # riprova al passo successivo invece di perdere il minuto,
+                        # ma non all'infinito: un sito irraggiungibile deve
+                        # arrivare alla barra di stato come prima
+                        scaricamenti_falliti += 1
+                        if scaricamenti_falliti >= FIREWEB_TENTATIVI_SCARICAMENTO:
+                            raise
                 if frame is None:
                     if self._orologio() > scaduto:
                         # il giro è cambiato, per esempio perché un operatore ha
