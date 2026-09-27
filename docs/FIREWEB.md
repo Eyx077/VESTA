@@ -316,8 +316,71 @@ funzionato su un oggetto di 20 pixel. Se la telecamera torna ferma e la raccolta
 notti succede; la correzione possibile è un confronto del riquadro più
 tollerante per gli oggetti piccoli, da misurare anche sulla baseline FIgLib.
 
-Nessun fotogramma diurno: il 26/09 alle 18 la telecamera ruotava senza
-fermarsi, e la raccolta di giorno non è partita.
+Il 26/09 alle 18 la telecamera ruotava senza fermarsi, e la raccolta di giorno
+non è partita.
+
+### La seconda raccolta (27/09/2026, telecamera ferma a +147,07°)
+
+Un'altra posizione, scelta da chi gestisce la telecamera: il traliccio occupa il
+terzo sinistro, poi il versante boscato e la pianura di Prato. Stessa
+configurazione, dalle 18:04 alle 00:04 ora italiana: **354 fotogrammi, 5,9 ore**,
+di cui circa un'ora di luce. Misura in `misure/montalbano_147_20260927.csv`.
+
+- **Due allerte false, tutte e due di notte**, alle 20:34 e alle 23:46: due luci
+  isolate e azzurrate sul versante buio, riquadri di circa 20×18 pixel, confidenza
+  fra 0,30 e 0,61. La riproduzione dalla cache ritrova le stesse due.
+- `_immobile()` non le scarta, come previsto dalla notte del 22/09: l'IoU fra
+  riquadri consecutivi della stessa luce va da 0,42 a 0,94, e nessuna terna arriva
+  al 92% su tutte le coppie.
+- Di giorno nessuna allerta. Al tramonto il traliccio è arrivato a 2 rilevamenti
+  su 3: se questa posizione resta, va escluso come zona.
+- 6 cicli persi su 360 per uno scaricamento interrotto dal sito: il processo usava
+  il codice di prima della correzione descritta sopra.
+
+**Senza una correzione, a +147,07° la verifica disattivata dà circa due allerte
+false per notte.** Il 22/09 a −153,21° non ne aveva date, ma la causa è la
+stessa: il criterio di `_immobile()` non riconosce le luci piccole.
+
+### Due correzioni misurate, nessuna adottata
+
+Misurate riproducendo dalla cache, con uno script fuori dal repository che
+sostituisce `_immobile()` in memoria o filtra le allerte a valle. La variante
+senza correzioni riproduce esattamente le tre misure di riferimento (19/12,8/0,
+28/10,5/24,4, 27/13,1/19,5).
+
+- **Tolleranza sui bordi per gli oggetti piccoli**: un gruppo di riquadri con il
+  lato massimo entro 40 pixel è fermo se ogni bordo resta entro N pixel dal primo.
+  Vale per tutte le telecamere.
+- **Sospensione col buio**: nessuna allerta automatica se la luminosità media del
+  fotogramma è sotto una soglia. Su Montalbano la notte sta fra 16 e 30, il
+  pomeriggio fra 59 e 80.
+
+| con `disattivata` | FIgLib: incendi | ritardo | falsi al giorno | Montalbano: allerte in 12,2 h |
+|---|---:|---:|---:|---:|
+| nessuna correzione | 28/30 | 10,5 | 24,4 | 2 |
+| tolleranza 3 o 5 px | 26/30 | 9,0-9,3 | 13,4 | 1 |
+| tolleranza 8 px | 26/30 | 9,3 | 13,4 | 0 |
+| buio sotto 30 | 27/30 | 9,8 | 24,4 | 0 |
+| buio sotto 45 | 26/30 | 9,8 | 20,7 | 0 |
+| tolleranza 8 px e buio sotto 45 | 25/30 | 9,3 | 9,8 | 0 |
+
+Con `richiesta` nessuna delle due cambia niente (19/30, 12,8 minuti, zero falsi):
+la verifica temporale scarta già quelle luci.
+
+Cosa costano:
+
+- la **tolleranza** perde `hp-w` e `rm-e`, i due incendi che `disattivata`
+  rilevava più tardi (30 e 29 minuti): il riquadro del fumo appena nato cambia
+  poco quanto quello di una luce. In cambio toglie quasi metà dei falsi allarmi
+  diurni di FIgLib (su `om-n`, `om-e`, `pi-s`);
+- il **buio sotto 45** perde `rm-s`, l'unico incendio notturno di FIgLib, e
+  `rm-e`, rilevato al crepuscolo. Su FIgLib toglie pochi falsi allarmi, perché
+  lì sono quasi tutti di giorno; su Montalbano li toglie tutti. Sotto 30 perde
+  solo `rm-e`, ma la notte di Montalbano arriva a 29 e il margine non c'è.
+
+La scelta è dell'utente. Ogni opzione, se adottata, va scritta nel codice con la
+sua prova e rimisurata con il benchmark: i numeri di questa tabella vengono da
+uno script di misura, non dal codice che gira sulla postazione.
 
 ### Fase 3: taratura sui fotogrammi raccolti
 
