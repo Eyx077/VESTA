@@ -107,13 +107,14 @@ spezza i blocchi fra parentesi ed esegue frammenti di riga; con caratteri
 accentati il parser tronca le righe. `.gitattributes` lo protegge con
 `*.bat -text`.
 
-**PySide6 6.12.0 fa terminare le prove con un crash.** Tutte le prove passano,
-poi l'interprete esce con "Fatal Python error: bool_dealloc" (codice 134), e la
-CI fallirebbe con le prove superate. `requisiti.txt` resta sotto la 6.12: misurato
-il 01/11/2026, tre esecuzioni pulite con la 6.11.3 e il crash a ogni esecuzione
-con la 6.12.0. Chi alza il limite deve ripetere le prove fino in fondo e guardare
-il codice di uscita, non solo il conteggio. Le altre librerie hanno un limite
-alla versione principale successiva.
+**PySide6 6.12.0 su Linux fa terminare le prove con un crash.** Nelle sessioni
+cloud (Python 3.11) tutte le prove passano, poi l'interprete esce con "Fatal
+Python error: bool_dealloc" (codice 134). Misurato il 01/11/2026: tre esecuzioni
+pulite con la 6.11.3, il crash a ogni esecuzione con la 6.12.0. Su Windows la
+CI con la 6.12.0 era verde (93 superate, uscita 0): `requisiti.txt` resta sotto
+la 6.12 per avere la stessa versione ovunque. Chi alza il limite deve ripetere
+le prove su Linux fino in fondo e guardare il codice di uscita, non solo il
+conteggio. Le altre librerie hanno un limite alla versione principale successiva.
 
 **`opencv-python` e `opencv-python-headless` non possono coesistere**: forniscono
 lo stesso modulo `cv2`. Il requisito è la variante headless, e
