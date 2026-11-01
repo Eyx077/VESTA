@@ -2335,6 +2335,31 @@ def _allerte_sospese_al_buio():
         f"allerta parte")
 
 
+@prova("pesi personalizzati: un archivio con percorsi esterni non scrive fuori dalla cartella")
+def _pesi_archivio_malevolo():
+    import io
+    import tarfile
+    from vesta.rilevatori import estrai_onnx
+
+    base = Path(tempfile.mkdtemp(prefix="pesi-", dir=os.environ["VESTA_DATI"]))
+    archivio = base / "pesi" / "malevolo.tar.gz"
+    archivio.parent.mkdir()
+    fuori = base / "fuori.onnx"
+    with tarfile.open(archivio, "w:gz") as t:
+        for nome in ("../../fuori.onnx", "modello.onnx"):
+            dati = b"non un modello"
+            voce = tarfile.TarInfo(nome)
+            voce.size = len(dati)
+            t.addfile(voce, io.BytesIO(dati))
+    try:
+        estrai_onnx(archivio)
+    except Exception:
+        pass  # rifiutare l'archivio va bene: conta solo che non scriva fuori
+    assert not fuori.exists(), (
+        "l'estrazione dei pesi ha scritto fuori dalla sua cartella: un archivio "
+        "preparato apposta potrebbe sovrascrivere qualsiasi file dell'utente")
+
+
 @prova("memoria: il riferimento si misura a buffer pieni, non all'avvio")
 def _memoria_a_buffer_pieni():
     from datetime import datetime, timedelta
