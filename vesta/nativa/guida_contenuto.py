@@ -263,10 +263,15 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     {_riquadro_evidenziato(p, "<b>Serve anche l'accesso automatico a Windows.</b> VESTA "
                  "si avvia all'accesso dell'utente, non all'accensione: se dopo "
                  "un'interruzione di corrente il PC si ferma alla schermata "
-                 "della password, la sorveglianza resta ferma. Sul computer "
-                 "della sede, che non contiene dati personali e sta in un "
-                 "locale chiuso a chiave, conviene disattivare la richiesta "
-                 "della password all'avvio.")}
+                 "della password, la sorveglianza resta ferma. L'installazione "
+                 "lo configura con la casella <i>Accedi a Windows automaticamente "
+                 "dopo un riavvio</i>, oppure in seguito con "
+                 "<code>VESTA.exe accesso-automatico --configura</code>: Windows "
+                 "chiede i permessi di amministratore e VESTA la password, che "
+                 "resta cifrata nel sistema. Conviene un utente Windows dedicato "
+                 "alla postazione. Il rapporto giornaliero avvisa se l'accesso "
+                 "automatico non è pronto, e dopo ogni riavvio arriva un messaggio "
+                 "con i minuti di sorveglianza persi.")}
     <p>Per verificare se è installato, o per rimuoverlo, si riapre la stessa
     voce di menu. La riga <code>Ultimo esito</code> riporta il risultato
     dell'ultimo avvio.</p>

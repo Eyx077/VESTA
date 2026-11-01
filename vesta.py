@@ -11,6 +11,7 @@ VESTA - rilevamento precoce di incendi boschivi.
     python vesta.py collauda ...                 misura ritardo di rilevamento e falsi allarmi
     python vesta.py benchmark                    riproduce tutte le sequenze e confronta i risultati
     python vesta.py avvio-automatico --installa  avvia VESTA all'accesso a Windows
+    python vesta.py accesso-automatico --configura  Windows entra da solo dopo un riavvio
     python vesta.py cronologia                   genera la cronologia dello sviluppo
     python vesta.py prove                        esegue le prove automatiche
     python vesta.py diagnostica                  verifica dipendenze e ambiente
@@ -123,6 +124,11 @@ def _avvio_automatico(resto: list) -> int:
     return avvio_automatico_main(resto)
 
 
+def _accesso_automatico(resto: list) -> int:
+    from strumenti.accesso_automatico import main as accesso_automatico_main
+    return accesso_automatico_main(resto)
+
+
 def _cronologia(resto: list) -> int:
     from strumenti.cronologia import main as cronologia_main
     return cronologia_main(resto)
@@ -192,6 +198,7 @@ COMANDI = {
     "benchmark": (_benchmark, "riproduce tutte le sequenze e confronta con la baseline"),
     "dimostra": (_dimostra, "riproduce un incendio reale nell'interfaccia"),
     "avvio-automatico": (_avvio_automatico, "avvia VESTA all'accesso a Windows"),
+    "accesso-automatico": (_accesso_automatico, "fa entrare Windows da solo dopo un riavvio"),
     "cronologia": (_cronologia, "genera la cronologia dello sviluppo"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "verifica dipendenze e ambiente"),
@@ -203,7 +210,8 @@ COMANDI = {
 # gli altri servono a chi sviluppa e non funzionano dentro l'exe: "installa"
 # chiamerebbe "python -m pip", che nell'eseguibile non esiste, e "prove" cerca
 # una cartella prove/ che nel pacchetto non c'è
-COMANDI_ESEGUIBILE = ("avvia", "avvio-automatico", "diagnostica", "disinstalla")
+COMANDI_ESEGUIBILE = ("avvia", "avvio-automatico", "accesso-automatico", "diagnostica",
+                      "disinstalla")
 
 
 def _compilato() -> bool:

@@ -43,6 +43,8 @@ def stampa_ambiente() -> dict:
     # il rilevatore è reale
     print(f"\n  MODELLO IN USO\n    "
           f"{d.get('pesi') or 'nessuno: verrebbe usato il rilevatore simulato'}")
+    if d.get("accesso_automatico"):
+        print(f"\n  ACCESSO AUTOMATICO A WINDOWS\n    {d['accesso_automatico']}")
 
     pesi = pesi_scaricati()
     print(f"\n  PESI SCARICATI IN {CARTELLA_PESI}")

@@ -753,10 +753,12 @@ def _intestazioni_distinte():
         "rapporto": n.componi_messaggio({**base, "rapporto_giornaliero": "tutto regolare"}).splitlines()[0],
         "rapporto_con_anomalie": n.componi_messaggio({**base, "rapporto_giornaliero": "anomalie",
                                             "rapporto_regolare": False}).splitlines()[0],
+        "ripartenza": n.componi_messaggio({**base, "ripartenza": "Windows riavviato"}).splitlines()[0],
     }
     assert len(set(prime.values())) == len(prime), f"intestazioni ripetute: {prime}"
     assert "ALLERTA FUMO" in prime["allerta"]
     assert "ALLERTA" not in prime["tecnico"] and "ALLERTA" not in prime["rapporto"], prime
+    assert "ALLERTA" not in prime["ripartenza"], prime
 
 
 @prova("notifiche: l'invio non blocca il motore e l'esito torna all'evento")
@@ -813,6 +815,7 @@ def _rapporto_giornaliero():
     m.motori = {"Telecamera 1": _motore_simulato()}
     m.memoria_mb = 0.0
     m._memoria_riferimento = 0.0
+    m.stato_accesso_automatico = lambda: None
     partiti = []
     m.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
 
@@ -833,6 +836,153 @@ def _rapporto_giornaliero():
     inviati_alle((giorno + timedelta(days=2)).replace(hour=9))
     assert partiti[-1]["rapporto_regolare"] is False, "rapporto 'tutto regolare' con la telecamera non raggiungibile"
     assert "47" in partiti[-1]["rapporto_giornaliero"], partiti[-1]["rapporto_giornaliero"]
+
+
+@prova("accesso automatico: lo stato di Windows si legge senza ambiguità")
+def _accesso_automatico_valutazione():
+    from vesta.accesso_automatico import valuta
+
+    utente = "SEDE\\postazione"
+    assert not valuta({}, utente).funziona, "senza valori l'accesso automatico risulta attivo"
+    pronto = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                     "DefaultDomainName": "SEDE"}, utente)
+    assert pronto.funziona and not pronto.problemi, pronto
+    # account locale: Windows a volte non scrive il dominio
+    assert valuta({"AutoAdminLogon": "1", "DefaultUserName": "Postazione"}, utente).funziona
+
+    altro = valuta({"AutoAdminLogon": "1", "DefaultUserName": "mario"}, utente)
+    assert not altro.funziona and "mario" in altro.descrizione(), (
+        "attivo per un altro utente: VESTA, che parte all'accesso di 'postazione', non ripartirebbe")
+    limitato = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                       "AutoLogonCount": 1}, utente)
+    assert not limitato.funziona, "un accesso automatico che si spegne da solo non è pronto"
+    hello = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                    "DevicePasswordLessBuildVersion": 2}, utente)
+    assert not hello.funziona, "con 'solo Windows Hello' l'accesso automatico non funziona"
+    in_chiaro = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                        "password_in_chiaro": True}, utente)
+    assert in_chiaro.funziona and any("chiaro" in p for p in in_chiaro.problemi), (
+        "una password in chiaro nel registro funziona, ma va segnalata")
+
+
+@prova("accesso automatico: la password si verifica prima di salvarla e non finisce mai nei testi")
+def _accesso_automatico_configurazione():
+    import logging
+    from vesta.accesso_automatico import (SENZA_PASSWORD, WINLOGON, ErroreAccesso,
+                                          configura)
+
+    segreta = "Cavallo-Batteria-77"
+
+    class Registro:
+        def __init__(self):
+            self.valori = {(WINLOGON, "DefaultPassword"): "vecchia in chiaro",
+                           (WINLOGON, "AutoLogonCount"): 2,
+                           (SENZA_PASSWORD, "DevicePasswordLessBuildVersion"): 2}
+
+        def leggi_valori(self):
+            v = {nome: valore for (_, nome), valore in self.valori.items()}
+            v["password_in_chiaro"] = (WINLOGON, "DefaultPassword") in self.valori
+            v.pop("DefaultPassword", None)
+            return v
+
+        def scrivi(self, percorso, nome, valore):
+            self.valori[(percorso, nome)] = valore
+
+        def elimina(self, percorso, nome):
+            self.valori.pop((percorso, nome), None)
+
+    segreti = []
+    righe_log = []
+
+    class Raccogli(logging.Handler):
+        def emit(self, record):
+            righe_log.append(record.getMessage())
+    raccoglitore = Raccogli()
+    logging.getLogger().addHandler(raccoglitore)
+    try:
+        def password_sbagliata(nome, dominio, password):
+            raise ErroreAccesso(f"la password non è corretta per {dominio}\\{nome}")
+        registro = Registro()
+        try:
+            configura("SEDE\\postazione", segreta, registro=registro,
+                      segreto=segreti.append, verifica=password_sbagliata)
+        except ErroreAccesso as errore:
+            assert segreta not in str(errore)
+        else:
+            raise AssertionError("una password sbagliata è stata accettata")
+        assert not segreti and (WINLOGON, "AutoAdminLogon") not in registro.valori, (
+            "con la password sbagliata qualcosa è stato scritto: dopo un riavvio Windows "
+            "si fermerebbe alla schermata di accesso")
+
+        stato, avvisi = configura("SEDE\\postazione", segreta, registro=registro,
+                                  segreto=segreti.append, verifica=lambda *a: None)
+    finally:
+        logging.getLogger().removeHandler(raccoglitore)
+
+    assert segreti == [segreta], "la password non è finita nel segreto cifrato"
+    assert stato.funziona, stato
+    assert (WINLOGON, "DefaultPassword") not in registro.valori, (
+        "la vecchia password in chiaro è rimasta nel registro")
+    assert (WINLOGON, "AutoLogonCount") not in registro.valori
+    assert registro.valori[(SENZA_PASSWORD, "DevicePasswordLessBuildVersion")] == 0 and avvisi
+    testi = [stato.descrizione(), *stato.problemi, *avvisi, *righe_log]
+    assert not any(segreta in t for t in testi), "la password compare in un testo o nel registro"
+
+
+@prova("riavvio: alla ripartenza dopo un riavvio di Windows parte un solo messaggio")
+def _ripartenza_dopo_riavvio():
+    from datetime import datetime, timedelta
+    from vesta.config import Config
+    from vesta.motore import Storico, Supervisore
+
+    def supervisore(nome_db):
+        m = Supervisore.__new__(Supervisore)
+        m._config = Config()
+        m.storico = Storico(Path(os.environ["VESTA_DATI"]) / nome_db)
+        m.motori = {}
+        m.partiti = []
+        m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: m.partiti.append(ev)})()
+        return m
+
+    adesso = datetime(2026, 11, 2, 3, 12)
+    m = supervisore("prova-ripartenza.db")
+    m.storico.registra({"istante": datetime(2026, 11, 2, 2, 41), "stato": "in_osservazione"})
+    m.avvio_sistema = lambda: datetime(2026, 11, 2, 3, 10)
+    m._segnala_ripartenza_se_dovuta(adesso)
+    assert len(m.partiti) == 1, "dopo un riavvio di Windows nessun messaggio"
+    testo = m.partiti[0]["ripartenza"]
+    assert "03:10" in testo and "02:41" in testo and "31 minuti" in testo, testo
+    assert m.storico.ultimo_istante("ripartenza_dopo_riavvio") == adesso
+
+    # VESTA riaperta a mano poco dopo: la stessa interruzione non si segnala due volte
+    m._segnala_ripartenza_se_dovuta(adesso + timedelta(minutes=4))
+    assert len(m.partiti) == 1, "la stessa interruzione segnalata due volte"
+
+    lontano = supervisore("prova-ripartenza-lontana.db")
+    lontano.avvio_sistema = lambda: adesso - timedelta(hours=2)
+    lontano._segnala_ripartenza_se_dovuta(adesso)
+    assert not lontano.partiti, "un avvio manuale ore dopo il riavvio non è una ripartenza"
+
+
+@prova("riavvio: il rapporto giornaliero segnala l'accesso automatico non pronto")
+def _rapporto_accesso_automatico():
+    from datetime import datetime
+    from vesta.accesso_automatico import valuta
+    from vesta.config import Config
+    from vesta.motore import Storico, Supervisore
+
+    m = Supervisore.__new__(Supervisore)
+    m._config = Config(rapporto_giornaliero=True, ora_rapporto_giornaliero=8)
+    m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-rapporto-accesso.db")
+    m.motori = {"Telecamera 1": _motore_simulato()}
+    m.memoria_mb = m._memoria_riferimento = 0.0
+    partiti = []
+    m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: partiti.append(ev)})()
+    m.stato_accesso_automatico = lambda: valuta({}, "SEDE\\postazione")
+    m._rapporto_giornaliero_se_dovuto(datetime(2026, 11, 2, 9, 0), False)
+    assert partiti and partiti[-1]["rapporto_regolare"] is False, (
+        "rapporto 'tutto regolare' con un PC che dopo un blackout non riparte")
+    assert "Accesso automatico" in partiti[-1]["rapporto_giornaliero"], partiti[-1]
 
 
 @prova("watchdog: l'avviso sulla telecamera non raggiungibile si ripete, non viene inviato una volta sola")
@@ -1023,6 +1173,7 @@ def _memoria_processo():
         m.motori = {"Telecamera 1": _motore_simulato()}
         m.memoria_mb = adesso_mb
         m._memoria_riferimento = avvio_mb
+        m.stato_accesso_automatico = lambda: None
         registrati = []
         m.storico = type("S", (), {
             "ultimo_istante": lambda self, stato: None,

@@ -76,6 +76,18 @@ class NotificatoreTelegram:
                 "_Rapporto giornaliero. Se non arriva, VESTA non è in funzione._",
             ])
 
+        if evento.get("ripartenza"):
+            return "\n".join([
+                "\U0001F504 *VESTA: RIPARTITA DOPO UN RIAVVIO*",
+                f"*Postazione:* {self.postazione}",
+                f"*Ora:* {istante}",
+                "",
+                str(evento["ripartenza"]),
+                "",
+                "_Windows si è riavviato, per esempio per un'interruzione di corrente "
+                "o un aggiornamento. Nessun incendio rilevato._",
+            ])
+
         if evento.get("avviso_tecnico"):
             return "\n".join([
                 "\u26A0\uFE0F *VESTA: AVVISO TECNICO*",

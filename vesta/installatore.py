@@ -352,6 +352,21 @@ def installa_avvio_automatico(cartella: Path) -> Optional[str]:
     return None
 
 
+def configura_accesso_automatico(cartella: Path) -> Optional[str]:
+    # anche questo lo fa la VESTA installata: chiede i permessi di amministratore
+    # e la password con una sua finestra, e l'attesa copre il tempo di scriverla
+    try:
+        esito = _esegui([str(cartella / NOME_ESEGUIBILE), "accesso-automatico", "--configura"],
+                        attesa=900)
+    except (OSError, subprocess.SubprocessError) as errore:
+        return f"accesso automatico a Windows non configurato: {errore}"
+    if esito.returncode != 0:
+        return ("accesso automatico a Windows non configurato: dopo un'interruzione di "
+                "corrente VESTA partirà solo quando qualcuno accede a Windows. Si può "
+                "configurare in seguito con VESTA.exe accesso-automatico --configura")
+    return None
+
+
 def _attivita_punta_a(cartella: Path) -> bool:
     try:
         esito = _esegui(["schtasks", "/query", "/tn", NOME_ATTIVITA, "/xml"])

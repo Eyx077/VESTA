@@ -37,7 +37,8 @@ def dimensione_archivio_mb(archivio: Path) -> Optional[float]:
 
 def esegui_installazione(archivio: Path, cartella: Path, desktop: bool, menu_start: bool,
                          avvio_automatico: bool, registra: bool,
-                         avanzamento: Optional[inst.Avanzamento] = None) -> dict:
+                         avanzamento: Optional[inst.Avanzamento] = None,
+                         accesso_automatico: bool = False) -> dict:
     precedenti = [c for c in inst.leggi_installazione(cartella).get("collegamenti") or []
                   if Path(c).exists()]
     dati_installazione = inst.installa_programma(archivio, cartella, __version__, avanzamento)
@@ -62,6 +63,13 @@ def esegui_installazione(archivio: Path, cartella: Path, desktop: bool, menu_sta
         if errore:
             avvisi.append(errore)
 
+    accesso = False
+    if avvio and accesso_automatico:
+        errore = inst.configura_accesso_automatico(cartella)
+        accesso = errore is None
+        if errore:
+            avvisi.append(errore)
+
     # un aggiornamento senza collegamenti non deve dimenticare quelli esistenti:
     # puntano allo stesso exe, e la disinstallazione rimuove solo quelli che conosce
     collegamenti = sorted(set(precedenti) | set(creati))
@@ -69,7 +77,7 @@ def esegui_installazione(archivio: Path, cartella: Path, desktop: bool, menu_sta
                                 avvio_automatico=avvio)
     return {"cartella": str(cartella), "versione": __version__, "avvisi": avvisi,
             "collegamenti": collegamenti, "avvio_automatico": avvio,
-            "registrata": registrata}
+            "accesso_automatico": accesso, "registrata": registrata}
 
 
 def _chiudi_splash() -> None:
@@ -378,6 +386,19 @@ def crea_finestra(archivio: Path):
                 "eseguire l'accesso automatico senza richiedere la password.", "VoceTesto")
             descrizione.setContentsMargins(s.S6, 0, 0, 0)
             l.addWidget(descrizione)
+            l.addSpacing(s.S3)
+            self.accesso_automatico = QCheckBox("Accedi a Windows automaticamente dopo un riavvio")
+            self.accesso_automatico.setChecked(True)
+            l.addWidget(self.accesso_automatico)
+            nota_accesso = etichetta(
+                "Senza questa opzione, dopo un'interruzione di corrente Windows si ferma "
+                "alla password e la sorveglianza resta ferma. Alla fine dell'installazione "
+                "Windows chiede i permessi di amministratore e VESTA la password di questo "
+                "utente, che resta cifrata nel sistema.", "VoceTesto")
+            nota_accesso.setContentsMargins(s.S6, 0, 0, 0)
+            l.addWidget(nota_accesso)
+            self.avvio_automatico.toggled.connect(self.accesso_automatico.setEnabled)
+            self.accesso_automatico.setEnabled(self.avvio_automatico.isChecked())
             l.addStretch(1)
             return pagina
 
@@ -511,6 +532,11 @@ def crea_finestra(archivio: Path):
             voci.append("<b>Avvio automatico</b>&nbsp;&nbsp;"
                         + ("attivo, a ogni accesso a Windows" if self.avvio_automatico.isChecked()
                            else "non attivo, VESTA va avviata manualmente"))
+            if self.avvio_automatico.isChecked():
+                voci.append("<b>Accesso automatico</b>&nbsp;&nbsp;"
+                            + ("Windows entra da solo dopo un riavvio (servono i permessi di "
+                               "amministratore e la password)" if self.accesso_automatico.isChecked()
+                               else "non attivo: dopo un riavvio serve qualcuno che acceda"))
             voci.append(f"<b>Dati</b>&nbsp;&nbsp;{cartella_dati()}, non modificati")
             self.riepilogo.setText("<br><br>".join(voci))
             self.titolo_installazione.setText("Riepilogo")
@@ -531,10 +557,12 @@ def crea_finestra(archivio: Path):
             self.barra_avanzamento.show()
             desktop, menu = self.desktop.isChecked(), self.menu_start.isChecked()
             avvio = self.avvio_automatico.isChecked()
+            accesso = avvio and self.accesso_automatico.isChecked()
 
             def operazione(avanzamento: inst.Avanzamento) -> dict:
                 return esegui_installazione(self.archivio, cartella, desktop, menu, avvio,
-                                            registra=True, avanzamento=avanzamento)
+                                            registra=True, avanzamento=avanzamento,
+                                            accesso_automatico=accesso)
 
             self._thread = ThreadInstallazione(operazione)
             self._thread.progresso.connect(self._aggiorna_progresso)
@@ -575,6 +603,9 @@ def crea_finestra(archivio: Path):
             if esito.get("avvio_automatico"):
                 righe.append("Avvio automatico attivo: VESTA si avvia trenta secondi dopo "
                              "ogni accesso a Windows.")
+            if esito.get("accesso_automatico"):
+                righe.append("Accesso automatico attivo: dopo un'interruzione di corrente "
+                             "Windows entra da solo e VESTA riparte.")
             for riga in righe:
                 self.corpo_completata.addWidget(etichetta(riga, "VoceTesto"))
             if esito.get("avvisi"):

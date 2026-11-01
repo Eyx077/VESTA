@@ -96,6 +96,7 @@ python vesta.py scarica --figlib             scarica sequenze FIgLib di incendi 
 python vesta.py collauda ...                 misura ritardo e falsi allarmi su una sequenza
 python vesta.py benchmark                    riproduce tutte le sequenze e confronta i risultati
 python vesta.py avvio-automatico --installa  avvia VESTA all'accesso a Windows
+python vesta.py accesso-automatico --configura  Windows entra da solo dopo un riavvio
 python vesta.py cronologia --apri            genera la cronologia dello sviluppo
 python vesta.py prove                        esegue le prove automatiche
 python vesta.py diagnostica                  verifica dipendenze e ambiente
@@ -115,6 +116,19 @@ Windows. Non richiede i permessi di amministratore: installa in
 `%LOCALAPPDATA%\Programs\VESTA` per l'utente corrente. VESTA compare poi fra le
 App installate di Windows, da cui si disinstalla.
 
+**Dopo un'interruzione di corrente.** L'avvio automatico fa partire VESTA
+all'accesso a Windows, non all'accensione: se il PC si ferma alla richiesta
+della password, la sorveglianza resta ferma. La casella "Accedi a Windows
+automaticamente dopo un riavvio" (o `VESTA.exe accesso-automatico --configura`)
+attiva l'accesso automatico: Windows chiede i permessi di amministratore, VESTA
+chiede la password dell'utente, la verifica e la salva cifrata come segreto del
+sistema, lo stesso usato da Autologon di Microsoft, mai in chiaro nel registro.
+Chi ha i permessi di amministratore su quel PC può comunque recuperarla: conviene
+un utente Windows dedicato alla postazione. Il rapporto giornaliero segnala se
+l'accesso automatico non è pronto, e quando VESTA riparte entro 15 minuti
+dall'avvio di Windows manda un messaggio con l'ora del riavvio e i minuti di
+sorveglianza persi.
+
 **`dist\VESTA\`**, la cartella del programma contenuta nel programma di
 installazione. Si può anche copiare su una chiavetta e avviare con `VESTA.exe`
 senza installare. Contiene Python, Qt, OpenCV, ONNX Runtime e i pesi del
@@ -130,8 +144,8 @@ logo.
 
 Il codice è lo stesso della versione da sorgente, con tre differenze.
 
-- **Quattro comandi disponibili**: `avvia`, `avvio-automatico`, `diagnostica` e
-  `disinstalla`. Gli altri richiedono il codice sorgente: `installa`, per
+- **Cinque comandi disponibili**: `avvia`, `avvio-automatico`,
+  `accesso-automatico`, `diagnostica` e `disinstalla`. Gli altri richiedono il codice sorgente: `installa`, per
   esempio, esegue `python -m pip`, che nel programma compilato non esiste.
 - **I dati restano separati**, in `%USERPROFILE%\VESTA-dati`. Per aggiornare si
   esegue il programma di installazione della nuova versione, che sostituisce

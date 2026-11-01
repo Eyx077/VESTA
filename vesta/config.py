@@ -11,6 +11,7 @@ import shutil
 import socket
 import sys
 from dataclasses import dataclass, field, asdict
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -127,6 +128,21 @@ def memoria_processo_mb() -> float:
         return 0.0
 
 
+def avvio_sistema() -> Optional[datetime]:
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32                                  # type: ignore
+        k32.GetTickCount64.restype = ctypes.c_uint64
+        return datetime.now() - timedelta(milliseconds=k32.GetTickCount64())
+    except Exception:
+        pass
+    try:
+        with open("/proc/uptime", encoding="ascii") as f:
+            return datetime.now() - timedelta(seconds=float(f.read().split()[0]))
+    except Exception:
+        return None
+
+
 def larghezza_analisi_consigliata() -> int:
     # la larghezza decide quanti incendi conferma la verifica temporale, oltre alla RAM:
     # 30 sequenze FIgLib il 13/09/2026, 17 a 640 px, 18 a 960, 19 a 2048 con
@@ -218,7 +234,19 @@ def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
         # pacchetto compilato i pesi non stanno in VESTA-dati, e chi guarda una
         # lista di file non sa comunque quale di quelli vince
         "pesi": str(_pesi_in_uso(config) or ""),
+        "accesso_automatico": _accesso_automatico(),
     }
+
+
+def _accesso_automatico() -> Optional[str]:
+    # su Windows senza accesso automatico l'avvio automatico non basta: dopo
+    # un'interruzione di corrente il PC resta alla password e VESTA non parte
+    from .accesso_automatico import stato_corrente
+    try:
+        stato = stato_corrente()
+    except Exception as exc:
+        return f"non leggibile: {type(exc).__name__}"
+    return stato.descrizione() if stato is not None else None
 
 
 def _pesi_in_uso(config: Optional["Config"]) -> Optional[Path]:

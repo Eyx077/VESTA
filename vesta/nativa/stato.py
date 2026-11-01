@@ -202,6 +202,7 @@ ETICHETTE_EVENTO = {
     "telecamera_offline":   ("telecamera non raggiungibile", "guasto"),
     "avviso_watchdog":      ("AVVISO TECNICO", "guasto"),
     "rapporto_giornaliero": ("rapporto giornaliero", "sospeso"),
+    "ripartenza_dopo_riavvio": ("ripartita dopo un riavvio", "sospeso"),
 }
 
 

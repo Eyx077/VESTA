@@ -27,7 +27,7 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `94 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `98 superate, 0 fallite, 1 saltate`.
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -115,6 +115,31 @@ CI con la 6.12.0 era verde (93 superate, uscita 0): `requisiti.txt` resta sotto
 la 6.12 per avere la stessa versione ovunque. Chi alza il limite deve ripetere
 le prove su Linux fino in fondo e guardare il codice di uscita, non solo il
 conteggio. Le altre librerie hanno un limite alla versione principale successiva.
+
+**L'avvio automatico non basta senza l'accesso automatico a Windows.**
+L'attività pianificata usa `LogonTrigger`: dopo un'interruzione di corrente il
+PC resta alla password e VESTA non parte. `accesso-automatico --configura`
+(`vesta/accesso_automatico.py`, `strumenti/accesso_automatico.py`) lo attiva
+così:
+- verifica la password con `LogonUserW` **prima** di scrivere, perché una password
+  sbagliata lascerebbe Windows alla schermata di accesso, cioè il guasto da
+  correggere;
+- salva la password come segreto LSA `DefaultPassword`, come Autologon di
+  Microsoft, e cancella dal registro `DefaultPassword` in chiaro e `AutoLogonCount`;
+- quando servono i permessi si rilancia con `runas` passando `--utente`, perché il
+  processo elevato può appartenere all'amministratore e non all'utente della
+  postazione;
+- chiede la password con una finestra Qt, perché `VESTA.exe` non ha console.
+
+La password non deve comparire in log, eccezioni o argomenti di processo: una
+prova lo verifica. Il modo senza interfaccia dell'installatore (CI, `compila`) non
+lo esegue, perché resterebbe fermo sulla richiesta UAC. Il rapporto giornaliero
+segnala l'accesso automatico non pronto. `Supervisore.avvia()` manda una volta per
+avvio di Windows il messaggio di ripartenza se VESTA parte entro
+`RIPARTENZA_ENTRO` (15 minuti) dall'avvio del sistema, mai con sorgenti simulate:
+le macchine della CI sono appena accese. Le due letture del sistema
+(`avvio_sistema`, `stato_accesso_automatico`) sono attributi di classe del
+`Supervisore`, così le prove le sostituiscono anche senza `__init__`.
 
 **`opencv-python` e `opencv-python-headless` non possono coesistere**: forniscono
 lo stesso modulo `cv2`. Il requisito è la variante headless, e

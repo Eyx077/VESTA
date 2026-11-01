@@ -280,6 +280,8 @@ class PaginaStorico(QWidget):
         if pesi:
             _riga("altri pesi sul disco", "\n".join(pesi))
         _riga("cartella dati", str(d.get("cartella_dati", "")))
+        if d.get("accesso_automatico"):
+            _riga("accesso automatico", str(d["accesso_automatico"]))
 
     def _mostra_registro(self) -> None:
         self._btn_log.setEnabled(False)

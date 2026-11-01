@@ -132,13 +132,25 @@ def installa() -> int:
     print("    riavvio      ogni minuto se il processo si chiude, fino a 999 volte")
     print("    finestra     visibile, come in un avvio manuale")
     print()
-    print("  Dopo un blackout l'avvio avviene solo se il PC della sede esegue")
-    print("  l'accesso automatico a Windows: altrimenti l'attivita' pianificata")
-    print("  attende l'inserimento della password e la sorveglianza resta ferma.")
-    print()
+    _stampa_accesso_automatico()
     print("  Per rimuoverlo:  vesta.py avvio-automatico --rimuovi")
     print()
     return 0
+
+
+def _stampa_accesso_automatico() -> None:
+    from vesta.accesso_automatico import stato_corrente
+    stato = stato_corrente()
+    if stato is not None and stato.funziona:
+        print(f"  Accesso automatico a Windows: attivo per {stato.utente_configurato}.")
+        print("  Dopo un'interruzione di corrente VESTA riparte senza nessuno presente.")
+    else:
+        print("  Accesso automatico a Windows: NON pronto. Dopo un'interruzione di")
+        print("  corrente Windows si ferma alla password e la sorveglianza resta ferma.")
+        for problema in (stato.problemi if stato else []):
+            print(f"    - {problema}")
+        print("  Per configurarlo:  vesta.py accesso-automatico --configura")
+    print()
 
 
 def rimuovi() -> int:
@@ -176,6 +188,7 @@ def mostra_stato() -> int:
         if any(riga.strip().startswith(p) for p in interessanti):
             print(f"    {riga.strip()}")
     print()
+    _stampa_accesso_automatico()
     print("  Per rimuoverlo:  vesta.py avvio-automatico --rimuovi")
     print()
     return 0

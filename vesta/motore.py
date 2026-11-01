@@ -22,7 +22,8 @@ from . import config as cfgmod
 from .config import (Config, Telecamera, CARTELLA_IMMAGINI, FILE_DB, FILE_LOG,
                      percorso_immagine, percorso_pesi_configurati,
                      maschera_credenziali, maschera_credenziali_nel_testo,
-                     memoria_processo_mb)
+                     memoria_processo_mb, avvio_sistema)
+from .accesso_automatico import stato_corrente as stato_accesso_automatico
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
@@ -43,6 +44,10 @@ COLONNE_RINOMINATE = {
     "punteggio_b": "punteggio_verifica",
     "evidenza": "immagine",
 }
+# oltre questo intervallo dall'avvio di Windows l'avvio di VESTA è manuale,
+# non una ripartenza dopo un'interruzione
+RIPARTENZA_ENTRO = timedelta(minutes=15)
+
 STATI_RINOMINATI = {
     "scartato_da_B": "scartato_verifica",
     "mascherato": "zona_esclusa",
@@ -141,6 +146,18 @@ class Storico:
             riga = c.execute(
                 "SELECT istante FROM eventi WHERE stato = ? "
                 "ORDER BY id DESC LIMIT 1", (stato,)).fetchone()
+        if not riga:
+            return None
+        try:
+            return datetime.fromisoformat(str(riga["istante"]))
+        except ValueError:
+            return None
+
+    def ultimo_istante_prima(self, limite: datetime) -> Optional[datetime]:
+        with self._lock, self._connetti() as c:
+            riga = c.execute(
+                "SELECT istante FROM eventi WHERE istante < ? "
+                "ORDER BY istante DESC LIMIT 1", (limite.isoformat(),)).fetchone()
         if not riga:
             return None
         try:
@@ -728,6 +745,11 @@ class MotoreTelecamera:
 
 
 class Supervisore:
+    # attributi di classe e non di istanza: le prove sostituiscono le due
+    # letture del sistema operativo senza dover passare da __init__
+    avvio_sistema = staticmethod(avvio_sistema)
+    stato_accesso_automatico = staticmethod(stato_accesso_automatico)
+
     def __init__(self, config: Config) -> None:
         self._config = config
         self.storico = Storico()
@@ -750,6 +772,7 @@ class Supervisore:
         self._ultima_pulizia: Optional[float] = None
         self._evento_stop = threading.Event()
         self._thread_manutenzione: Optional[threading.Thread] = None
+        self._ripartenza_controllata = False
 
     @property
     def config(self) -> Config:
@@ -823,6 +846,13 @@ class Supervisore:
                               telecamera.nome)
         if self._telecamera_selezionata not in self.motori:
             self._telecamera_selezionata = next(iter(self.motori), None)
+        # una volta per processo, non a ogni riavvio dei motori dalle impostazioni
+        if not self._ripartenza_controllata:
+            self._ripartenza_controllata = True
+            try:
+                self._segnala_ripartenza_se_dovuta(self.avviato_il)
+            except Exception:
+                log.exception("controllo della ripartenza dopo un riavvio non riuscito")
         if self._thread_manutenzione is None or not self._thread_manutenzione.is_alive():
             self._thread_manutenzione = threading.Thread(target=self._ciclo_manutenzione,
                                                          name="vesta-manutenzione", daemon=True)
@@ -982,6 +1012,35 @@ class Supervisore:
         log.info("memoria: %.0f MB (riferimento %.0f MB, in esecuzione da %.1f giorni, "
                  "%d cicli)", self.memoria_mb, self._memoria_riferimento, giorni, cicli)
 
+    def _segnala_ripartenza_se_dovuta(self, adesso: datetime) -> None:
+        if any(getattr(m.sorgente, "tempo_simulato", False) for m in self.motori.values()):
+            return
+        avvio_windows = self.avvio_sistema()
+        if avvio_windows is None or adesso - avvio_windows > RIPARTENZA_ENTRO:
+            return
+        # chi riapre VESTA a mano poco dopo il riavvio non deve ricevere un
+        # secondo messaggio per la stessa interruzione
+        gia = self.storico.ultimo_istante("ripartenza_dopo_riavvio")
+        if gia and gia >= avvio_windows:
+            return
+        righe = [f"Windows riavviato alle {avvio_windows:%H:%M} del {avvio_windows:%d/%m}.",
+                 f"VESTA ripartita alle {adesso:%H:%M}."]
+        prima = self.storico.ultimo_istante_prima(avvio_windows)
+        if prima:
+            minuti = (adesso - prima).total_seconds() / 60.0
+            righe += [f"Ultima registrazione prima del riavvio: {prima:%d/%m %H:%M}.",
+                      f"Sorveglianza ferma per circa {minuti:.0f} minuti."]
+        else:
+            righe.append("Lo storico non ha registrazioni precedenti: la durata del "
+                         "fermo non è nota.")
+        self.storico.registra({"istante": adesso, "stato": "ripartenza_dopo_riavvio",
+                               "allerta": False, "dettaglio": " ".join(righe)})
+        if self._config.notifiche_sospese:
+            return
+        self.coda.accoda({"istante": adesso, "azimut": None, "conteggio": 0,
+                          "minuti_persistenza": 0, "confidenza_rilevatore": 0.0,
+                          "punteggio_verifica": 0.0, "ripartenza": "\n".join(righe)})
+
     def _rapporto_giornaliero_se_dovuto(self, adesso: datetime, simulato: bool) -> None:
         if not self._config.rapporto_giornaliero or simulato:
             return
@@ -1013,6 +1072,12 @@ class Supervisore:
                 regolare = False
         if giorno["cicli"] == 0:
             righe.append("⚠️ Nessun fotogramma analizzato: controllare le sorgenti.")
+            regolare = False
+        accesso = self.stato_accesso_automatico()
+        if accesso is not None and not accesso.funziona:
+            righe.append("⚠️ Accesso automatico a Windows non pronto: dopo "
+                         "un'interruzione di corrente VESTA non riparte da sola "
+                         "(" + accesso.descrizione() + ").")
             regolare = False
 
         evento = {"istante": adesso, "stato": "rapporto_giornaliero", "allerta": False,
