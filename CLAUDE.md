@@ -27,8 +27,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `101 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`97 superate,
+- riferimento attuale su Windows: `102 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`98 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -201,6 +201,16 @@ diversi possono venire dallo stesso codice con una K diversa. Per questo
 `misure/baseline_30.csv` deve usare `--predefinita`, altrimenti i valori in
 apertura del README descrivono una configurazione diversa da quella
 predefinita.
+
+**30 sequenze dicono meno di quanto sembri.** Il riepilogo del benchmark
+(`strumenti/statistica.py`) riporta l'intervallo di Wilson degli incendi rilevati
+(19/30 è 45,5-78,1%), il limite superiore di Poisson dei falsi allarmi (zero in
+19,7 ore è compatibile con fino a 3,66 al giorno) e il ritardo censurato, dove un
+incendio mancato conta 40 minuti. `--confronta` aggiunge il McNemar esatto sulle
+sequenze discordanti: servono almeno sei incendi guadagnati o persi tutti nello
+stesso verso per p<0,05, quindi le decisioni prese su differenze di 1-3 incendi
+indicano una direzione, non una prova. 0 persi e 9 recuperati di `disattivata`
+danno p=0,004.
 
 **Aumentare K fa perdere incendi.** Misura del 12/09/2026, stesso codice, quattro
 sequenze (`misure/persistenza_k_4.csv`): K=3 le rileva tutte (2, 3, 4, 38 min),

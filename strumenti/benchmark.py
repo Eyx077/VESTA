@@ -15,6 +15,8 @@ from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from strumenti.statistica import (intervallo_wilson, limite_superiore_poisson,
+                                  mcnemar_esatto)
 from vesta import config as cfgmod
 
 COLONNE = [
@@ -225,6 +227,12 @@ def _stampa_riga(i: int, totale: int, r: dict) -> None:
           f"   ({r['secondi_calcolo']}s)")
 
 
+# una sequenza FIgLib arriva a circa 40 minuti dopo l'ignizione: un incendio
+# mancato vale almeno quanto, e la media dei soli rilevati premia una variante
+# che ne perde di più ma rileva prima quelli facili
+RITARDO_CENSURATO_MINUTI = 40
+
+
 def riassumi(righe: List[dict]) -> dict:
     buone = [r for r in righe if not r.get("errore")]
     con_ignizione = [r for r in buone if r["ignizione"] != ""]
@@ -245,6 +253,13 @@ def riassumi(righe: List[dict]) -> dict:
         "ore_negativo": round(minuti_negativi / 60.0, 1),
         "allerte_premature": premature,
         "falsi_al_giorno": round(premature / giorni, 2) if giorni else None,
+        "rilevati_ic95": (lambda ic: [round(100 * ic[0], 1), round(100 * ic[1], 1)] if ic else None)(
+            intervallo_wilson(len(ritardi), len(con_ignizione))),
+        "falsi_al_giorno_massimo_95": (lambda v: round(v, 2) if v is not None else None)(
+            limite_superiore_poisson(premature, giorni)),
+        "ritardo_censurato_medio": round(statistics.mean(
+            ritardi + [RITARDO_CENSURATO_MINUTI] * (len(con_ignizione) - len(ritardi))), 2)
+            if con_ignizione else None,
         "secondi_calcolo": round(sum(float(r["secondi_calcolo"]) for r in buone), 1),
     }
 
@@ -259,13 +274,24 @@ def stampa_riassunto(s: dict) -> None:
     if s["ritardo_medio"] is not None:
         print(f"    ritardo medio           {s['ritardo_medio']} min"
               f"   (mediano {s['ritardo_mediano']}, da {s['ritardo_min']} a {s['ritardo_max']})")
-        print(f"                            riferimento SmokeyNet su FIgLib: 3,12 min")
+        print(f"                            riferimento SmokeyNet su FIgLib: 3,12 min,"
+              f" su sequenze diverse")
+    if s.get("rilevati_ic95"):
+        basso, alto = s["rilevati_ic95"]
+        print(f"    intervallo al 95%       {basso}-{alto}% degli incendi"
+              f"   (con {s['con_ignizione']} sequenze)")
+    if s.get("ritardo_censurato_medio") is not None:
+        print(f"    ritardo censurato       {s['ritardo_censurato_medio']} min"
+              f"   (ogni incendio mancato conta {RITARDO_CENSURATO_MINUTI} min)")
     print(f"    ore di negativo         {s['ore_negativo']} h"
           f"   (i 40 minuti prima dell'ignizione di ogni sequenza)")
     print(f"    allerte premature       {s['allerte_premature']}")
     if s["falsi_al_giorno"] is not None:
         print(f"    falsi per telecamera-giorno   {s['falsi_al_giorno']}"
               f"   (obiettivo: sotto 1)")
+    if s.get("falsi_al_giorno_massimo_95") is not None:
+        print(f"    compatibili al 95% con   fino a {s['falsi_al_giorno_massimo_95']}"
+              f" falsi per telecamera-giorno   (servono più ore di negativo per abbassarlo)")
     print(f"\n    tempo di calcolo        {s['secondi_calcolo']} s sommati sui processi")
 
 
@@ -315,9 +341,12 @@ def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
         return None if v in ("", None) else int(v)
 
     peggiorate, migliorate = [], []
+    solo_baseline = solo_adesso = 0
     for r in comuni:
         b = baseline[r["sequenza"]]
         prima, dopo = _intero(b.get("ritardo_minuti")), _intero(r.get("ritardo_minuti"))
+        solo_baseline += prima is not None and dopo is None
+        solo_adesso += prima is None and dopo is not None
         if prima is not None and dopo is None:
             peggiorate.append((r["sequenza"], f"{prima} min -> MAI RILEVATO"))
         elif prima is None and dopo is not None:
@@ -336,6 +365,13 @@ def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
         print(f"    PEGGIORATA   {nome:<34} {dettaglio}")
     if not migliorate and not peggiorate:
         print("    nessuna differenza su nessuna sequenza")
+    if solo_baseline or solo_adesso:
+        p = mcnemar_esatto(solo_baseline, solo_adesso)
+        print(f"\n    incendi persi {solo_baseline}, recuperati {solo_adesso}: "
+              f"p = {p:.3f} (McNemar esatto)")
+        if p >= 0.05:
+            print("    con queste sequenze la differenza nel numero di incendi non è "
+                  "statisticamente distinguibile: indica una direzione, non la prova")
     print()
     if peggiorate:
         print(f"  {len(peggiorate)} peggioramenti: secondo la regola del progetto "

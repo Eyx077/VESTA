@@ -995,6 +995,32 @@ def _parametri_per_telecamera():
     assert "Montalbano" in avvisi and "Sede" not in avvisi, avvisi
 
 
+@prova("benchmark: il riepilogo dice quanto sono incerti i numeri")
+def _statistica_benchmark():
+    from strumenti.benchmark import riassumi
+    from strumenti.statistica import (intervallo_wilson, limite_superiore_poisson,
+                                      mcnemar_esatto)
+
+    # i valori della baseline: 19 incendi su 30 e zero falsi in 19,7 ore
+    basso, alto = intervallo_wilson(19, 30)
+    assert round(basso, 3) == 0.455 and round(alto, 3) == 0.781, (basso, alto)
+    assert round(limite_superiore_poisson(0, 19.67 / 24), 2) == 3.66, (
+        "zero falsi in 19,7 ore sono compatibili con fino a 3,66 falsi al giorno")
+    assert mcnemar_esatto(0, 5) > 0.05 > mcnemar_esatto(0, 6), (
+        "servono almeno sei sequenze discordanti tutte nello stesso verso per p<0,05")
+    assert mcnemar_esatto(2, 2) == 1.0
+
+    righe = [{"sequenza": f"s{i}", "ignizione": "40", "ritardo_minuti": "10",
+              "minuti_negativi": "40", "allerte_premature": "0", "secondi_calcolo": "1"}
+             for i in range(3)]
+    righe.append({"sequenza": "mancata", "ignizione": "40", "ritardo_minuti": "",
+                  "minuti_negativi": "40", "allerte_premature": "0", "secondi_calcolo": "1"})
+    s = riassumi(righe)
+    assert s["ritardo_medio"] == 10 and s["ritardo_censurato_medio"] == 17.5, (
+        f"{s}: la media dei soli rilevati nasconde l'incendio perso")
+    assert s["rilevati_ic95"][1] < 100 and s["falsi_al_giorno_massimo_95"] > 0
+
+
 @prova("controllo esterno: un segnale ogni 5 minuti, /fail se la sorveglianza è degradata")
 def _controllo_esterno():
     import logging
