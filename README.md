@@ -355,7 +355,10 @@ immagine su disco, come gli altri.
 
 I pesi provengono da [Pyronear](https://pyronear.org), associazione francese
 che gestisce una rete di telecamere antincendio insieme ai vigili del fuoco
-(SDIS). Licenza Apache-2.0.
+(SDIS). I pesi usati da VESTA (`yolo11s_rapid-raccoon_v8.1.0`) sono rilasciati
+con licenza **AGPL-3.0**: la scheda del modello su Hugging Face lo dichiara
+perché sono addestrati con Ultralytics a partire dai suoi pesi (verificato il
+01/11/2026). Il dataset `pyro-sdis` resta Apache-2.0.
 
 Il modello è addestrato su fumo ripreso da **torri di avvistamento**: telecamera
 fissa, pennacchio lontano, incendio agli inizi. È lo stesso caso d'uso di VESTA.
@@ -653,7 +656,9 @@ lascia all'utente il salvataggio.
 ## Licenze
 
 Codice di VESTA: uso libero.
-Pesi e dataset Pyronear: Apache-2.0.
+Pesi Pyronear usati da VESTA: **AGPL-3.0** (scheda del modello
+`pyronear/yolo11s_rapid-raccoon_v8.1.0`, verificata il 01/11/2026).
+Dataset `pyro-sdis`: Apache-2.0.
 OpenCV: BSD. ONNX Runtime: MIT. **PySide6/Qt: LGPL-3.0.**
 
 La LGPL si applica dalla 2.0.5, da quando l'interfaccia usa Qt. È un copyleft
@@ -663,8 +668,11 @@ restano file separati accanto all'eseguibile.
 
 **Ultralytics usa invece la AGPL-3.0**, un copyleft forte che si estende anche a
 chi offre il programma in rete, ed è uno dei motivi per cui è stato rimosso
-insieme al supporto GPU. Se VESTA passasse a un'altra sezione VAB, l'unico
-obbligo di licenza sarebbe quello di Qt, già soddisfatto.
+insieme al supporto GPU. Il codice di Ultralytics non è più in VESTA, ma i pesi
+Pyronear sì, e portano la stessa AGPL-3.0: il programma di installazione li
+contiene, quindi chi lo distribuisce, per esempio a un'altra sezione VAB, deve
+rispettare anche quella licenza oltre alla LGPL di Qt. Quali obblighi ne derivino
+in pratica va verificato prima di distribuire il pacchetto fuori dalla VAB sez. C.M.
 
 ---
 
