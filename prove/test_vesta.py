@@ -398,7 +398,8 @@ def _riproduzione_usa_i_parametri():
                       "risoluzione_inferenza", "soglia_inferenza", "soglia_iou",
                       "analisi_a_tasselli", "lato_tassello", "larghezza_analisi"):
             continue  # riguardano il rilevatore, costruito fuori da riproduci()
-        assert f"config.{chiave}" in sorgente, (
+        # le opzioni della telecamera stanno in config.telecamere[0], non in config
+        assert f"config.{chiave}" in sorgente or f"config.telecamere[0].{chiave}" in sorgente, (
             f"'{chiave}' finisce nel file dei parametri accanto al CSV ma "
             f"riproduci() non lo applica: la misura dichiara qualcosa che non ha fatto")
 
@@ -2293,6 +2294,45 @@ def _bianco_e_nero_non_e_normale():
         assert "nessuna allerta" not in senza_veto.descrizione, (
             f"con modo_verifica={modo} la barra dice che nessuna allerta può partire, "
             f"ma il motore la invia: {senza_veto.descrizione}")
+
+
+@prova("verifica disattivata: con il buio le allerte si sospendono solo dove l'opzione è attiva")
+def _allerte_sospese_al_buio():
+    from datetime import datetime, timedelta
+    from vesta.config import Telecamera
+    from vesta.nativa.stato import stato_operativo
+    from vesta.temporale import LUMINOSITA_BUIO
+
+    def stati(luminosita, sospendi):
+        pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=0, statico=True,
+                                                          modo="disattivata", k=3)
+        pipe.sospendi_al_buio = sospendi
+        frame[:] = luminosita
+        t0 = datetime(2026, 9, 27, 20, 30)
+        return [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True)) for i in range(6)]
+
+    notte, giorno = int(LUMINOSITA_BUIO) - 20, int(LUMINOSITA_BUIO) + 30
+    sospese = stati(notte, True)
+    assert not any(e["allerta"] for e in sospese), (
+        f"di notte con l'opzione attiva è partita un'allerta: {[e['stato'] for e in sospese]}")
+    assert "allerta_sospesa_buio" in [e["stato"] for e in sospese], (
+        "l'allerta sospesa non compare nello storico: una luce che la conferma ogni notte "
+        "diventerebbe invisibile")
+    assert any(e["allerta"] for e in stati(giorno, True)), (
+        "di giorno l'opzione ha sospeso un'allerta: deve valere solo con il buio")
+    assert any(e["allerta"] for e in stati(notte, False)), (
+        "senza l'opzione la notte sospende le allerte: le altre telecamere perderebbero "
+        "la sorveglianza notturna")
+
+    assert Telecamera().allerte_sospese_al_buio is False, "l'opzione deve essere spenta per chi non la sceglie"
+    assert Telecamera.da_dizionario({"nome": "x"}).allerte_sospese_al_buio is False, (
+        "un config.json scritto prima di questa opzione deve caricarla spenta")
+
+    base = {"attivo": True, "intervallo_secondi": 60, "secondi_senza_ciclo": 5, "soglie": {}}
+    barra = stato_operativo({**base, "ultimo_evento": sospese[-1]})
+    assert barra.titolo == "BUIO" and "sospes" in barra.descrizione, (
+        f"la barra mostra {barra.titolo}: chi guarda deve sapere che di notte nessuna "
+        f"allerta parte")
 
 
 @prova("memoria: il riferimento si misura a buffer pieni, non all'avvio")

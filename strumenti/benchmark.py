@@ -46,6 +46,7 @@ def parametri(config) -> dict:
     # larghezza cambia quanti incendi conferma la verifica temporale: va registrato
     # il valore effettivo, non lo 0 della config
     fuori["larghezza_analisi"] = config.larghezza_analisi_effettiva()
+    fuori["allerte_sospese_al_buio"] = config.telecamere[0].allerte_sospese_al_buio
     return fuori
 
 

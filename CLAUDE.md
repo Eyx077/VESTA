@@ -27,7 +27,7 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `92 superate, 0 fallite, 1 saltate`.
+- riferimento attuale: `93 superate, 0 fallite, 1 saltate`.
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -258,6 +258,16 @@ un incendio e 2,6 minuti di ritardo per quattro falsi allarmi in meno. Chi
 riporta questi valori nei documenti non deve scrivere che la verifica
 "tratteneva incendi": cinque dei nove recuperati guadagnano falsi allarmi sulla
 stessa sequenza.
+
+**Con `disattivata`, di notte partono allerte sulle luci.** Due notti su
+Montalbano (settembre 2026): due allerte false su luci isolate di 20 pixel, che
+`_immobile()` non riconosce perché il riquadro del rilevatore cambia di qualche
+pixel a ogni minuto (IoU 0,42-0,94). L'opzione per telecamera
+`allerte_sospese_al_buio` le sospende sotto `LUMINOSITA_BUIO` (45): l'esito
+diventa `allerta_sospesa_buio`, registrato e senza notifica, e la barra mostra
+BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
+crepuscolo (28 su 30 diventano 26). È spenta per ogni telecamera che non la
+sceglie; i numeri sono in `docs/FIREWEB.md`. Una prova lo verifica.
 
 **Una sorgente sconosciuta non può sollevare `SystemExit`.** `SystemExit` è una
 `BaseException`: sfugge agli `except Exception` del supervisore, e una sola

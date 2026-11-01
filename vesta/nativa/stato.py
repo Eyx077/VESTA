@@ -123,6 +123,16 @@ def stato_operativo(s: Dict[str, Any]) -> StatoOperativo:
         return StatoOperativo("allerta", "ALLERTA",
                               f"fumo confermato {dove}. Controllare l'immagine prima di decidere.")
 
+    if e.get("allerte_sospese_al_buio"):
+        if e.get("stato") == "allerta_sospesa_buio":
+            return StatoOperativo("osservazione", "BUIO",
+                                  "rilevamento confermato dalla persistenza, ma con il buio "
+                                  "le allerte di questa telecamera sono sospese: è registrato "
+                                  "nello storico e nessuna notifica è partita.")
+        return StatoOperativo("osservazione", "BUIO",
+                              "allerte automatiche sospese fino a quando torna la luce: "
+                              "l'analisi prosegue e i rilevamenti restano nello storico.")
+
     # la verifica temporale riconosce il fumo da un calo di saturazione: su
     # un'immagine in bianco e nero non ne rileva mai, e la barra di stato
     # mostrerebbe NORMALE su una telecamera che non può generare nessuna allerta
@@ -188,6 +198,7 @@ ETICHETTE_EVENTO = {
     "in_osservazione":      ("in osservazione", "osservazione"),
     "zona_esclusa":         ("zona esclusa", "scartato"),
     "notifica_sospesa":     ("notifica sospesa", "sospeso"),
+    "allerta_sospesa_buio": ("allerta sospesa con il buio", "sospeso"),
     "telecamera_offline":   ("telecamera non raggiungibile", "guasto"),
     "avviso_watchdog":      ("AVVISO TECNICO", "guasto"),
     "rapporto_giornaliero": ("rapporto giornaliero", "sospeso"),

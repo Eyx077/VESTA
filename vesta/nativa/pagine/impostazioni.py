@@ -275,6 +275,11 @@ class PaginaImpostazioni(QWidget):
         self._riga(g, "Sorgente", self._t_sorgente)
         self._t_attiva = QCheckBox("attiva")
         g.layout().addWidget(self._t_attiva)
+        self._t_buio = QCheckBox("sospendi le allerte con il buio")
+        self._t_buio.setToolTip("Di notte l'analisi prosegue ma nessuna allerta parte. "
+                                "Serve a una telecamera senza verifica temporale, dove "
+                                "le luci ferme generano allerte false.")
+        g.layout().addWidget(self._t_buio)
         self._t_campo_visivo = QDoubleSpinBox()
         self._t_campo_visivo.setDecimals(2)
         self._t_campo_visivo.setSingleStep(1.0)
@@ -317,6 +322,7 @@ class PaginaImpostazioni(QWidget):
         voce = self._telecamere[self._indice_telecamera]
         voce["sorgente"] = self._t_sorgente.text()
         voce["attiva"] = self._t_attiva.isChecked()
+        voce["allerte_sospese_al_buio"] = self._t_buio.isChecked()
         voce["campo_visivo_gradi"] = self._t_campo_visivo.value()
         voce["azimut_centro"] = self._t_azimut.value()
         lat, lon, errore = _leggi_coordinate(self._t_coordinate.text())
@@ -334,6 +340,7 @@ class PaginaImpostazioni(QWidget):
         voce = self._telecamere[indice] if 0 <= indice < len(self._telecamere) else {}
         self._t_sorgente.setText(str(voce.get("sorgente") or ""))
         self._t_attiva.setChecked(bool(voce.get("attiva", True)))
+        self._t_buio.setChecked(bool(voce.get("allerte_sospese_al_buio", False)))
         self._t_campo_visivo.setValue(float(voce.get("campo_visivo_gradi") or 0.0))
         self._t_azimut.setValue(float(voce.get("azimut_centro") or 0.0))
         lat, lon = voce.get("latitudine"), voce.get("longitudine")

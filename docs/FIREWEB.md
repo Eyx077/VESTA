@@ -341,7 +341,7 @@ di cui circa un'ora di luce. Misura in `misure/montalbano_147_20260927.csv`.
 false per notte.** Il 22/09 a −153,21° non ne aveva date, ma la causa è la
 stessa: il criterio di `_immobile()` non riconosce le luci piccole.
 
-### Due correzioni misurate, nessuna adottata
+### Due correzioni misurate, adottata la sospensione col buio
 
 Misurate riproducendo dalla cache, con uno script fuori dal repository che
 sostituisce `_immobile()` in memoria o filtra le allerte a valle. La variante
@@ -378,9 +378,15 @@ Cosa costano:
   lì sono quasi tutti di giorno; su Montalbano li toglie tutti. Sotto 30 perde
   solo `rm-e`, ma la notte di Montalbano arriva a 29 e il margine non c'è.
 
-La scelta è dell'utente. Ogni opzione, se adottata, va scritta nel codice con la
-sua prova e rimisurata con il benchmark: i numeri di questa tabella vengono da
-uno script di misura, non dal codice che gira sulla postazione.
+**Decisione del 01/11/2026: la sospensione col buio**, solo per Montalbano. È
+l'opzione per telecamera `allerte_sospese_al_buio` (Impostazioni, Telecamere,
+"sospendi le allerte con il buio"), spenta per tutte le altre. Con luminosità
+media sotto `LUMINOSITA_BUIO` (45, `temporale.py`) l'analisi prosegue, ma una
+conferma della persistenza diventa `allerta_sospesa_buio`: lo storico la
+registra con l'immagine, nessuna notifica parte, e la barra di stato mostra
+BUIO. Il prezzo è che di notte Montalbano non dà allerte automatiche. La
+tolleranza sui bordi resta non adottata: cambia tutte le telecamere e servono
+prima i dati diurni.
 
 ### Fase 3: taratura sui fotogrammi raccolti
 

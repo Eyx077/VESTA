@@ -337,6 +337,7 @@ class MotoreTelecamera:
             campo_visivo_gradi=self.telecamera.campo_visivo_gradi,
             azimut_centro=self.telecamera.azimut_centro,
             larghezza_analisi=self.config.larghezza_analisi_effettiva(),
+            sospendi_al_buio=self.telecamera.allerte_sospese_al_buio,
         )
         log.info("motore pronto [%s]: tasselli=%s analisi=%dpx sorgente=%s",
                  self.telecamera.nome, self.config.analisi_a_tasselli,
@@ -465,7 +466,8 @@ class MotoreTelecamera:
 
         immagine = None
         if (esito["stato"] in {"allerta", "allerta_per_scadenza",
-                               "allerta_senza_verifica", "in_pausa"}
+                               "allerta_senza_verifica", "in_pausa",
+                               "allerta_sospesa_buio"}
                 or self._salva_foto_scarto_se_dovuta(esito, adesso)):
             immagine = self._salva_immagine(frame, esito, adesso)
             esito["immagine"] = immagine

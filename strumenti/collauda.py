@@ -72,6 +72,7 @@ def riproduci(cartella: Path, rilevatore, config: Config, cache=None) -> List[di
         campo_visivo_gradi=config.telecamere[0].campo_visivo_gradi,
         azimut_centro=config.telecamere[0].azimut_centro,
         larghezza_analisi=config.larghezza_analisi_effettiva(),
+        sospendi_al_buio=config.telecamere[0].allerte_sospese_al_buio,
     )
     file = _immagini(cartella)
     esiti = []

@@ -350,6 +350,7 @@ class Telecamera:
     latitudine: Optional[float] = None
     longitudine: Optional[float] = None
     zone_escluse: List[List[List[float]]] = field(default_factory=list)
+    allerte_sospese_al_buio: bool = False
 
     def posizione(self) -> Optional[Tuple[float, float]]:
         if self.latitudine is None or self.longitudine is None:

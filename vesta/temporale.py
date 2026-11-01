@@ -35,6 +35,11 @@ APERTURA_MASCHERA = 3
 # un'immagine monocromatica (infrarosso, sensore in bianco e nero) la maschera
 # resta vuota per sempre
 SATURAZIONE_MINIMA_COLORE = 8.0
+# luminosità media sotto la quale una telecamera con allerte_sospese_al_buio non
+# genera allerte. Misurata su Montalbano il 22 e il 27/09/2026: di notte 16-30,
+# al pomeriggio 59-80. Su FIgLib, con la verifica disattivata, costa l'unico
+# incendio notturno e uno al crepuscolo (28 incendi su 30 diventano 26)
+LUMINOSITA_BUIO = 45.0
 AREA_MINIMA_FRAZIONE = 0.004
 SOVRAPPOSIZIONE_IMMOBILE = 0.92
 VARIANZA_LAPLACIANO_RIFERIMENTO = 180.0
@@ -569,6 +574,7 @@ class PipelineTemporale:
         larghezza_analisi: int = 960,
         scadenza_verifica: int = SCADENZA_VERIFICA,
         modo_verifica: str = "richiesta",
+        sospendi_al_buio: bool = False,
     ) -> None:
         self.buffer = BufferTemporale(capacita=finestra_minuti, larghezza_analisi=larghezza_analisi)
         self.campo_visivo_gradi = campo_visivo_gradi
@@ -582,9 +588,22 @@ class PipelineTemporale:
         self._conferme_consecutive = 0
         self.zone_escluse = zone_escluse or ZoneEscluse()
         self.monocromatica = False
+        self.sospendi_al_buio = sospendi_al_buio
+        self.al_buio = False
 
     def elabora(self, istante: datetime, frame: "np.ndarray", risultato_rilevatore: Any = None) -> Dict[str, Any]:
         campione = self.buffer.aggiungi(istante, frame, risultato_rilevatore, self.soglia_rilevamento)
+        self.al_buio = float(np.mean(campione.frame)) < LUMINOSITA_BUIO
+        esito = self._decidi(campione, frame)
+        # l'analisi prosegue e lo storico registra la conferma: si sospende solo
+        # la notifica. Senza verifica temporale, di notte il rilevatore vede
+        # soprattutto luci ferme che _immobile() non riconosce sotto i 30 pixel
+        if esito["allerta"] and esito["allerte_sospese_al_buio"]:
+            esito["stato"] = "allerta_sospesa_buio"
+            esito["allerta"] = False
+        return esito
+
+    def _decidi(self, campione: Campione, frame: "np.ndarray") -> Dict[str, Any]:
         self.monocromatica = immagine_monocromatica(campione.frame)
         forma = frame.shape
 
@@ -666,6 +685,7 @@ class PipelineTemporale:
             "verifica_concorde": verifica_concorde,
             "conferme_consecutive": self._conferme_consecutive,
             "monocromatica": self.monocromatica,
+            "allerte_sospese_al_buio": self.sospendi_al_buio and self.al_buio,
             "minuti_persistenza": persistenza.minuti_dal_primo if persistenza else 0.0,
             "forma": tuple(forma_piena[:2]),
         }
