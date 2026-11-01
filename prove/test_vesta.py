@@ -958,6 +958,43 @@ def _accesso_automatico_configurazione():
     assert not any(segreta in t for t in testi), "la password compare in un testo o nel registro"
 
 
+@prova("più telecamere: verifica temporale e intervallo si scelgono per telecamera")
+def _parametri_per_telecamera():
+    from vesta.config import Config, Telecamera
+    from vesta.motore import MotoreTelecamera
+
+    sede = Telecamera(nome="Sede", sorgente="sintetica")
+    montalbano = Telecamera(nome="Montalbano", sorgente="sintetica",
+                            modo_verifica="disattivata", intervallo_secondi=120)
+    c = Config(telecamere=[sede, montalbano], modo_verifica="richiesta", persistenza_k=3,
+               persistenza_n=14)
+    assert c.modo_verifica_di(sede) == "richiesta" and c.intervallo_di(sede) == 60
+    assert c.modo_verifica_di(montalbano) == "disattivata" and c.intervallo_di(montalbano) == 120
+    assert not c.errori(), c.errori()
+
+    rilevatore = type("R", (), {"nome": "finto", "simulato": True,
+                                "analizza": lambda self, frame: None})()
+    pipeline = {}
+    for t in (sede, montalbano):
+        m = MotoreTelecamera(c, t, rilevatore=rilevatore)
+        m.prepara()
+        pipeline[t.nome] = (m.pipeline.modo_verifica, m.istantanea()["intervallo_secondi"])
+    assert pipeline == {"Sede": ("richiesta", 60), "Montalbano": ("disattivata", 120)}, (
+        f"{pipeline}: spegnere la verifica su Montalbano l'ha cambiata anche sulla sede")
+
+    # un config.json scritto prima resta identico: nessun valore proprio
+    vecchia = Telecamera.da_dizionario({"nome": "x", "sorgente": "0"})
+    assert vecchia.modo_verifica is None and vecchia.intervallo_secondi is None
+    # il vincolo K>=3 vale anche quando la verifica è spenta su una sola telecamera
+    fragile = Config(telecamere=[sede, montalbano], persistenza_k=2)
+    assert any("Montalbano" in e and "3 rilevamenti" in e for e in fragile.errori()), (
+        fragile.errori())
+    sbagliata = Config(telecamere=[Telecamera(nome="y", modo_verifica="spenta")])
+    assert any("non è un valore valido" in e for e in sbagliata.errori()), sbagliata.errori()
+    avvisi = " ".join(c.avvertenze())
+    assert "Montalbano" in avvisi and "Sede" not in avvisi, avvisi
+
+
 @prova("controllo esterno: un segnale ogni 5 minuti, /fail se la sorveglianza è degradata")
 def _controllo_esterno():
     import logging

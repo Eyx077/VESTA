@@ -67,7 +67,7 @@ def riproduci(cartella: Path, rilevatore, config: Config, cache=None) -> List[di
         # modulo, e i parametri salvati accanto al CSV dichiaravano una misura
         # che non era stata fatta
         scadenza_verifica=config.scadenza_verifica,
-        modo_verifica=config.modo_verifica,
+        modo_verifica=config.modo_verifica_di(config.telecamere[0]),
         zone_escluse=ZoneEscluse(config.telecamere[0].zone_escluse),
         campo_visivo_gradi=config.telecamere[0].campo_visivo_gradi,
         azimut_centro=config.telecamere[0].azimut_centro,

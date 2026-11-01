@@ -47,6 +47,10 @@ def parametri(config) -> dict:
     # il valore effettivo, non lo 0 della config
     fuori["larghezza_analisi"] = config.larghezza_analisi_effettiva()
     fuori["allerte_sospese_al_buio"] = config.telecamere[0].allerte_sospese_al_buio
+    # la riproduzione usa la prima telecamera: se ha valori propri, il file dei
+    # parametri deve dire quelli e non i valori generali
+    fuori["modo_verifica"] = config.modo_verifica_di(config.telecamere[0])
+    fuori["intervallo_secondi"] = config.intervallo_di(config.telecamere[0])
     return fuori
 
 

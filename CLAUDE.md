@@ -27,8 +27,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `100 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`96 superate,
+- riferimento attuale su Windows: `101 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`97 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -304,6 +304,16 @@ diventa `allerta_sospesa_buio`, registrato e senza notifica, e la barra mostra
 BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
 crepuscolo (28 su 30 diventano 26). È spenta per ogni telecamera che non la
 sceglie; i numeri sono in `docs/FIREWEB.md`. Una prova lo verifica.
+
+**Verifica temporale e intervallo si scelgono per telecamera.** `Telecamera`
+ha `modo_verifica` e `intervallo_secondi` opzionali: `None` vuol dire il valore
+generale di `Config`, quindi un `config.json` precedente non cambia. Chi legge
+questi due valori passa da `Config.modo_verifica_di(telecamera)` e
+`Config.intervallo_di(telecamera)`, mai dal campo generale: il motore, la barra di
+stato, `riproduci()` e il file dei parametri del benchmark lo fanno già.
+`Config.errori()` applica il vincolo K>=3 anche quando la verifica è spenta su una
+sola telecamera. Una prova avvia due motori con valori diversi e controlla che
+non si influenzino.
 
 **Una sorgente sconosciuta non può sollevare `SystemExit`.** `SystemExit` è una
 `BaseException`: sfugge agli `except Exception` del supervisore, e una sola

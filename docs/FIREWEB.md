@@ -231,11 +231,11 @@ secondo è fragile proprio qui: `_immobile()` chiede un IoU di almeno 0,92, e su
 riquadro di 40 pixel basta un pixel di spostamento in diagonale per scendere a
 0,906. Va misurato sui fotogrammi veri prima di fidarsi.
 
-`modo_verifica` e `intervallo_secondi` sono **globali**. Con una telecamera sola va
-bene; quando la postazione avrà anche la telecamera della sezione dovranno
-diventare campi di `Telecamera` (e di `CHIAVI_RIAVVIO`), altrimenti spegnere la
-verifica su Montalbano la spegnerebbe anche lì. Non l'ho fatto adesso perché
-richiede una migrazione di `config.json` per un caso che ancora non esiste.
+Dal 01/11/2026 `modo_verifica` e `intervallo_secondi` **si scelgono per
+telecamera** (Impostazioni, Telecamere): su Montalbano la verifica disattivata,
+sulla telecamera della sezione quella richiesta. Una telecamera senza valori
+propri usa quelli generali, quindi un `config.json` scritto prima non cambia
+comportamento e non serve una migrazione.
 
 Sei prove senza rete coprono l'instradamento, il ritaglio con il giro degli
 angoli attorno a ±180°, la previsione del giro, l'immagine scritta a metà, lo

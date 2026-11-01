@@ -387,6 +387,11 @@ class Telecamera:
     longitudine: Optional[float] = None
     zone_escluse: List[List[List[float]]] = field(default_factory=list)
     allerte_sospese_al_buio: bool = False
+    # None vale "come l'impostazione generale": un config.json scritto prima
+    # resta identico, e su una postazione con due telecamere spegnere la verifica
+    # su un preset FireWeb non la spegne anche sulla telecamera della sede
+    modo_verifica: Optional[str] = None
+    intervallo_secondi: Optional[int] = None
 
     def posizione(self) -> Optional[Tuple[float, float]]:
         if self.latitudine is None or self.longitudine is None:
@@ -536,25 +541,36 @@ class Config:
             e.append(f"Richiesti {self.persistenza_k} rilevamenti entro "
                      f"{self.persistenza_n} minuti: la finestra è più corta del "
                      f"numero di conferme e nessuna allerta può scattare.")
-        minuti_necessari = (self.persistenza_k - 1) * self.intervallo_secondi / 60.0
-        if minuti_necessari > self.persistenza_n:
-            e.append(f"Con un fotogramma ogni {self.intervallo_secondi} secondi servono "
-                     f"{minuti_necessari:.0f} minuti per raccogliere "
-                     f"{self.persistenza_k} rilevamenti, ma la finestra è di "
-                     f"{self.persistenza_n}: nessuna allerta può scattare. "
-                     f"Allungare la finestra o ridurre l'intervallo.")
-        if self.modo_verifica not in MODI_VERIFICA:
-            e.append(f"{ETICHETTE['modo_verifica']}: '{self.modo_verifica}' non è un "
-                     f"valore valido ({', '.join(MODI_VERIFICA)}).")
-        # senza la verifica temporale l'unica difesa dal cespuglio è lo scarto
-        # dell'oggetto fermo, che valuta da tre riquadri in su: a K=2 la
-        # persistenza conferma prima, e un riquadro immobile genera un'allerta
-        elif self.modo_verifica != "richiesta" and self.persistenza_k < 3:
-            e.append(f"{ETICHETTE['modo_verifica']} '{self.modo_verifica}' con "
-                     f"{ETICHETTE['persistenza_k'].lower()} a {self.persistenza_k}: "
-                     f"servono almeno 3 rilevamenti, altrimenti lo scarto degli "
-                     f"oggetti fermi non fa in tempo a intervenire e un cespuglio "
-                     f"genera un'allerta.")
+        for t in self.telecamere:
+            v = t.intervallo_secondi
+            minimo, massimo = LIMITI["intervallo_secondi"]
+            if v is not None and not (minimo <= v <= massimo):
+                e.append(f"{t.nome}: {ETICHETTE['intervallo_secondi'].lower()} {v} è "
+                         f"fuori dall'intervallo {minimo}-{massimo}.")
+        for intervallo in sorted({self.intervallo_di(t) for t in self.telecamere}
+                                 | {self.intervallo_secondi}):
+            minuti_necessari = (self.persistenza_k - 1) * intervallo / 60.0
+            if minuti_necessari > self.persistenza_n:
+                e.append(f"Con un fotogramma ogni {intervallo} secondi servono "
+                         f"{minuti_necessari:.0f} minuti per raccogliere "
+                         f"{self.persistenza_k} rilevamenti, ma la finestra è di "
+                         f"{self.persistenza_n}: nessuna allerta può scattare. "
+                         f"Allungare la finestra o ridurre l'intervallo.")
+        modi = [("", self.modo_verifica)] + [(f"{t.nome}: ", t.modo_verifica)
+                                             for t in self.telecamere if t.modo_verifica]
+        for prefisso, modo in modi:
+            if modo not in MODI_VERIFICA:
+                e.append(f"{prefisso}{ETICHETTE['modo_verifica']}: '{modo}' non è un "
+                         f"valore valido ({', '.join(MODI_VERIFICA)}).")
+            # senza la verifica temporale l'unica difesa dal cespuglio è lo scarto
+            # dell'oggetto fermo, che valuta da tre riquadri in su: a K=2 la
+            # persistenza conferma prima, e un riquadro immobile genera un'allerta
+            elif modo != "richiesta" and self.persistenza_k < 3:
+                e.append(f"{prefisso}{ETICHETTE['modo_verifica']} '{modo}' con "
+                         f"{ETICHETTE['persistenza_k'].lower()} a {self.persistenza_k}: "
+                         f"servono almeno 3 rilevamenti, altrimenti lo scarto degli "
+                         f"oggetti fermi non fa in tempo a intervenire e un cespuglio "
+                         f"genera un'allerta.")
         e += self._errori_telecamere()
         return e
 
@@ -618,16 +634,22 @@ class Config:
         if self.pausa_allerte_minuti == 0:
             a.append("Pausa dopo l'allerta a zero: lo stesso incendio genera una "
                      "notifica al minuto finché resta visibile.")
-        if self.modo_verifica == "disattivata":
-            a.append("Verifica temporale disattivata: l'allerta parte appena la "
+        def dove(modo: str) -> str:
+            nomi = [t.nome for t in self.telecamere if self.modo_verifica_di(t) == modo]
+            if len(nomi) == len(self.telecamere):
+                return ""
+            return f" (telecamere: {', '.join(nomi)})"
+        modi = {self.modo_verifica_di(t) for t in self.telecamere} or {self.modo_verifica}
+        if "disattivata" in modi:
+            a.append(f"Verifica temporale disattivata{dove('disattivata')}: l'allerta parte appena la "
                      "persistenza conferma. Restano il filtro K di N e lo scarto "
                      "degli oggetti fermi, non il controllo che la regione cresca "
                      "e salga. Da usare solo dove la verifica non può funzionare, "
                      "e con i falsi allarmi misurati sulle immagini della "
                      "postazione.")
-        elif self.modo_verifica == "scadenza_anche_statico":
-            a.append("La scadenza della verifica temporale vale anche quando la "
-                     "verifica non rileva variazioni: un cespuglio o un tetto "
+        if "scadenza_anche_statico" in modi:
+            a.append(f"La scadenza della verifica temporale{dove('scadenza_anche_statico')} "
+                     "vale anche quando la verifica non rileva variazioni: un cespuglio o un tetto "
                      "confermati dalla persistenza generano un'allerta dopo "
                      f"{self.scadenza_verifica} cicli.")
         if not self.analisi_a_tasselli:
@@ -697,6 +719,16 @@ class Config:
         for chiave, valore in nuovi.items():
             setattr(self, chiave, valore)
         return sorted(nuovi)
+
+    def modo_verifica_di(self, telecamera: Optional["Telecamera"]) -> str:
+        if telecamera is not None and telecamera.modo_verifica:
+            return telecamera.modo_verifica
+        return self.modo_verifica
+
+    def intervallo_di(self, telecamera: Optional["Telecamera"]) -> int:
+        if telecamera is not None and telecamera.intervallo_secondi:
+            return int(telecamera.intervallo_secondi)
+        return self.intervallo_secondi
 
     def larghezza_analisi_effettiva(self) -> int:
         return self.larghezza_analisi or larghezza_analisi_consigliata()

@@ -334,7 +334,7 @@ class MotoreTelecamera:
         cfgmod.crea_cartelle()
 
         quale = self._sorgente_dimostrazione or self.telecamera.sorgente
-        self.sorgente = costruisci_sorgente(quale, self.config.intervallo_secondi)
+        self.sorgente = costruisci_sorgente(quale, self.config.intervallo_di(self.telecamera))
         try:
             self.sorgente.apri()
         except Exception as exc:
@@ -351,7 +351,7 @@ class MotoreTelecamera:
             soglia_rilevamento=self.config.soglia_rilevamento,
             soglia_verifica=self.config.soglia_verifica,
             scadenza_verifica=self.config.scadenza_verifica,
-            modo_verifica=self.config.modo_verifica,
+            modo_verifica=self.config.modo_verifica_di(self.telecamera),
             k=self.config.persistenza_k,
             n=self.config.persistenza_n,
             zone_escluse=ZoneEscluse(self.telecamera.zone_escluse),
@@ -434,7 +434,7 @@ class MotoreTelecamera:
             self.memoria_mb = memoria_processo_mb()
 
             if simulato:
-                tempo_virtuale += timedelta(seconds=self.config.intervallo_secondi)
+                tempo_virtuale += timedelta(seconds=self.config.intervallo_di(self.telecamera))
                 self.prossimo_ciclo = tempo_virtuale
                 attesa = 0.35 if not self._evento_stop.is_set() else 0.0
             else:
@@ -445,7 +445,7 @@ class MotoreTelecamera:
             self._evento_ciclo_immediato.clear()
 
     def _secondi_al_prossimo_minuto(self) -> float:
-        intervallo = max(5, int(self.config.intervallo_secondi))
+        intervallo = max(5, int(self.config.intervallo_di(self.telecamera)))
         adesso = time.time()
         return max(1.0, intervallo - (adesso % intervallo))
 
@@ -687,7 +687,7 @@ class MotoreTelecamera:
             "postazione": self.config.postazione,
             "telecamera": self.telecamera.nome,
             "analisi_a_tasselli": self.config.analisi_a_tasselli,
-            "intervallo_secondi": self.config.intervallo_secondi,
+            "intervallo_secondi": self.config.intervallo_di(self.telecamera),
             "larghezza_analisi": self.config.larghezza_analisi_effettiva(),
             "modello": getattr(self.rilevatore, "nome", "?"),
             "simulato": bool(getattr(self.rilevatore, "simulato", False)),
@@ -718,7 +718,7 @@ class MotoreTelecamera:
             "soglie": {
                 "rilevamento": self.config.soglia_rilevamento,
                 "verifica": self.config.soglia_verifica,
-                "modo_verifica": self.config.modo_verifica,
+                "modo_verifica": self.config.modo_verifica_di(self.telecamera),
                 "k": self.config.persistenza_k,
                 "n": self.config.persistenza_n,
                 "pausa_allerte": self.config.pausa_allerte_minuti,
@@ -739,7 +739,7 @@ class MotoreTelecamera:
             self.pipeline.soglia_rilevamento = config.soglia_rilevamento
             self.pipeline.soglia_verifica = config.soglia_verifica
             self.pipeline.scadenza_verifica = config.scadenza_verifica
-            self.pipeline.modo_verifica = config.modo_verifica
+            self.pipeline.modo_verifica = config.modo_verifica_di(self.telecamera)
             self.pipeline.filtro.k = config.persistenza_k
             self.pipeline.filtro.n = config.persistenza_n
             self.pipeline.zone_escluse = ZoneEscluse(self.telecamera.zone_escluse)

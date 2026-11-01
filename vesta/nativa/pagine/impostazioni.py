@@ -280,6 +280,20 @@ class PaginaImpostazioni(QWidget):
                                 "Serve a una telecamera senza verifica temporale, dove "
                                 "le luci ferme generano allerte false.")
         g.layout().addWidget(self._t_buio)
+        # non registrati in self._campi: sono campi della telecamera, letti e
+        # scritti con gli altri in _leggi_campi_telecamera
+        self._t_modo_verifica = QComboBox()
+        for valore, testo in ((None, "come l'impostazione generale"),
+                              ("richiesta", "richiesta"),
+                              ("scadenza_anche_statico", "scade anche senza variazioni"),
+                              ("disattivata", "disattivata")):
+            self._t_modo_verifica.addItem(testo, valore)
+        self._t_modo_verifica.setAccessibleName("Verifica temporale di questa telecamera")
+        self._riga(g, "Verifica temporale di questa telecamera", self._t_modo_verifica)
+        self._t_intervallo = QSpinBox()
+        self._t_intervallo.setRange(0, 999999)
+        self._t_intervallo.setSpecialValueText("come l'impostazione generale")
+        self._riga(g, "Intervallo di questa telecamera (secondi)", self._t_intervallo)
         self._t_campo_visivo = QDoubleSpinBox()
         self._t_campo_visivo.setDecimals(2)
         self._t_campo_visivo.setSingleStep(1.0)
@@ -296,7 +310,10 @@ class PaginaImpostazioni(QWidget):
 
         self._scelta_telecamera.currentIndexChanged.connect(self._cambia_telecamera)
         self._nota(g, "Ogni telecamera ha sorgente, calibrazione e zone escluse "
-                      "proprie; le soglie e il filtro temporale valgono per tutte. "
+                      "proprie, e può avere una verifica temporale e un intervallo "
+                      "diversi da quelli generali: per esempio la verifica "
+                      "disattivata solo su un preset FireWeb. Le soglie e il "
+                      "filtro di persistenza valgono per tutte. "
                       "Le telecamere funzionano in parallelo, una per thread: un "
                       "guasto su una non ferma le altre.\n"
                       "Le coordinate si copiano da una mappa e vengono usate "
@@ -323,6 +340,8 @@ class PaginaImpostazioni(QWidget):
         voce["sorgente"] = self._t_sorgente.text()
         voce["attiva"] = self._t_attiva.isChecked()
         voce["allerte_sospese_al_buio"] = self._t_buio.isChecked()
+        voce["modo_verifica"] = self._t_modo_verifica.currentData()
+        voce["intervallo_secondi"] = self._t_intervallo.value() or None
         voce["campo_visivo_gradi"] = self._t_campo_visivo.value()
         voce["azimut_centro"] = self._t_azimut.value()
         lat, lon, errore = _leggi_coordinate(self._t_coordinate.text())
@@ -341,6 +360,9 @@ class PaginaImpostazioni(QWidget):
         self._t_sorgente.setText(str(voce.get("sorgente") or ""))
         self._t_attiva.setChecked(bool(voce.get("attiva", True)))
         self._t_buio.setChecked(bool(voce.get("allerte_sospese_al_buio", False)))
+        indice = self._t_modo_verifica.findData(voce.get("modo_verifica"))
+        self._t_modo_verifica.setCurrentIndex(max(0, indice))
+        self._t_intervallo.setValue(int(voce.get("intervallo_secondi") or 0))
         self._t_campo_visivo.setValue(float(voce.get("campo_visivo_gradi") or 0.0))
         self._t_azimut.setValue(float(voce.get("azimut_centro") or 0.0))
         lat, lon = voce.get("latitudine"), voce.get("longitudine")
@@ -588,6 +610,10 @@ class PaginaImpostazioni(QWidget):
             else:
                 campo.setMinimum(float(nuovo_min))
                 campo.setMaximum(float(nuovo_max))
+        # il minimo resta 0, il valore che vuol dire "come l'impostazione
+        # generale": un valore fra 1 e il minimo vero lo rifiuta Config.errori()
+        if "intervallo_secondi" in limiti:
+            self._t_intervallo.setMaximum(int(limiti["intervallo_secondi"][1]))
 
     def _salva(self) -> None:
         dati = {}
