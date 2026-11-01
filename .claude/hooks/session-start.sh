@@ -12,7 +12,10 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}"
 
-pip install --break-system-packages --quiet --requirement requisiti.txt
+# 'python3 -m pip' e non 'pip': nell'immagine del cloud pip appartiene a un
+# altro interprete (3.13 contro il 3.11 di python3), e le dipendenze finivano
+# dove VESTA non le cerca
+python3 -m pip install --break-system-packages --quiet --requirement requisiti.txt
 
 # PySide6 importa libEGL anche senza schermo: senza queste librerie cinque prove
 # dell'interfaccia falliscono con ImportError. Senza 'apt-get update' i pacchetti
