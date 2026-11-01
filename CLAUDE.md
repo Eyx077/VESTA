@@ -27,8 +27,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `99 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`95 superate,
+- riferimento attuale su Windows: `100 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`96 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -425,6 +425,15 @@ Dependabot propone gli aggiornamenti di pip e delle azioni, PySide6 escluso dall
 (`PESI_DISPONIBILI` in `config.py`): un repository Hugging Face si aggiorna sul
 posto, e il 27/10/2026 Pyronear ha aggiunto un commit ai pesi in uso. Chi cambia
 pesi aggiorna revisione e sha256 insieme e ripete la baseline.
+
+**Il controllo esterno riceve lo stesso giudizio della barra di stato.**
+`Supervisore._controllo_esterno_se_dovuto()` contatta `url_controllo_esterno` ogni
+`CONTROLLO_ESTERNO_SECONDI` (300) dal thread di manutenzione, con
+`stato_postazione()` sull'istantanea: GUASTO, FERMO o `invio_attivo` spento
+mandano a `/fail`, perché da fuori una sorveglianza che non avvisa vale quanto un
+PC spento. L'URL è un segreto come il token: `dati_mascherati()` lo nasconde, e
+l'errore di rete lo sostituisce con `***` prima del registro. Una prova lo
+verifica.
 
 **Un hook di Claude Code blocca i commit con dati o credenziali**
 (`.claude/hooks/controlla_commit.py`, registrato in `.claude/settings.json`):

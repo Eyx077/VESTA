@@ -44,6 +44,10 @@ COLONNE_RINOMINATE = {
     "punteggio_b": "punteggio_verifica",
     "evidenza": "immagine",
 }
+# il servizio esterno va configurato con un periodo di 5 minuti e un margine di
+# almeno 10: un ciclo FireWeb lento non deve bastare a dichiarare VESTA ferma
+CONTROLLO_ESTERNO_SECONDI = 300
+
 # oltre questo intervallo dall'avvio di Windows l'avvio di VESTA è manuale,
 # non una ripartenza dopo un'interruzione
 RIPARTENZA_ENTRO = timedelta(minutes=15)
@@ -773,6 +777,8 @@ class Supervisore:
         self._evento_stop = threading.Event()
         self._thread_manutenzione: Optional[threading.Thread] = None
         self._ripartenza_controllata = False
+        self._ultimo_controllo_esterno: Optional[float] = None
+        self.esito_controllo_esterno: Optional[str] = None
 
     @property
     def config(self) -> Config:
@@ -883,6 +889,7 @@ class Supervisore:
                 self._pulizia_se_dovuta()
                 self._controllo_memoria_se_dovuto()
                 self._rapporto_giornaliero_se_dovuto(adesso, simulato)
+                self._controllo_esterno_se_dovuto(simulato)
             except Exception:
                 log.exception("manutenzione: operazione non riuscita")
             self._evento_stop.wait(timeout=30.0)
@@ -1011,6 +1018,42 @@ class Supervisore:
         cicli = sum(m.cicli for m in self.motori.values())
         log.info("memoria: %.0f MB (riferimento %.0f MB, in esecuzione da %.1f giorni, "
                  "%d cicli)", self.memoria_mb, self._memoria_riferimento, giorni, cicli)
+
+    def stato_controllo_esterno(self) -> Tuple[bool, str]:
+        from .nativa.stato import stato_postazione
+        op = stato_postazione(self.istantanea())
+        if op.classe in ("guasto", "fermo"):
+            return False, f"{op.titolo}: {op.descrizione}"
+        if not self._config.invio_attivo:
+            return False, "invio delle allerte disattivato: VESTA registra ma non avvisa"
+        return True, f"{op.titolo}: {op.descrizione}"
+
+    def _controllo_esterno_se_dovuto(self, simulato: bool = False) -> None:
+        url = (self._config.url_controllo_esterno or "").strip().rstrip("/")
+        if not url or simulato:
+            return
+        adesso = time.monotonic()
+        if (self._ultimo_controllo_esterno is not None
+                and adesso - self._ultimo_controllo_esterno < CONTROLLO_ESTERNO_SECONDI):
+            return
+        self._ultimo_controllo_esterno = adesso
+        sano, descrizione = self.stato_controllo_esterno()
+        # /fail fa scattare subito l'avviso del servizio: una sorveglianza
+        # degradata (simulata, invio spento, telecamera guasta) si vede da fuori
+        # come un PC spento, senza aspettare il rapporto del giorno dopo
+        destinazione = url if sano else f"{url}/fail"
+        corpo = maschera_credenziali_nel_testo(descrizione)[:1000]
+        try:
+            import requests
+            risposta = requests.post(destinazione, data=corpo.encode("utf-8"), timeout=(5, 10))
+            risposta.raise_for_status()
+            self.esito_controllo_esterno = "inviato" if sano else "segnalato guasto"
+        except Exception as exc:
+            # l'URL contiene la chiave del controllo: non deve finire nel registro
+            testo = str(exc).replace(url, "***")
+            self.esito_controllo_esterno = f"non inviato: {type(exc).__name__}"
+            log.warning("controllo esterno non inviato: %s",
+                        maschera_credenziali_nel_testo(testo))
 
     def _segnala_ripartenza_se_dovuta(self, adesso: datetime) -> None:
         if any(getattr(m.sorgente, "tempo_simulato", False) for m in self.motori.values()):

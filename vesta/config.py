@@ -441,6 +441,9 @@ class Config:
 
     rapporto_giornaliero: bool = True
     ora_rapporto_giornaliero: int = 8
+    # indirizzo di controllo di un servizio esterno (Healthchecks.io): chi lo
+    # conosce può far risultare VESTA viva o guasta, quindi si tratta come il token
+    url_controllo_esterno: str = ""
 
     giorni_conservazione: int = 60
 
@@ -701,6 +704,7 @@ class Config:
     def dati_mascherati(self) -> Dict[str, Any]:
         d = asdict(self)
         d["telegram_token"] = "***" if self.telegram_token else ""
+        d["url_controllo_esterno"] = "***" if self.url_controllo_esterno else ""
         d["telecamere"] = [t.dati_mascherati() for t in self.telecamere]
         d["avvertenze"] = self.avvertenze()
         d["limiti"] = {k: list(v) for k, v in {**LIMITI, **LIMITI_TELECAMERA}.items()}

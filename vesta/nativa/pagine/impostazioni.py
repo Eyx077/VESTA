@@ -467,11 +467,19 @@ class PaginaImpostazioni(QWidget):
         g.layout().addWidget(self._casella(
             "rapporto_giornaliero", "rapporto giornaliero: un messaggio al giorno anche in assenza di eventi"))
         self._riga(g, "Ora del rapporto giornaliero", self._intero("ora_rapporto_giornaliero"))
+        self._riga(g, "Controllo esterno (indirizzo)", self._testo(
+            "url_controllo_esterno", password=True,
+            segnaposto="https://hc-ping.com/… · lascia vuoto per non cambiarlo"))
         self._nota(g, "Il rapporto giornaliero serve a riconoscere un guasto: se NON "
                       "arriva, VESTA è ferma. Senza, il silenzio di un computer "
                       "spento è indistinguibile da mesi di sorveglianza senza eventi. "
                       "Riporta quanti fotogrammi sono stati analizzati nelle ultime "
-                      "24 ore e quante allerte sono state inviate.")
+                      "24 ore e quante allerte sono state inviate.\n"
+                      "Il controllo esterno avvisa invece entro pochi minuti: VESTA "
+                      "contatta ogni 5 minuti un servizio come Healthchecks.io, che "
+                      "scrive al gruppo Telegram se il segnale smette di arrivare "
+                      "(PC spento, rete assente) o se VESTA dichiara la sorveglianza "
+                      "degradata. Sul servizio: periodo 5 minuti, margine 10.")
         return g
 
     def _costruisci_archivio(self) -> QFrame:

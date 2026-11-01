@@ -129,6 +129,16 @@ l'accesso automatico non è pronto, e quando VESTA riparte entro 15 minuti
 dall'avvio di Windows manda un messaggio con l'ora del riavvio e i minuti di
 sorveglianza persi.
 
+**Il controllo esterno.** Il rapporto giornaliero dice che VESTA era ferma solo
+il giorno dopo. In Impostazioni, Notifiche Telegram, si può inserire l'indirizzo
+di un controllo di [Healthchecks.io](https://healthchecks.io) (piano gratuito,
+periodo 5 minuti, margine 10): VESTA lo contatta ogni 5 minuti, e il servizio
+scrive al gruppo Telegram se il segnale smette di arrivare, per un PC spento o
+la rete assente. VESTA contatta l'indirizzo con `/fail` quando la sorveglianza
+è degradata: telecamera guasta, rilevatore simulato o invio delle allerte
+spento. L'indirizzo vale come una password: chi lo conosce può far risultare
+VESTA viva, quindi resta in `config.json` e non compare nel registro.
+
 **`dist\VESTA\`**, la cartella del programma contenuta nel programma di
 installazione. Si può anche copiare su una chiavetta e avviare con `VESTA.exe`
 senza installare. Contiene Python, Qt, OpenCV, ONNX Runtime e i pesi del

@@ -958,6 +958,67 @@ def _accesso_automatico_configurazione():
     assert not any(segreta in t for t in testi), "la password compare in un testo o nel registro"
 
 
+@prova("controllo esterno: un segnale ogni 5 minuti, /fail se la sorveglianza è degradata")
+def _controllo_esterno():
+    import logging
+    import sys as _sys
+    from vesta.config import Config
+    from vesta.motore import CONTROLLO_ESTERNO_SECONDI, Supervisore
+
+    url = "https://hc-ping.com/1f2e3d4c-chiave-segreta"
+    chiamate = []
+
+    class Requests:
+        rotto = False
+
+        @staticmethod
+        def post(destinazione, data=b"", timeout=None):
+            if Requests.rotto:
+                raise OSError(f"connessione rifiutata da {destinazione}")
+            chiamate.append((destinazione, data.decode("utf-8")))
+            return type("R", (), {"raise_for_status": lambda self: None})()
+
+    m = Supervisore.__new__(Supervisore)
+    m._config = Config(url_controllo_esterno=url, invio_attivo=True)
+    m._ultimo_controllo_esterno = None
+    m.istantanea = lambda: {"attivo": True, "intervallo_secondi": 60,
+                            "secondi_senza_ciclo": 5, "soglie": {}}
+    originale = _sys.modules.get("requests")
+    _sys.modules["requests"] = Requests
+    righe_log = []
+
+    class Raccogli(logging.Handler):
+        def emit(self, record):
+            righe_log.append(record.getMessage())
+    raccoglitore = Raccogli()
+    logging.getLogger().addHandler(raccoglitore)
+    try:
+        m._controllo_esterno_se_dovuto()
+        m._controllo_esterno_se_dovuto()
+        assert [c[0] for c in chiamate] == [url], (
+            f"segnali inviati: {chiamate}. Uno solo atteso entro {CONTROLLO_ESTERNO_SECONDI} s")
+
+        m._ultimo_controllo_esterno -= CONTROLLO_ESTERNO_SECONDI
+        m._config.invio_attivo = False
+        m._controllo_esterno_se_dovuto()
+        assert chiamate[-1][0] == url + "/fail", (
+            "con l'invio delle allerte spento il servizio esterno non lo sa: chi "
+            "guarda da fuori crede che la postazione avvisi")
+
+        m._ultimo_controllo_esterno -= CONTROLLO_ESTERNO_SECONDI
+        Requests.rotto = True
+        m._controllo_esterno_se_dovuto()
+    finally:
+        logging.getLogger().removeHandler(raccoglitore)
+        if originale is not None:
+            _sys.modules["requests"] = originale
+        else:
+            _sys.modules.pop("requests", None)
+    assert righe_log and not any("chiave-segreta" in r for r in righe_log), (
+        f"l'indirizzo del controllo esterno è finito nel registro: {righe_log}")
+    assert Config(url_controllo_esterno=url).dati_mascherati()["url_controllo_esterno"] == "***"
+
+
 @prova("riavvio: alla ripartenza dopo un riavvio di Windows parte un solo messaggio")
 def _ripartenza_dopo_riavvio():
     from datetime import datetime, timedelta
