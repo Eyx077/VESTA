@@ -24,15 +24,23 @@ CARTELLA_IMMAGINI = CARTELLA_DATI / "immagini"
 FILE_DB = CARTELLA_DATI / "vesta.db"
 FILE_LOG = CARTELLA_DATI / "vesta.log"
 
+# revisione e sha256 fissano il file misurato: un repository Hugging Face si
+# aggiorna sul posto, e il 27/10/2026 Pyronear ha cambiato la licenza di questi
+# pesi con un nuovo commit. Senza revisione VESTA scaricherebbe pesi diversi da
+# quelli delle misure senza dirlo
 PESI_DISPONIBILI = {
     "rapid-raccoon": {
         "repo": "pyronear/yolo11s_rapid-raccoon_v8.1.0",
+        "revisione": "ca8bc8e730387e131f8ff246f4ed2985831f4ce5",
+        "sha256": "77bb91413277893ff70c2e57df3aad5e6d2cf40d989bea689f6b7b252b705976",
         "onnx": "onnx_cpu.tar.gz",
         "risoluzione_inferenza": 1024,
         "nota": "rilascio stabile più recente, buon equilibrio",
     },
     "sensitive": {
         "repo": "pyronear/yolo11s_sensitive-detector",
+        "revisione": "3df695158beed0a34e2f5a48245773fd9855ddd6",
+        "sha256": "4c9f243705a301abf76ef62803e158c8c47bf932f0c7f942816bef72660a6b40",
         "onnx": "onnx_cpu.tar.gz",
         "risoluzione_inferenza": 1024,
         "nota": "più sensibile, con più falsi positivi: adatto solo con la conferma temporale attiva",
@@ -41,7 +49,7 @@ PESI_DISPONIBILI = {
         "repo": "pyronear/yolo11s_nimble-narwhal_v6.0.0",
         "onnx": "onnx_cpu.tar.gz",
         "risoluzione_inferenza": 1024,
-        "nota": "rilascio precedente, usato come riferimento",
+        "nota": "rilascio precedente; dal 01/11/2026 il repository non è più accessibile",
     },
 }
 PESI_PREDEFINITI = "rapid-raccoon"

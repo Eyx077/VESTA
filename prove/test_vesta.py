@@ -30,6 +30,18 @@ def salta(nome, perche):
     saltate += 1
 
 
+def solo_windows(nome):
+    # schtasks, pythonw e percorsi con la lettera del disco: su Linux queste
+    # prove fallirebbero sempre, e un fallimento atteso nasconde quello vero
+    if os.name == "nt":
+        return prova(nome)
+
+    def decoratore(funzione):
+        salta(nome, "richiede Windows")
+        return funzione
+    return decoratore
+
+
 def prova(nome):
     def decoratore(funzione):
         global superate, fallite
@@ -838,6 +850,23 @@ def _rapporto_giornaliero():
     assert "47" in partiti[-1]["rapporto_giornaliero"], partiti[-1]["rapporto_giornaliero"]
 
 
+@prova("pesi: lo scaricamento è fissato alla revisione misurata e ne controlla lo sha256")
+def _pesi_revisione_fissata():
+    import hashlib
+    from strumenti.scarica import verifica_sha256
+    from vesta.config import PESI_DISPONIBILI, PESI_PREDEFINITI
+
+    voce = PESI_DISPONIBILI[PESI_PREDEFINITI]
+    assert len(voce.get("revisione") or "") == 40 and len(voce.get("sha256") or "") == 64, (
+        "i pesi predefiniti non hanno revisione e sha256: un aggiornamento del repository "
+        "cambierebbe il modello senza che le misure lo sappiano")
+    file = Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"])) / "pesi.tar.gz"
+    file.write_bytes(b"contenuto di prova")
+    giusto = hashlib.sha256(b"contenuto di prova").hexdigest()
+    assert verifica_sha256(file, giusto) is None
+    assert verifica_sha256(file, "0" * 64), "un file diverso da quello atteso è stato accettato"
+
+
 @prova("accesso automatico: lo stato di Windows si legge senza ambiguità")
 def _accesso_automatico_valutazione():
     from vesta.accesso_automatico import valuta
@@ -1005,7 +1034,7 @@ def _registro_maschera_credenziali():
     assert "mario:***@" in mascherata, "l'URL non è stato mascherato, è stato tolto"
 
 
-@prova("cronologia dello sviluppo: registra tutto e non contiene password")
+@solo_windows("cronologia dello sviluppo: registra tutto e non contiene password")
 def _cronologia_sviluppo():
     import json
     from strumenti import cronologia as cr
@@ -1074,7 +1103,7 @@ def _cronologia_sviluppo():
     assert not esterne, f"la pagina chiama {len(esterne)} risorse da internet"
 
 
-@prova("avvio automatico: l'attivita' pianificata è valida e riavvia VESTA se si chiude")
+@solo_windows("avvio automatico: l'attivita' pianificata è valida e riavvia VESTA se si chiude")
 def _avvio_automatico():
     import xml.etree.ElementTree as ET
     from strumenti import avvio_automatico as aa
@@ -2689,7 +2718,7 @@ def _archivio_di_prova(dove: Path, file: dict) -> Path:
     return dove
 
 
-@prova("installatore: non sovrascrive una cartella che non è VESTA")
+@solo_windows("installatore: non sovrascrive una cartella che non è VESTA")
 def _installatore_cartelle():
     from vesta import installatore as inst
 
@@ -2738,7 +2767,7 @@ def _installatore_cartelle():
     assert not (base / "Esterno" / "VESTA").exists(), "resta un'installazione incompleta"
 
 
-@prova("installatore: l'aggiornamento sostituisce l'intero programma")
+@solo_windows("installatore: l'aggiornamento sostituisce l'intero programma")
 def _installatore_aggiorna():
     from vesta import installatore as inst
 

@@ -27,7 +27,9 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `98 superate, 0 fallite, 1 saltate`.
+- riferimento attuale su Windows: `99 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`95 superate,
+  0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -408,9 +410,28 @@ interrompe con un messaggio; i processi si cercano per percorso, perché il
 mutex indica che VESTA è aperta ma non da quale cartella. Tre prove lo
 verificano.
 
-**La CI gira solo su `windows-latest`** (`schtasks`, `pythonw`, `kernel32`,
-`os.replace`). In `setup-python` serve `cache-dependency-path: requisiti.txt`:
-senza, l'azione cerca `requirements.txt` e il job fallisce.
+**La CI gira su `windows-latest` e su `ubuntu-latest`.** Il job Windows prova
+quello che gira sulla postazione (`schtasks`, `pythonw`, `kernel32`,
+`os.replace`) e il pacchetto compilato; il job Linux, con Python 3.11 come le
+sessioni cloud, controlla il codice di uscita, che il crash di PySide6 6.12
+rendeva diverso da zero dopo un conteggio tutto superato. Il job Windows esegue
+anche `ruff --select E9,F63,F7,F82` e `compileall`: errori di sintassi e nomi non
+definiti, non lo stile. In `setup-python` serve `cache-dependency-path:
+requisiti.txt`: senza, l'azione cerca `requirements.txt` e il job fallisce.
+Dependabot propone gli aggiornamenti di pip e delle azioni, PySide6 escluso dalla
+6.12 in su.
+
+**I pesi si scaricano a una revisione fissata e con lo sha256 controllato**
+(`PESI_DISPONIBILI` in `config.py`): un repository Hugging Face si aggiorna sul
+posto, e il 27/10/2026 Pyronear ha aggiunto un commit ai pesi in uso. Chi cambia
+pesi aggiorna revisione e sha256 insieme e ripete la baseline.
+
+**Un hook di Claude Code blocca i commit con dati o credenziali**
+(`.claude/hooks/controlla_commit.py`, registrato in `.claude/settings.json`):
+file di `VESTA-dati`, `config.json`, `.db`, `.onnx`, archivi dei pesi, e righe
+nuove con un token Telegram o una password RTSP diversa dai segnaposto. Guarda
+anche le modifiche non ancora aggiunte, perché scatta prima di un `git add` nella
+stessa riga. `prove/` è escluso: contiene credenziali finte di proposito.
 
 **Nomi di dati persistenti rinominati.** Chiavi di `config.json`
 (`CHIAVI_RINOMINATE`, `CHIAVI_TELECAMERA_RINOMINATE`), colonne e stati dello
