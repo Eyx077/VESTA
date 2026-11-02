@@ -13,6 +13,7 @@ from pathlib import Path
 # VESTA_DATI si legge all'import di vesta.config: va impostata prima, altrimenti
 # storico e immagini della raccolta finiscono nella cartella dati della postazione
 DATI = Path(os.environ["DATI"]).resolve()
+DATI_SVILUPPO = Path(os.environ.get("VESTA_DATI") or Path.home() / "VESTA-dati")
 os.environ["VESTA_DATI"] = str(DATI)
 RADICE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(RADICE))
@@ -35,7 +36,7 @@ FOTOGRAMMI = DATI / "fotogrammi"
 def _pesi() -> str:
     if os.environ.get("PESI"):
         return os.environ["PESI"]
-    trovati = sorted((Path.home() / "VESTA-dati" / "pesi").glob("**/*.onnx"))
+    trovati = sorted((DATI_SVILUPPO / "pesi").glob("**/*.onnx"))
     return str(trovati[0]) if trovati else ""
 
 

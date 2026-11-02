@@ -2733,6 +2733,63 @@ def _tasselli_spenti():
         "un config.json precedente ha i tasselli scritti attivi: chi lo usa deve saperlo")
 
 
+def _bash_degli_hook():
+    import shutil
+    # su Windows Claude Code esegue gli hook con Git Bash: la bash di System32 è
+    # quella di WSL, che senza una distribuzione installata non parte
+    if os.name == "nt":
+        git_bash = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
+        return str(git_bash) if git_bash.exists() else None
+    return shutil.which("bash")
+
+
+def con_bash(nome):
+    if _bash_degli_hook():
+        return prova(nome)
+
+    def decoratore(funzione):
+        salta(nome, "richiede bash (su Windows Git Bash)")
+        return funzione
+    return decoratore
+
+
+@con_bash("hook dei commit: blocca un token anche dove python3 non esiste")
+def _hook_commit_portabile():
+    import json
+    import subprocess
+    bash = _bash_degli_hook()
+    lanciatore = str(RADICE / ".claude" / "hooks" / "controlla_commit.sh")
+    cartella = Path(tempfile.mkdtemp(prefix="vesta-hook-"))
+
+    def git(*argomenti):
+        subprocess.run(["git", "-c", "user.name=prova", "-c", "user.email=prova@prova",
+                        *argomenti], cwd=cartella, check=True, capture_output=True)
+
+    def hook(comando, ambiente=None):
+        r = subprocess.run([bash, lanciatore], cwd=cartella, capture_output=True,
+                           input=json.dumps({"tool_input": {"command": comando}}),
+                           text=True, encoding="utf-8", errors="replace", env=ambiente)
+        return r.returncode, r.stderr
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "inizio")
+    (cartella / "impostazioni.txt").write_text("token " + "123456789:" + "A" * 35 + "\n")
+    codice, errore = hook("git add -A && git commit -m prova")
+    assert codice == 2 and "token Telegram" in errore, (
+        f"il commit di un token passa: uscita {codice}, {errore!r}. Su Windows "
+        f"l'hook non parte se il lanciatore non trova un interprete funzionante")
+    assert hook("git status")[0] == 0, "l'hook blocca un comando che non è un commit"
+    (cartella / "impostazioni.txt").unlink()
+    assert hook("git commit -m prova")[0] == 0, "l'hook blocca un commit pulito"
+
+    # senza nessun Python il controllo non si può fare: il commit si ferma, il
+    # resto passa
+    senza_python = {**os.environ, "PATH": tempfile.mkdtemp(prefix="vesta-path-vuoto-")}
+    codice, errore = hook("git -C . commit -m prova", senza_python)
+    assert codice == 2 and "nessun interprete" in errore, (codice, errore)
+    assert hook("ls -la", senza_python)[0] == 0
+
+
 @prova("impostazioni: un modo di verifica sconosciuto viene rifiutato")
 def _modo_verifica_valido():
     from vesta.config import Config, MODI_VERIFICA

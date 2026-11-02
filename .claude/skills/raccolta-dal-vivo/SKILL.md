@@ -1,6 +1,6 @@
 ---
 name: raccolta-dal-vivo
-description: Far girare VESTA per ore contro una telecamera reale pubblica (FireWeb, Montalbano) dalla sessione cloud, archiviare i fotogrammi e misurare poi allerte e falsi allarmi. Da usare quando si chiede una prova dal vivo, una raccolta notturna o diurna, o di misurare i falsi allarmi su una telecamera vera.
+description: Far girare VESTA per ore contro una telecamera reale pubblica (FireWeb, Montalbano) dal PC locale o dalla sessione cloud, archiviare i fotogrammi e misurare poi allerte e falsi allarmi. Da usare quando si chiede una prova dal vivo, una raccolta notturna o diurna, o di misurare i falsi allarmi su una telecamera vera.
 ---
 
 # Raccolta dal vivo da una telecamera FireWeb
@@ -14,9 +14,10 @@ Il contesto e i risultati delle raccolte precedenti sono in `docs/FIREWEB.md`.
 - Non servono credenziali FireWeb, e non vanno salvate da nessuna parte. Se
   l'utente ne incolla, ricordargli di cambiarle.
 - Al CSN non si chiede niente.
-- Le immagini restano fuori dal repository. La cartella dati va in `/root/...`,
-  mai sotto `/home/user/VESTA`. Nel repository entrano solo CSV di misura, con il
-  loro `.parametri.json`, e testo.
+- Le immagini restano fuori dal repository. La cartella dati va fuori dal clone:
+  `/root/raccolta-<nome>` sul cloud, una cartella sotto `%USERPROFILE%\raccolte`
+  sul PC, mai la `VESTA-dati` della VESTA installata. Nel repository entrano solo
+  CSV di misura, con il loro `.parametri.json`, e testo.
 - Invio Telegram spento (`invio_attivo=False`): una raccolta non deve mandare
   allerte a nessuno.
 
@@ -28,18 +29,27 @@ degli eventi vanno in `$DATI`, come su una postazione. Si ferma dopo `ORE` ore o
 con un SIGTERM.
 
 ```
-mkdir -p /root/raccolta-<nome>
-DATI=/root/raccolta-<nome> PRESET=-153.21 ORE=6 \
-    python3 .claude/skills/raccolta-dal-vivo/raccogli.py >> /root/raccolta-<nome>/raccolta.log 2>&1
+mkdir -p <cartella>/raccolta-<nome>
+DATI=<cartella>/raccolta-<nome> PRESET=-153.21 ORE=6 \
+    python .claude/skills/raccolta-dal-vivo/raccogli.py >> <cartella>/raccolta-<nome>/raccolta.log 2>&1
 ```
 
 Variabili: `TELECAMERA` (29, Montalbano), `PRESET` (pan in gradi), `MODO`
-(`disattivata` come deciso il 22/09, oppure `richiesta`), `BUIO` (1 = allerte
-sospese al buio, decisione del 01/11), `PESI` (se i pesi non sono in
-`~/VESTA-dati/pesi`), `SORGENTE` (per provare con `sintetica`). Lo script rifiuta
-di partire con il rilevatore simulato.
+(`disattivata` come deciso il 22/09, oppure `richiesta`: solo con `richiesta` la
+pagina Storico conta le allerte del criterio della luminosità in prova), `BUIO`
+(1 = allerte sospese al buio, decisione del 01/11), `PESI` (se i pesi non sono
+nella cartella `pesi` della cartella dati di sviluppo), `SORGENTE` (per provare
+con `sintetica`). Lo script rifiuta di partire con il rilevatore simulato.
 
-## Il contenitore cloud
+## Sul PC locale
+
+- Nessun limite di durata: `ORE=72` in un'attività Bash in sottofondo o in un
+  terminale. Il computer non deve andare in sospensione (Impostazioni di Windows,
+  Alimentazione), e lo schermo può spegnersi.
+- La VESTA installata può restare aperta: la raccolta usa la propria cartella
+  dati e non apre finestre.
+
+## Sul cloud
 
 - Lanciarlo come **attività Bash in sottofondo** (`run_in_background`, timeout
   7200000 ms): un processo con `nohup` o `setsid` muore quando la sessione resta
@@ -58,17 +68,20 @@ di partire con il rilevatore simulato.
 1. Registrare le uscite del rilevatore sui fotogrammi archiviati. Il benchmark
    tratta le cartelle senza ignizione nel nome come negative:
    ```
-   mkdir -p /root/analisi && ln -s /root/raccolta-<nome>/fotogrammi /root/analisi/<AAAAMMGG>_<nome>
-   python3 vesta.py benchmark --cartella /root/analisi --registra-rilevatore \
-       --cache /root/analisi-cache --imposta modo_verifica=disattivata \
+   mkdir -p <cartella>/analisi && ln -s <cartella>/raccolta-<nome>/fotogrammi <cartella>/analisi/<AAAAMMGG>_<nome>
+   python vesta.py benchmark --cartella <cartella>/analisi --registra-rilevatore \
+       --cache <cartella>/analisi-cache --imposta modo_verifica=disattivata \
        --csv misure/<nome>.csv
    ```
+   Su Windows `ln -s` di Git Bash copia la cartella invece di collegarla: usare
+   `cmd //c mklink /J <analisi>\<AAAAMMGG>_<nome> <raccolta>\fotogrammi`, che non
+   richiede i permessi di amministratore.
    Questo comando usa la `config.json` del computer per i parametri non impostati:
    controllare il `.parametri.json` prodotto.
 2. `riproduci()` legge l'orario dal nome dei file: un riavvio della raccolta non
    unisce nella persistenza minuti lontani.
 3. Le varianti (tolleranza, buio, K) si misurano con `--da-cache --cache
-   /root/analisi-cache`, in pochi secondi.
+   <cartella>/analisi-cache`, in pochi secondi.
 4. Riportare in `docs/FIREWEB.md`: ore raccolte, quante di luce, allerte con ora e
    descrizione dell'oggetto, cicli persi e perché. Un'allerta notturna su una luce
    va descritta con la dimensione del riquadro e l'IoU fra minuti consecutivi,

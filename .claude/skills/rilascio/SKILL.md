@@ -14,7 +14,7 @@ evitato, o causato, un guasto.
 1. **CI verde su tutti e tre i job** (`prove`, `prove-linux`, `pacchetto`)
    per il commit da rilasciare, letta con gli strumenti GitHub e non dedotta. Il
    job Linux deve uscire con 0: un conteggio tutto superato non basta.
-2. **Prove locali**: `python3 vesta.py prove` con codice di uscita 0. Riferimento
+2. **Prove locali**: `python vesta.py prove` con codice di uscita 0. Riferimento
    in CLAUDE.md, da aggiornare se il numero di prove è cambiato.
 3. **Misura di riferimento**, se dall'ultima versione è cambiato qualcosa nella
    pipeline, nei valori predefiniti o nei pesi: skill `misura-benchmark`, con
@@ -40,8 +40,9 @@ evitato, o causato, un guasto.
 ## Il programma di installazione
 
 - Si compila su Windows con `python vesta.py compila`, che installa senza
-  interfaccia in una cartella temporanea, esegue `diagnostica` e disinstalla. Dal
-  cloud non si può: va fatto dall'utente sul portatile o preso dal job `pacchetto`.
+  interfaccia in una cartella temporanea, esegue `diagnostica` e disinstalla. Sul
+  PC locale lo si esegue direttamente, nel clone di sviluppo e con l'albero pulito.
+  Dal cloud non si può: si prende dal job `pacchetto`.
 - La revisione del pacchetto non deve finire con `-dirty`: vuol dire modifiche
   tracciate non committate al momento della build.
 - `vesta/_revisione_build.py` non deve restare nell'albero dopo la build (una prova
@@ -51,7 +52,7 @@ evitato, o causato, un guasto.
 
 ## Sulla postazione
 
-Da fare con l'utente, non dal cloud:
+Da fare con l'utente, davanti alla postazione:
 - installare sopra la versione precedente (l'aggiornamento sostituisce la
   cartella, i dati in `VESTA-dati` restano);
 - controllare la barra di stato, la pagina Storico (rilevatore in esecuzione, non

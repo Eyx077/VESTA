@@ -25,14 +25,20 @@ Tre procedure ricorrenti sono skill di progetto in `.claude/skills/`:
 `misura-benchmark` (misura sulle 30 sequenze FIgLib), `raccolta-dal-vivo` (prova
 contro una telecamera FireWeb, con lo script di raccolta) e `rilascio`.
 
+Il lavoro si fa sul PC locale (Windows) o in una sessione cloud (Linux, Python
+3.11). La preparazione del PC è in `docs/SVILUPPO.md`. Sul PC che ha anche la VESTA
+installata, `VESTA_DATI` punta a una cartella di sviluppo, tramite
+`.claude/settings.local.json`: la `VESTA-dati` predefinita contiene token e
+storico veri.
+
 **Niente pytest, lint o typecheck.** `prove/test_vesta.py` non usa framework di test: il
 decoratore `@prova` **esegue la funzione al momento dell'import**, e `main()`
 stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `106 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`102 superate,
+- riferimento attuale su Windows: `111 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`107 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -523,6 +529,16 @@ file di `VESTA-dati`, `config.json`, `.db`, `.onnx`, archivi dei pesi, e righe
 nuove con un token Telegram o una password RTSP diversa dai segnaposto. Guarda
 anche le modifiche non ancora aggiunte, perché scatta prima di un `git add` nella
 stessa riga. `prove/` è escluso: contiene credenziali finte di proposito.
+**Su Windows `python3` di solito non esiste**, e un hook che non parte non blocca
+niente. Per questo lo si lancia con `controlla_commit.sh`:
+- prova `python3`, `python` e `py -3`, e usa il primo che esegue davvero un
+  comando (l'alias del Microsoft Store esiste ma non esegue niente);
+- senza nessun interprete, blocca i soli `git commit`.
+
+Claude Code esegue gli hook con Git Bash. I percorsi in `settings.json` sono tra
+virgolette, perché la cartella utente può contenere spazi. `.gitattributes`
+impone LF ai `.sh`, perché con CRLF bash si ferma alla prima riga. Una prova
+esegue il lanciatore con bash, e su Windows con Git Bash.
 
 **La copia di sicurezza giornaliera usa l'API di backup di SQLite**
 (`Storico.copia_coerente`), non una copia del file: i motori scrivono mentre la

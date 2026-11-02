@@ -10,6 +10,10 @@ Versione interattiva con gli stessi contenuti: https://claude.ai/code/artifact/f
 
 ## Prossima attività
 
+Dal 02/11/2026 lo sviluppo prosegue sul PC locale: la preparazione è in
+`docs/SVILUPPO.md`, insieme alle cache del rilevatore già registrate.
+
+
 **Contare le allerte del criterio della luminosità su una telecamera vera.**
 
 Dal 02/11/2026 VESTA calcola il criterio della luminosità e lo registra nello

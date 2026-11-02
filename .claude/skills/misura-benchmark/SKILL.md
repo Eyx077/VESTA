@@ -8,35 +8,43 @@ description: Misurare l'effetto di una modifica alla pipeline o ai parametri di 
 Una modifica che tocca il rilevamento si adotta solo con una misura confrontata con
 `misure/baseline_30.csv`. I numeri del README e di CLAUDE.md vengono da lì.
 
-## Preparazione (una volta per contenitore)
+## Preparazione (una volta per computer)
+
+Sul PC locale la cartella dati di sviluppo è quella di `VESTA_DATI`
+(`docs/SVILUPPO.md`), non la `VESTA-dati` della VESTA installata. Sul cloud è
+`~/VESTA-dati` e si perde con il contenitore.
 
 1. Le sequenze non stanno nel repository. Scaricarle con i nomi della baseline,
    circa 2 GB, pochi minuti:
    ```
    SEQ=$(tail -n +2 misure/baseline_30.csv | cut -d, -f1 | tr '\n' ' ')
-   python3 vesta.py scarica --figlib $SEQ
+   python vesta.py scarica --figlib $SEQ
    ```
-2. Registrare una volta le uscite del rilevatore. Sono circa 2,5 ore con 4 core,
-   due sequenze alla volta. Lanciarla come attività Bash in sottofondo
-   (`run_in_background`, timeout massimo 2 ore), **non** con `nohup`: un processo
-   staccato muore quando la sessione resta inattiva.
+2. Registrare una volta le uscite del rilevatore, in `cache-rilevatore` dentro la
+   cartella dati. Se c'è lo zip delle cache preparato il 02/11/2026, basta
+   estrarlo lì e saltare questo passo. Altrimenti sono circa 2,5 ore con 4 core,
+   due sequenze alla volta:
    ```
-   python3 vesta.py benchmark --predefinita --registra-rilevatore \
+   python vesta.py benchmark --predefinita --registra-rilevatore \
        --csv <scratchpad>/registrazione_30.csv --confronta misure/baseline_30.csv
    ```
-   Se l'attività viene fermata, rilanciare lo stesso comando: le sequenze già
-   registrate si rileggono, si calcolano solo quelle mancanti.
+   - Sul PC si lancia in una volta, come attività Bash in sottofondo o da un
+     terminale. Il computer non deve andare in sospensione.
+   - Sul cloud un'attività in sottofondo dura al massimo 2 ore: lanciarla con
+     `run_in_background` e non con `nohup`, perché un processo staccato muore
+     quando la sessione resta inattiva. Se l'attività viene fermata, rilanciare
+     lo stesso comando: le sequenze già registrate si rileggono e si calcolano
+     solo quelle mancanti.
+
    Alla fine il confronto con la baseline deve dare zero differenze. Se ne dà,
    è cambiato qualcosa fra codice, pesi e configurazione, e va capito prima di
    misurare altro.
-3. La registrazione sta in `~/VESTA-dati/cache-rilevatore` e si perde con il
-   contenitore: le misure vanno fatte nella stessa sessione. Non va mai committata
-   (l'hook dei commit la blocca).
+3. La registrazione non va mai committata (l'hook dei commit la blocca).
 
-## Misurare una variante (circa 2 minuti)
+## Misurare una variante (circa 2-4 minuti)
 
 ```
-python3 vesta.py benchmark --predefinita --da-cache \
+python vesta.py benchmark --predefinita --da-cache \
     --imposta CHIAVE=VALORE --csv <scratchpad>/variante.csv \
     --confronta misure/baseline_30.csv
 ```
@@ -48,6 +56,17 @@ python3 vesta.py benchmark --predefinita --da-cache \
   cartella `--cache`.
 - Per una modifica al codice della pipeline (`temporale.py`), lo stesso comando
   senza `--imposta` dopo la modifica.
+- Per una costante di `temporale.py` senza toccare il codice, `variante.py` in
+  questa cartella accetta gli stessi argomenti del benchmark:
+  ```
+  VARIANTE=SOGLIA_LUMINOSITA_LOCALE:4,APERTURA_MASCHERA:5 \
+      python .claude/skills/misura-benchmark/variante.py --predefinita --da-cache \
+      --csv <scratchpad>/variante.csv --confronta misure/baseline_30.csv
+  ```
+  Scrive la variante nel `.parametri.json`. Vale solo per le costanti lette dentro
+  le funzioni: i valori predefiniti degli argomenti (`RITARDO_RIFERIMENTO`,
+  `PERSISTENZA_K`, `SCADENZA_VERIFICA`) sono fissati all'import, e si cambiano con
+  `--imposta` dove esiste un campo di `Config`.
 
 ## Come leggere il risultato
 
@@ -59,6 +78,9 @@ python3 vesta.py benchmark --predefinita --da-cache \
   direzione, non una prova, e va scritto così.
 - I falsi allarmi si contano sulle 19,7 ore prima delle ignizioni: zero falsi
   allarmi è compatibile con fino a 3,66 al giorno.
+- Le colonne `*_criterio_luminosita` dicono cosa avrebbe dato il criterio della
+  luminosità, che in VESTA è in prova e non invia allerte. Il riepilogo le
+  riassume in una riga; il confronto con la baseline usa solo le colonne reali.
 - Le colonne `scartati_*` contano anche i minuti prima dell'ignizione. Per sapere
   dove si ferma un incendio bisogna riprodurre la sequenza e leggere gli esiti dal
   minuto dell'ignizione (`strumenti/collauda.py`, `riproduci`).

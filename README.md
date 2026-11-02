@@ -535,6 +535,7 @@ misure/
   persistenza_k_4.csv       K=3 contro K=6 con lo stesso codice
 docs/
   TELECAMERA.md             scelta della telecamera
+  SVILUPPO.md               preparazione di un PC per lo sviluppo
 ```
 
 Dati, pesi, storico e immagini si trovano in `~/VESTA-dati` (percorso
@@ -736,4 +737,6 @@ in pratica va verificato prima di distribuire il pacchetto fuori dalla VAB sez. 
 
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): attività previste fino all'estate 2027.
 - [`docs/TELECAMERA.md`](docs/TELECAMERA.md): scelta della telecamera, con i prezzi.
+- [`docs/SVILUPPO.md`](docs/SVILUPPO.md): preparare un PC per lavorare da
+  sorgente, senza toccare la VESTA installata.
 - [`CLAUDE.md`](CLAUDE.md): comandi, problemi noti e regole per chi sviluppa.

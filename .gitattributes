@@ -4,6 +4,10 @@
 # -text: git non tocca i byte dei .bat, cmd.exe con fine riga LF esegue frammenti di riga
 *.bat -text
 
+# con core.autocrlf di Git per Windows i .sh arriverebbero con CRLF, e bash si
+# ferma su $'\r': gli hook di Claude Code non partirebbero
+*.sh text eol=lf
+
 *.onnx   binary
 *.tar.gz binary
 *.db     binary
