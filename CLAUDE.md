@@ -21,6 +21,10 @@ python vesta.py avvia --sorgente sintetica   interfaccia senza telecamera
 python vesta.py compila                      compila programma e programma di installazione, e li verifica
 ```
 
+Tre procedure ricorrenti sono skill di progetto in `.claude/skills/`:
+`misura-benchmark` (misura sulle 30 sequenze FIgLib), `raccolta-dal-vivo` (prova
+contro una telecamera FireWeb, con lo script di raccolta) e `rilascio`.
+
 **Niente pytest, lint o typecheck.** `prove/test_vesta.py` non usa framework di test: il
 decoratore `@prova` **esegue la funzione al momento dell'import**, e `main()`
 stampa solo il conteggio. Conseguenze:
