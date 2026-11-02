@@ -549,6 +549,17 @@ lo occupano le righe dei minuti senza eventi.
 
 Il file di log ruota: 2 MB per file, 3 copie di riserva, **8 MB al massimo**.
 
+**Copia di sicurezza.** Una volta al giorno la manutenzione copia lo storico e
+`config.json` in `VESTA-dati\copie\AAAA-MM-GG\` e conserva le ultime sette
+copie. Lo storico si copia con l'API di backup di SQLite, perché copiare il file
+mentre un motore scrive darebbe un database incoerente. Le immagini restano
+fuori. Se la copia non riesce, il rapporto giornaliero lo segnala. La copia sta
+sullo stesso disco: protegge da un file danneggiato, non da un disco guasto. Per
+quello va portata fuori dal PC, per esempio con Kopia verso un servizio cloud,
+**cifrata**, perché `config.json` contiene il token Telegram e le password delle
+telecamere. Per ripristinare: chiudere VESTA e copiare i due file della data
+scelta in `VESTA-dati`.
+
 ## Cronologia dello sviluppo
 
 `python vesta.py cronologia --apri` genera `cronologia/cronologia.html`: le

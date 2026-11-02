@@ -27,8 +27,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `103 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`99 superate,
+- riferimento attuale su Windows: `104 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`100 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -116,7 +116,10 @@ pulite con la 6.11.3, il crash a ogni esecuzione con la 6.12.0. Su Windows la
 CI con la 6.12.0 era verde (93 superate, uscita 0): `requisiti.txt` resta sotto
 la 6.12 per avere la stessa versione ovunque. Chi alza il limite deve ripetere
 le prove su Linux fino in fondo e guardare il codice di uscita, non solo il
-conteggio. Le altre librerie hanno un limite alla versione principale successiva.
+conteggio. Un'uscita 134 con un errore di onnxruntime (`terminate called
+without an active exception`) è un'altra cosa: un'inferenza ancora in corso alla
+chiusura dell'interprete, su un computer carico. Una prova che avvia un
+`Supervisore` con i pesi veri deve fermarlo con un'attesa lunga. Le altre librerie hanno un limite alla versione principale successiva.
 
 **L'avvio automatico non basta senza l'accesso automatico a Windows.**
 L'attività pianificata usa `LogonTrigger`: dopo un'interruzione di corrente il
@@ -465,6 +468,13 @@ file di `VESTA-dati`, `config.json`, `.db`, `.onnx`, archivi dei pesi, e righe
 nuove con un token Telegram o una password RTSP diversa dai segnaposto. Guarda
 anche le modifiche non ancora aggiunte, perché scatta prima di un `git add` nella
 stessa riga. `prove/` è escluso: contiene credenziali finte di proposito.
+
+**La copia di sicurezza giornaliera usa l'API di backup di SQLite**
+(`Storico.copia_coerente`), non una copia del file: i motori scrivono mentre la
+manutenzione copia. Si scrive in `<data>.parziale` e si rinomina alla fine, perché
+una cartella datata senza lo storico sembrerebbe riuscita; la rotazione elimina
+solo cartelle con il nome di una data. Un tentativo al giorno: un errore non
+riempie il registro e lo segnala il rapporto giornaliero. Una prova lo verifica.
 
 **Nomi di dati persistenti rinominati.** Chiavi di `config.json`
 (`CHIAVI_RINOMINATE`, `CHIAVI_TELECAMERA_RINOMINATE`), colonne e stati dello

@@ -22,6 +22,7 @@ FILE_CONFIG = CARTELLA_DATI / "config.json"
 CARTELLA_PESI = CARTELLA_DATI / "pesi"
 CARTELLA_IMMAGINI = CARTELLA_DATI / "immagini"
 FILE_DB = CARTELLA_DATI / "vesta.db"
+CARTELLA_COPIE = CARTELLA_DATI / "copie"
 FILE_LOG = CARTELLA_DATI / "vesta.log"
 
 # revisione e sha256 fissano il file misurato: un repository Hugging Face si

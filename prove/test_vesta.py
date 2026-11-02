@@ -1138,6 +1138,62 @@ def _rapporto_accesso_automatico():
     assert "Accesso automatico" in partiti[-1]["rapporto_giornaliero"], partiti[-1]
 
 
+@prova("copia di sicurezza: storico e config.json una volta al giorno, ultime copie conservate")
+def _copia_di_sicurezza():
+    import sqlite3
+    from datetime import datetime, timedelta
+    from vesta import config as cfgmod
+    from vesta.config import Config
+    from vesta.motore import COPIE_CONSERVATE, Storico, Supervisore
+
+    base = Path(tempfile.mkdtemp(prefix="copie-", dir=os.environ["VESTA_DATI"]))
+    copie = base / "copie"
+    m = Supervisore.__new__(Supervisore)
+    m._config = Config(rapporto_giornaliero=True, ora_rapporto_giornaliero=8)
+    m.storico = Storico(base / "vesta.db")
+    m.storico.registra({"istante": datetime(2026, 11, 1, 2, 41), "stato": "allerta",
+                        "allerta": True})
+    estranea = copie / "da-non-toccare"
+    estranea.mkdir(parents=True)
+    (copie / "2026-10-01.parziale").mkdir()
+
+    originale = cfgmod.FILE_CONFIG
+    cfgmod.FILE_CONFIG = base / "config.json"
+    try:
+        Config(postazione="Sede").salva(cfgmod.FILE_CONFIG)
+        giorno = datetime(2026, 11, 1, 0, 1)
+        for i in range(COPIE_CONSERVATE + 3):
+            m._copia_se_dovuta(giorno + timedelta(days=i), copie)
+            m._copia_se_dovuta(giorno + timedelta(days=i, hours=5), copie)
+    finally:
+        cfgmod.FILE_CONFIG = originale
+
+    datate = sorted(c.name for c in copie.iterdir() if c != estranea)
+    assert len(datate) == COPIE_CONSERVATE, f"copie conservate: {datate}"
+    assert datate[-1] == (giorno + timedelta(days=COPIE_CONSERVATE + 2)).strftime("%Y-%m-%d"), datate
+    assert estranea.exists(), "la rotazione ha eliminato una cartella che non è una copia"
+    ultima = copie / datate[-1]
+    with sqlite3.connect(str(ultima / "vesta.db")) as c:
+        allerte = c.execute("SELECT COUNT(*) FROM eventi WHERE stato = 'allerta'").fetchone()[0]
+    assert allerte == 1, "la copia dello storico non contiene l'allerta"
+    assert "Sede" in (ultima / "config.json").read_text(encoding="utf-8"), "config.json non copiato"
+
+    def guasta(destinazione):
+        raise OSError("disco pieno")
+    m.storico.copia_coerente = guasta
+    m._copia_se_dovuta(datetime(2026, 12, 1, 0, 1), copie)
+    assert not (copie / "2026-12-01").exists(), "una copia fallita ha lasciato una cartella datata"
+    m.motori = {"Telecamera 1": _motore_simulato()}
+    m.memoria_mb = m._memoria_riferimento = 0.0
+    partiti = []
+    m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: partiti.append(ev)})()
+    m.stato_accesso_automatico = lambda: None
+    m._rapporto_giornaliero_se_dovuto(datetime(2026, 12, 1, 9, 0), False)
+    assert partiti and partiti[-1]["rapporto_regolare"] is False, (
+        "rapporto 'tutto regolare' con la copia di sicurezza fallita")
+    assert "disco pieno" in partiti[-1]["rapporto_giornaliero"], partiti[-1]
+
+
 @prova("watchdog: l'avviso sulla telecamera non raggiungibile si ripete, non viene inviato una volta sola")
 def _watchdog_ripete():
     from vesta.motore import WATCHDOG_CICLI_PROMEMORIA, WATCHDOG_CICLI_AVVISO
@@ -2273,7 +2329,10 @@ def _sorgente_rotta_non_ferma_le_altre():
             "il thread di manutenzione non è partito: niente rapporto giornaliero, "
             "pulizia e controllo della memoria")
     finally:
-        supervisore.ferma(attesa=2.0)
+        # attesa lunga: la telecamera buona usa i pesi veri, e su un computer
+        # carico un'inferenza ancora in corso all'uscita dell'interprete fa
+        # terminare onnxruntime con un abort (codice 134) dopo prove tutte superate
+        supervisore.ferma(attesa=60.0)
 
 
 @prova("più telecamere: la barra di stato mostra la telecamera peggiore, non la selezionata")

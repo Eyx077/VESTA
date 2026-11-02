@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import shutil
 import sqlite3
 import sys
 import threading
@@ -51,6 +53,8 @@ CONTROLLO_ESTERNO_SECONDI = 300
 # oltre questo intervallo dall'avvio di Windows l'avvio di VESTA è manuale,
 # non una ripartenza dopo un'interruzione
 RIPARTENZA_ENTRO = timedelta(minutes=15)
+COPIE_CONSERVATE = 7
+_NOME_COPIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 STATI_RINOMINATI = {
     "scartato_da_B": "scartato_verifica",
@@ -233,6 +237,17 @@ class Storico:
             righe = c.execute("SELECT DISTINCT telecamera FROM eventi "
                               "WHERE telecamera IS NOT NULL ORDER BY telecamera")
             return [str(r["telecamera"]) for r in righe]
+
+    def copia_coerente(self, destinazione: Path) -> None:
+        # copiare il file mentre un motore scrive può dare un database incoerente:
+        # l'API di backup di SQLite ne copia una fotografia valida
+        sorgente = self._connetti()
+        copia = sqlite3.connect(str(destinazione))
+        try:
+            sorgente.backup(copia)
+        finally:
+            copia.close()
+            sorgente.close()
 
     def riepilogo(self, giorni: int = 7) -> Dict[str, Any]:
         cache = self._riepilogo_cache
@@ -753,6 +768,8 @@ class Supervisore:
     # letture del sistema operativo senza dover passare da __init__
     avvio_sistema = staticmethod(avvio_sistema)
     stato_accesso_automatico = staticmethod(stato_accesso_automatico)
+    esito_copia: Optional[str] = None
+    _giorno_copia: Optional[date] = None
 
     def __init__(self, config: Config) -> None:
         self._config = config
@@ -887,6 +904,7 @@ class Supervisore:
                            for m in self.motori.values())
             try:
                 self._pulizia_se_dovuta()
+                self._copia_se_dovuta(adesso)
                 self._controllo_memoria_se_dovuto()
                 self._rapporto_giornaliero_se_dovuto(adesso, simulato)
                 self._controllo_esterno_se_dovuto(simulato)
@@ -993,6 +1011,42 @@ class Supervisore:
                      "%d giorni (%.1f MB liberati); le allerte sono conservate",
                      eliminati["righe"], eliminati["file"], self._config.giorni_conservazione,
                      eliminati["byte"] / 1_048_576)
+
+    def _copia_se_dovuta(self, adesso: datetime, cartella: Optional[Path] = None) -> None:
+        # un tentativo al giorno: riprovare a ogni passaggio della manutenzione
+        # riempirebbe il registro, e il rapporto giornaliero dice che è fallita
+        if self._giorno_copia == adesso.date():
+            return
+        self._giorno_copia = adesso.date()
+        cartella = Path(cartella or cfgmod.CARTELLA_COPIE)
+        destinazione = cartella / adesso.strftime("%Y-%m-%d")
+        if destinazione.exists():
+            self.esito_copia = None
+            return
+        # scritta a parte e rinominata alla fine: una cartella con la data ma
+        # senza lo storico sembrerebbe una copia riuscita
+        parziale = cartella / (destinazione.name + ".parziale")
+        try:
+            shutil.rmtree(parziale, ignore_errors=True)
+            parziale.mkdir(parents=True)
+            self.storico.copia_coerente(parziale / self.storico.percorso.name)
+            if cfgmod.FILE_CONFIG.exists():
+                shutil.copy2(cfgmod.FILE_CONFIG, parziale / cfgmod.FILE_CONFIG.name)
+            os.replace(parziale, destinazione)
+        except Exception as exc:
+            self.esito_copia = f"{type(exc).__name__}: {exc}"
+            log.error("copia di sicurezza non riuscita: %s", exc)
+            return
+        self.esito_copia = None
+        # solo le cartelle con il nome di una copia: chi ci lascia altro non lo perde
+        complete, interrotte = [], []
+        for c in cartella.iterdir():
+            if c.is_dir() and _NOME_COPIA.fullmatch(c.name):
+                complete.append(c)
+            elif c.is_dir() and c.suffix == ".parziale" and _NOME_COPIA.fullmatch(c.stem):
+                interrotte.append(c)
+        for vecchia in sorted(complete)[:-COPIE_CONSERVATE] + interrotte:
+            shutil.rmtree(vecchia, ignore_errors=True)
 
     def _controllo_memoria_se_dovuto(self) -> None:
         oggi = date.today()
@@ -1115,6 +1169,9 @@ class Supervisore:
                 regolare = False
         if giorno["cicli"] == 0:
             righe.append("⚠️ Nessun fotogramma analizzato: controllare le sorgenti.")
+            regolare = False
+        if self.esito_copia:
+            righe.append(f"⚠️ Copia di sicurezza dello storico non riuscita ({self.esito_copia}).")
             regolare = False
         accesso = self.stato_accesso_automatico()
         if accesso is not None and not accesso.funziona:
