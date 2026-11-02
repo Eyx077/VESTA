@@ -142,10 +142,23 @@ class CacheRilevatore:
         self._uscite[nome_file] = _a_dizionario(risultato)
 
     def chiudi(self) -> None:
+        # con os.replace: una sessione chiusa durante la scrittura lascerebbe un
+        # file troncato, che la ripresa scambierebbe per una sequenza completa
         if self.scrittura:
             self.cartella.mkdir(parents=True, exist_ok=True)
-            self.percorso.write_text(json.dumps(self._uscite, ensure_ascii=False),
-                                     encoding="utf-8")
+            temporaneo = self.percorso.with_suffix(f".{os.getpid()}.tmp")
+            temporaneo.write_text(json.dumps(self._uscite, ensure_ascii=False),
+                                  encoding="utf-8")
+            os.replace(temporaneo, self.percorso)
+
+
+def apri(cartella: Path, sequenza: str, impronta_attesa: Dict[str, Any],
+         registrazione: bool) -> CacheRilevatore:
+    # una registrazione interrotta riparte dalle sequenze mancanti: le 30 costano
+    # due ore e mezza, piu' di quanto resti viva una sessione cloud
+    gia_registrata = (Path(cartella) / f"{sequenza}.json").exists()
+    return CacheRilevatore(cartella, sequenza, impronta_attesa,
+                           scrittura=registrazione and not gia_registrata)
 
 
 def _differenze(registrata: Dict[str, Any], attesa: Dict[str, Any]) -> str:

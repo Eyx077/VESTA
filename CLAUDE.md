@@ -27,8 +27,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `102 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`98 superate,
+- riferimento attuale su Windows: `103 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`99 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -191,7 +191,11 @@ renderebbe la registrazione inutilizzabile altrove. L'impronta non è
 `PARAMETRI_MISURA`: quella dice cosa rende confrontabili due CSV, questa cosa
 rende riusabile una registrazione. Un fotogramma assente dalla registrazione è un
 errore, non un fotogramma saltato, perché una registrazione interrotta darebbe
-una misura diversa senza dirlo. Tre prove lo verificano.
+una misura diversa senza dirlo. `--registra-rilevatore` rilegge le sequenze già
+registrate, quindi una registrazione interrotta riparte da quelle mancanti: le
+due ore e mezza superano la durata di un processo nella sessione cloud. Ogni
+sequenza si scrive con `os.replace`, perché un file troncato verrebbe scambiato
+per una sequenza completa. Quattro prove lo verificano.
 
 **Una misura senza i suoi parametri non è confrontabile.** Il benchmark usa la
 `config.json` del computer, non i valori predefiniti: due CSV con ritardi

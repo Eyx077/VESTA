@@ -2755,6 +2755,34 @@ def _cache_esiti_identici():
         "la riproduzione dalla registrazione non coincide fotogramma per fotogramma")
 
 
+@prova("cache del rilevatore: una registrazione interrotta riparte dalle sequenze mancanti")
+def _cache_ripresa():
+    import inspect
+    from strumenti import benchmark
+    from strumenti.cache_rilevatore import apri
+    from strumenti.collauda import riproduci
+    from vesta.config import Config
+
+    base = Path(tempfile.mkdtemp(prefix="cache-", dir=os.environ["VESTA_DATI"]))
+    sequenza = _sequenza_di_prova(base / "20260101_FIRE_prova")
+    config, impronta = Config(), {"prova": 1}
+
+    prima = apri(base / "cache", sequenza.name, impronta, registrazione=True)
+    assert prima.scrittura, "una sequenza mai registrata non viene registrata"
+    attesi = riproduci(sequenza, _RilevatoreFinto(), config, cache=prima)
+    prima.chiudi()
+    assert not list((base / "cache").glob("*.tmp")), "la scrittura atomica lascia file temporanei"
+
+    muto = _RilevatoreFinto()
+    seconda = apri(base / "cache", sequenza.name, impronta, registrazione=True)
+    ottenuti = riproduci(sequenza, muto, config, cache=seconda)
+    assert not seconda.scrittura and muto.chiamate == 0, (
+        f"la ripresa ha rifatto {muto.chiamate} inferenze su una sequenza già registrata")
+    assert repr(ottenuti) == repr(attesi), "la ripresa non rilegge le uscite registrate"
+    assert "apri(" in inspect.getsource(benchmark._elabora_sequenza), (
+        "il benchmark non usa apri(): --registra-rilevatore ripartirebbe da zero")
+
+
 @prova("collaudo: una raccolta interrotta non unisce nella persistenza fotogrammi lontani")
 def _riproduzione_con_orari():
     import shutil

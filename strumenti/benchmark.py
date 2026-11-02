@@ -111,9 +111,8 @@ def _elabora_sequenza(cartella: str) -> dict:
     cache = None
     try:
         if _CACHE_CARTELLA is not None:
-            from strumenti.cache_rilevatore import CacheRilevatore
-            cache = CacheRilevatore(_CACHE_CARTELLA, percorso.name, _IMPRONTA,
-                                    scrittura=_CACHE_SCRITTURA)
+            from strumenti.cache_rilevatore import apri
+            cache = apri(_CACHE_CARTELLA, percorso.name, _IMPRONTA, _CACHE_SCRITTURA)
         ignizione = ignizione_dal_nome(percorso)
         esiti = riproduci(percorso, _RILEVATORE, _CONFIG, cache=cache)
         m = misura(esiti, ignizione)
@@ -398,7 +397,8 @@ def main(argv=None) -> int:
     p.add_argument("--imposta", metavar="CHIAVE=VALORE", action="append", default=[],
                    help="imposta un parametro solo per questa misura (ripetibile)")
     p.add_argument("--registra-rilevatore", action="store_true",
-                   help="salva le uscite del rilevatore, per riprodurre senza inferenza")
+                   help="salva le uscite del rilevatore, per riprodurre senza inferenza; "
+                        "le sequenze già registrate si rileggono")
     p.add_argument("--da-cache", action="store_true",
                    help="riproduce la pipeline sulle uscite registrate, senza inferenza")
     p.add_argument("--cache", metavar="CARTELLA",
