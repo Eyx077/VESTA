@@ -27,8 +27,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `104 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`100 superate,
+- riferimento attuale su Windows: `105 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`101 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -443,10 +443,24 @@ quello che gira sulla postazione (`schtasks`, `pythonw`, `kernel32`,
 sessioni cloud, controlla il codice di uscita, che il crash di PySide6 6.12
 rendeva diverso da zero dopo un conteggio tutto superato. Il job Windows esegue
 anche `ruff --select E9,F63,F7,F82` e `compileall`: errori di sintassi e nomi non
-definiti, non lo stile. In `setup-python` serve `cache-dependency-path:
-requisiti.txt`: senza, l'azione cerca `requirements.txt` e il job fallisce.
+definiti, non lo stile. In `setup-python` serve `cache-dependency-path`:
+senza, l'azione cerca `requirements.txt` e il job fallisce.
 Dependabot propone gli aggiornamenti di pip e delle azioni, PySide6 escluso dalla
 6.12 in su.
+
+**I job Windows installano il lock, quello Linux gli intervalli.**
+`requisiti-windows.lock.txt` (Python 3.12, Windows, con gli hash) fissa le 37
+librerie del pacchetto, PyInstaller compreso: due compilazioni dello stesso commit
+non possono più contenere versioni diverse di onnxruntime o OpenCV.
+`requisiti.txt` e `requisiti-compilazione.txt` restano gli intervalli scritti a
+mano, con i commenti che motivano i limiti. Il job Linux installa invece le
+versioni più recenti ammesse, di proposito: vede una libreria nuova prima che
+entri nel lock. Lo stesso job esegue `pip-audit` sul lock, e può diventare rosso
+senza modifiche al codice per una vulnerabilità appena pubblicata. Dopo una
+modifica agli intervalli il lock si rigenera con il comando scritto nella sua
+intestazione (`uv pip compile ... --upgrade`); una prova verifica che ogni
+versione del lock rispetti gli intervalli. `vesta.py installa` e la sessione cloud
+usano ancora `requisiti.txt`.
 
 **I pesi si scaricano a una revisione fissata e con lo sha256 controllato**
 (`PESI_DISPONIBILI` in `config.py`): un repository Hugging Face si aggiorna sul

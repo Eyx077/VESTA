@@ -1,0 +1,6 @@
+# Le versioni esatte con gli hash stanno in requisiti-windows.lock.txt, generato da
+# questo file: la CI Windows e il job che compila il pacchetto installano solo il
+# lock, cosi' due compilazioni dello stesso commit contengono le stesse librerie.
+# Dopo una modifica qui o in requisiti.txt il lock va rigenerato (CLAUDE.md).
+-r requisiti.txt
+pyinstaller>=6.10,<7

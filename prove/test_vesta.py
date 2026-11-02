@@ -850,6 +850,35 @@ def _rapporto_giornaliero():
     assert "47" in partiti[-1]["rapporto_giornaliero"], partiti[-1]["rapporto_giornaliero"]
 
 
+@prova("dipendenze: il lock con gli hash rispetta gli intervalli dei requisiti")
+def _lock_dipendenze():
+    import re
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    radice = Path(__file__).resolve().parent.parent
+    testo = (radice / "requisiti-windows.lock.txt").read_text(encoding="utf-8")
+    bloccate = {}
+    for blocco in re.split(r"\n(?=\S)", testo):
+        m = re.match(r"([A-Za-z0-9_.-]+)==(\S+)", blocco)
+        if m:
+            assert "--hash=sha256:" in blocco, f"{m.group(1)} nel lock senza hash"
+            bloccate[canonicalize_name(m.group(1))] = m.group(2)
+    # Dependabot aggiorna gli intervalli e non il lock: un lock rimasto indietro
+    # installerebbe in CI versioni che requisiti.txt non ammette piu'
+    for nome in ("requisiti.txt", "requisiti-compilazione.txt"):
+        for riga in (radice / nome).read_text(encoding="utf-8").splitlines():
+            riga = riga.split("#", 1)[0].strip()
+            if not riga or riga.startswith("-r"):
+                continue
+            requisito = Requirement(riga)
+            versione = bloccate.get(canonicalize_name(requisito.name))
+            assert versione, f"{requisito.name} di {nome} manca nel lock: va rigenerato"
+            assert requisito.specifier.contains(versione, prereleases=True), (
+                f"il lock installa {requisito.name} {versione}, che {nome} non ammette "
+                f"({requisito.specifier}): va rigenerato")
+
+
 @prova("pesi: lo scaricamento è fissato alla revisione misurata e ne controlla lo sha256")
 def _pesi_revisione_fissata():
     import hashlib
