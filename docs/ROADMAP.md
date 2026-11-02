@@ -72,6 +72,15 @@ colori di giorno: è la misura che FIgLib non può dare. Da qui la proposta di
 registrare il criterio nello storico senza che decida niente, e di adottarlo solo
 con i dati del versante.
 
+**Seconda misura, stesso giorno: senza tasselli e con il criterio insieme**, sulle
+30 sequenze. Senza tasselli la baseline sale da 19 a 22 incendi
+(`misure/senza_tasselli_30.csv`, vedi CLAUDE.md). Aggiungendo il criterio della
+luminosità (≥ 3, a colori, non al buio) si arriva a **24 su 30, zero premature**,
+ritardo censurato 18,2 minuti. I due in più sono `pi-e` e `bh-w` del 2023, e
+`bh-w` è il caso per cui il criterio è nato: un pennacchio chiaro ben visibile
+sopra una foschia già desaturata, mai confermato dalla verifica. Con la soglia a 4
+nessuno dei due viene recuperato: il risultato dipende da un'unità di soglia.
+
 ---
 
 ## Stagioni
@@ -95,8 +104,10 @@ si registra solo a dicembre.
       incendi su trenta
 - [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; nella baseline la scadenza
       della verifica temporale non interviene mai: valutare se serve ancora
-- [ ] Ripetere il confronto dell'analisi a tasselli con la soglia predefinita,
-      invece di 0,05
+- [x] Ripetere il confronto dell'analisi a tasselli con la soglia predefinita,
+      invece di 0,05 (02/11: senza tasselli 22 incendi su 30 contro 19, zero
+      premature, un tredicesimo del calcolo; da decidere se cambiare il
+      valore predefinito)
 
 **Completata quando** le priorità di lavoro derivano da misure.
 

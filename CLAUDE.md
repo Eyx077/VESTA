@@ -242,6 +242,15 @@ sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048). L'impostazione
 predefinita resta attiva. Chi la cita nei documenti deve riportare questi
 numeri, non la vecchia frase "vede molto meglio il fumo lontano", che nessuno
 aveva misurato.
+**Alla soglia predefinita i tasselli perdono incendi** (02/11/2026, 30 sequenze,
+`misure/senza_tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
+allerte premature in entrambi i casi, ritardo censurato 20,3 contro 22,8 minuti,
+sette ritardi più brevi e sei più lunghi (`pi-s` e `lp-s` da 9-10 a 17 minuti). I
+tre recuperati sono sul fumo, controllati sulle immagini. Una spiegazione
+plausibile, non verificata: il buffer tiene **un solo riquadro per fotogramma**,
+il più sicuro, e i falsi positivi in più dei tasselli possono prenderne il posto
+al fumo. McNemar p = 0,25. Il valore predefinito non è ancora cambiato: è una
+decisione da prendere, e se cambia va rigenerata `misure/baseline_30.csv`.
 
 **Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
 Lette da sole hanno portato a scrivere che "dieci incendi arrivano alla
