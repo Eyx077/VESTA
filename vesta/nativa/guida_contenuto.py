@@ -141,10 +141,12 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <p>Serve una telecamera <b>a corpo fisso</b>. Uno zoom motorizzato
     (varifocale) è un vantaggio: l'inquadratura si regola una volta da remoto,
     senza salire sul tetto, e poi resta fissa.</p>
-    <p>La risoluzione decide quanti pixel arrivano sul pennacchio: VESTA manda
-    all'analisi il fotogramma originale e lo ritaglia in tasselli <b>a piena
-    risoluzione</b>, quindi una 4K porta sul pennacchio quattro volte i pixel
-    di una 1080p. Il calcolo occupa circa il 12% del minuto disponibile.</p>
+    <p>La risoluzione conta soprattutto per la verifica temporale, che sui
+    computer con almeno 8 GB di RAM lavora a 2048 px: su 30 incendi FIgLib ne
+    conferma 22 a 2048 px e 19 a 960. Una 1080p le fornisce 1920 px, una 4K
+    tutti i 2048. Il rilevatore invece riceve l'inquadratura intera ridotta a
+    1024 px, a meno di attivare l'analisi a tasselli, che alla soglia
+    predefinita rileva meno incendi (19 su 30 invece di 22).</p>
     <ul>
       <li><b>Consigliata: Reolink RLC-811A, ~150-200 &euro;.</b> 8 MP /
       4K, varifocale motorizzata 2,7-13,5 mm (campo visivo da 105&deg; a
@@ -230,8 +232,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     sequenza: la memoria non si moltiplica, ma <b>i tempi si sommano</b>. Il
     tempo di analisi di una telecamera va moltiplicato per il numero di
     telecamere, e il minuto fra un ciclo e il successivo non è estendibile. Se
-    ci si avvicina al limite, disattivare l'analisi a tasselli o allungare
-    l'intervallo: un fotogramma ogni due minuti è preferibile a cicli che non
+    ci si avvicina al limite, controllare che l'analisi a tasselli sia spenta,
+    come per impostazione predefinita, o allungare l'intervallo: un fotogramma ogni due minuti è preferibile a cicli che non
     terminano mai in tempo.</p>
     <p>Con <b>due telecamere che inquadrano la stessa valle da punti
     diversi</b>, le due direzioni si incrociano nel punto dell'incendio. VESTA

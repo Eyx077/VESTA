@@ -396,8 +396,11 @@ della verifica temporale citate nella roadmap (soglie dimezzate, 24 incendi su
 30 con 5 falsi allarmi) siano accettabili su questa postazione.
 
 È anche il punto in cui si sceglie `modo_verifica`. Le due varianti sono
-misurate su FIgLib (`misure/verifica_disattivata_30.csv`,
-`misure/scadenza_anche_statico_30.csv`): `disattivata` porta gli incendi da 19 a
+misurate su FIgLib, con i tasselli allora attivi
+(`misure/verifica_disattivata_tasselli_30.csv`,
+`misure/scadenza_anche_statico_tasselli_30.csv`; senza tasselli, il valore
+predefinito dal 02/11/2026, i falsi scendono a 11,0 e 9,8 al giorno con 29 e 28
+incendi, vedi README): `disattivata` porta gli incendi da 19 a
 28 su 30 e il ritardo da 12,8 a 10,5 minuti, al prezzo di 24,4 falsi allarmi per
 telecamera-giorno contro zero; `scadenza_anche_statico` ne rileva 27 con 19,5
 falsi, cioè paga un incendio e due minuti e mezzo per risparmiarne quattro. Quei

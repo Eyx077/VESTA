@@ -21,31 +21,39 @@ cadenza di VESTA. I pesi sono quelli Pyronear, eseguiti su CPU.
 
 | | VESTA | SmokeyNet su FIgLib |
 |---|---:|---:|
-| incendi rilevati | 19 su 30 (63%) | n/d |
-| ritardo medio | 12,8 min | 3,12 min |
-| ritardo mediano | 9 min | n/d |
+| incendi rilevati | 22 su 30 (73%) | n/d |
+| ritardo medio | 13,1 min | 3,12 min |
+| ritardo mediano | 9,5 min | n/d |
 | falsi allarmi | 0 su 19,7 ore senza incendi | n/d |
 
-**VESTA non rileva 11 dei 30 incendi.** Sui 19 rilevati il ritardo va da 2 a
-36 minuti. La sezione *Limiti noti* riporta le cause: in sette casi il fumo è
-chiaro contro la foschia oppure l'immagine è in bianco e nero, e la verifica
-temporale non registra variazioni. Sulle 19,7 ore di immagini senza incendi,
-riprese dalle stesse telecamere prima dell'ignizione, VESTA non ha generato
-nessun falso allarme.
+**VESTA non rileva 8 dei 30 incendi.** Sui 22 rilevati il ritardo va da 2 a
+36 minuti. Con 30 sequenze l'intervallo al 95% va dal 56 all'86% degli
+incendi. La sezione *Limiti noti* riporta le cause: quasi sempre il fumo è chiaro
+contro la foschia oppure l'immagine è in bianco e nero, e la verifica temporale
+non registra variazioni. Sulle 19,7 ore di immagini senza incendi, riprese dalle
+stesse telecamere prima dell'ignizione, VESTA non ha generato nessun falso
+allarme.
 
-La misura è del 14/09/2026, con i valori predefiniti (`--predefinita`) su un
+La misura è del 02/11/2026, con i valori predefiniti (`--predefinita`) su un
 computer con 16 GB di RAM, quindi con la verifica temporale a 2048 px. Con meno
 memoria il risultato cambia: fra 5 e 8 GB la verifica lavora a 960 px e rileva
-18 incendi, sotto i 5 GB lavora a 640 px e ne rileva 17. I parametri usati,
-larghezza di analisi compresa, sono in `misure/baseline_30.parametri.json`.
+19 incendi, sotto i 5 GB lavora a 640 px e ne rileva 18
+(`misure/larghezza_960_30.csv`, `misure/larghezza_640_30.csv`). I parametri
+usati, larghezza di analisi compresa, sono in `misure/baseline_30.parametri.json`.
 
-Rispetto alla 2.0.9 la 2.0.10 rileva un incendio in più (`bi-w` del 2025, a 36
-minuti), accorcia undici ritardi, fino a 18 minuti (`lp-s` del 2024, da 28 a
-10), e ne allunga uno. Su `dwpgm-s` l'allerta arriva a 26 minuti invece di 24:
-al ventiquattresimo minuto la verifica temporale restituiva 0,56 a 960 px e
-0,49 a 2048 px, sotto la soglia di 0,55, e conferma due minuti dopo con 0,72.
-Il benchmark lo segnala come peggioramento. La modifica è stata mantenuta per
-l'incendio in più e i ritardi più brevi sugli altri.
+Fino al 02/11/2026 l'analisi a tasselli era attiva per impostazione predefinita,
+e la stessa misura dava 19 incendi su 30 (`misure/tasselli_30.csv`). Senza
+tasselli VESTA recupera tre incendi (`rm-n` del 2018, `bm-e` del 2019, `rm-e` del
+2024), controllati sulle immagini: le allerte sono sul fumo. Inoltre accorcia
+sette ritardi e ne allunga sei, i più lunghi su `pi-s` e `lp-s`, da 9-10 a 17
+minuti. Non ci sono allerte premature in nessuno dei due casi. Con 30 sequenze
+tre incendi in più non sono una prova (McNemar p = 0,25): indicano una
+direzione, ottenuta con un tredicesimo del calcolo.
+
+Il **criterio della luminosità**, in prova, ne rileverebbe 24 su 30, sempre
+senza allerte premature. Le sue allerte non partono: VESTA le registra nello
+storico con l'immagine, per giudicarle sulla telecamera reale (sezione *Limiti
+noti*).
 
 Per ripetere la misura:
 
@@ -210,26 +218,24 @@ quattro volte più lenti, resterebbe intorno ai 4 secondi.
 
 Le misure sono su 1280x720. Il costo dell'analisi a tasselli cresce con il
 numero di tasselli: sui fotogrammi FIgLib da 3072x2048 sale a **2,6 s contro
-0,20 s**, tredici volte tanto.
+0,20 s**, tredici volte tanto. Senza tasselli, il valore predefinito, il
+rilevatore riceve l'inquadratura intera ridotta a 1024 px.
 
-**L'analisi a tasselli è un compromesso anche sulla precisione.** Misura su 18
-sequenze FIgLib (soglia 0,05, K=3):
+**L'analisi a tasselli è spenta per impostazione predefinita dal 02/11/2026.**
+Una prima misura su 18 sequenze FIgLib, a soglia 0,05 e K=3, le dava un vantaggio:
 
 | | incendi rilevati | ritardo medio | falsi positivi su cielo sereno |
 |---|---:|---:|---:|
 | analisi a tasselli | 17/18 | 3,7 min | 27 fotogrammi |
 | inquadratura intera | 16/18 | 4,1 min | **10 fotogrammi** |
 
-I tasselli guadagnano un incendio e mezzo minuto di anticipo, al costo di quasi
-tre volte i falsi positivi su cielo sereno e di tredici volte il calcolo. Le
-versioni precedenti di questo README la presentavano come un miglioramento
-netto senza averla misurata. L'impostazione predefinita resta attiva; chi la
-mantiene accetta questo compromesso.
-
-La tabella completa è in `misure/tasselli_18.csv`. **La misura usa la soglia
-0,05**, il valore configurato su quella postazione in quel momento, non il
-valore predefinito. I falsi positivi assoluti sono quindi più alti di quelli
-che si osservano a 0,30; il rapporto fra le due colonne resta valido.
+(`misure/tasselli_18.csv`). Alla soglia predefinita di 0,30 e sulle 30 sequenze
+della baseline il vantaggio si inverte: senza tasselli gli incendi rilevati sono
+22 invece di 19, sempre senza allerte premature (`misure/baseline_30.csv` contro
+`misure/tasselli_30.csv`). Una spiegazione plausibile, non verificata: la
+persistenza tiene un solo riquadro per fotogramma, il più sicuro, e i falsi
+positivi in più dei tasselli possono prendere il posto del fumo. Chi riattiva i
+tasselli dalle impostazioni vede un avviso con questi numeri.
 
 Una versione precedente supportava PyTorch, CUDA e Ultralytics. Richiedeva 2,5
 GB di dipendenze invece di 70 MB, due percorsi di codice da verificare e
@@ -318,24 +324,26 @@ chiaro contro la foschia o con un'immagine in bianco e nero. Nella baseline
 della 2.0.9 la scadenza non ha generato nessuna allerta: tutti i dodici incendi
 mancati si sono fermati su questo veto, nessuno su un punteggio basso.
 
-**Il veto si può togliere, e costa venti falsi allarmi al giorno.**
+**Il veto si può togliere, e costa dieci falsi allarmi al giorno.**
 L'impostazione *Verifica temporale* ha tre valori. Con `richiesta`, il
 predefinito, vale quanto descritto sopra. Con `disattivata` l'allerta parte
 appena la persistenza conferma; con `scadenza_anche_statico` la scadenza vale
 anche quando la verifica non misura nessuna variazione. Servono a una telecamera
 su cui la verifica non può funzionare, per esempio in bianco e nero. Misurati
-sulle stesse 30 sequenze FIgLib, con 19,7 ore di immagini negative:
+sulle stesse 30 sequenze FIgLib, con 19,7 ore di immagini negative, il
+02/11/2026 senza tasselli:
 
 | Verifica temporale | incendi | ritardo medio | falsi per telecamera-giorno |
 |---|---:|---:|---:|
-| `richiesta` (predefinito) | 19 su 30 | 12,8 min | 0 |
-| `scadenza_anche_statico` | 27 su 30 | 13,1 min | 19,5 |
-| `disattivata` | 28 su 30 | 10,5 min | 24,4 |
+| `richiesta` (predefinito) | 22 su 30 | 13,1 min | 0 |
+| `scadenza_anche_statico` | 28 su 30 | 11,1 min | 9,8 |
+| `disattivata` | 29 su 30 | 9,5 min | 11,0 |
 
-Nove incendi mai rilevati diventano rilevati, e l'obiettivo di meno di un falso
-allarme al giorno salta di venti volte. Il modo intermedio non è un compromesso:
-costa un incendio e due minuti e mezzo di ritardo per risparmiare quattro falsi
-allarmi al giorno. Entrambi i modi richiedono K di almeno 3, perché sotto quel
+Con i tasselli i falsi allarmi erano più del doppio: 19,5 e 24,4 al giorno
+(`misure/*_tasselli_30.csv`). Sei o sette incendi mai rilevati diventano
+rilevati, e l'obiettivo di meno di un falso allarme al giorno salta di dieci
+volte. Il modo intermedio non è un compromesso: costa un incendio e un minuto e
+mezzo di ritardo per risparmiare un falso allarme al giorno. Entrambi i modi richiedono K di almeno 3, perché sotto quel
 valore la persistenza conferma prima che lo scarto degli oggetti fermi possa
 intervenire, e restano da usare con le notifiche disattivate finché i falsi
 allarmi di quella postazione non sono catalogati.
@@ -521,6 +529,8 @@ prove/
 misure/
   baseline_30.csv           risultati di riferimento, sequenza per sequenza
   baseline_30.parametri.json  parametri della misura di riferimento
+  tasselli_30.csv           la stessa misura con l'analisi a tasselli
+  larghezza_*_30.csv        la stessa misura con la verifica a 960 e 640 px
   tasselli_18.csv           confronto fra analisi a tasselli e inquadratura intera
   persistenza_k_4.csv       K=3 contro K=6 con lo stesso codice
 docs/
@@ -640,7 +650,7 @@ lascia all'utente il salvataggio.
 ## Limiti noti
 
 - **VESTA non rileva tutti gli incendi.** Nella baseline (30 incendi FIgLib,
-  `misure/baseline_30.csv`) 11 incendi non generano nessuna allerta. Per una
+  `misure/baseline_30.csv`) 8 incendi non generano nessuna allerta. Per una
   dimostrazione conviene scegliere una sequenza fra quelle rilevate.
 
   **Le cause.** Il 13/09/2026 i dodici incendi non rilevati dalla 2.0.9 sono
@@ -666,10 +676,21 @@ lascia all'utente il salvataggio.
   px sui computer con almeno 8 GB di RAM e usa un'apertura morfologica di 3 px
   invece di 5. Recupera uno dei sei incendi con fumo chiaro (`bi-w`, a 36
   minuti), e gli undici incendi non rilevati si ripartiscono in 5, 2, 3 e 1.
-  Sotto i 5 GB la verifica lavora a 640 px e rileva 17 incendi su 30. Le altre
-  varianti provate recuperano più incendi ma generano falsi allarmi, e le 19,7
-  ore di immagini negative FIgLib non bastano a sceglierne una: la scelta
-  richiede le immagini della telecamera reale.
+  Dal 02/11/2026 l'analisi senza tasselli ne recupera altri tre e ne restano
+  otto. Sotto i 5 GB la verifica lavora a 640 px e rileva 18 incendi su 30. Le
+  varianti che tolgono il veto recuperano più incendi ma generano falsi
+  allarmi, e le 19,7 ore di immagini negative FIgLib non bastano a sceglierne
+  una: la scelta richiede le immagini della telecamera reale.
+
+  **Il criterio della luminosità è in prova.** Dove la verifica non vede
+  variazioni, VESTA controlla se la zona del rilevamento si è schiarita o
+  scurita rispetto ai dintorni. Sulle 30 sequenze recupera due incendi con fumo
+  chiaro contro la foschia (`pi-e` del 2020 e `bh-w` del 2023), senza allerte
+  premature. Il margine è sottile: alzando la soglia da 3 a 4 non recupera
+  niente, abbassandola a 2 genera allerte premature. Per questo le sue allerte
+  non partono. Lo storico le registra con l'immagine, e la pagina Storico le
+  conta. Si adotterà solo se sulla telecamera della postazione indicano fumo e
+  non nuvole o variazioni di luce.
 - **Con immagini in bianco e nero VESTA non genera allerte automatiche.**
   Infrarosso notturno e telecamere monocromatiche non hanno colore, e la
   verifica temporale riconosce il fumo da un calo di saturazione. La barra di

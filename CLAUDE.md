@@ -184,8 +184,8 @@ fotogrammi: le due misure di `modo_verifica` hanno pagato 115 minuti ciascuna pe
 uscite del rilevatore identiche. `benchmark --registra-rilevatore` le salva in
 `VESTA-dati/cache-rilevatore`, `--da-cache` riproduce la sola pipeline. Misurato
 il 17/09/2026 sulle 30 sequenze: **149,2 minuti registrando, 2,1 riproducendo**,
-CSV identici colonna per colonna e coincidenti con `misure/baseline_30.csv`, 752
-KB di registrazione. I due minuti che restano sono la decodifica dei JPEG più la
+CSV identici colonna per colonna e coincidenti con la baseline di allora, con i
+tasselli (oggi `misure/tasselli_30.csv`), 752 KB di registrazione. I due minuti che restano sono la decodifica dei JPEG più la
 pipeline temporale, che la cache non tocca: chi si aspetta i venti secondi di uno
 script che teneva in memoria anche i buffer sta confrontando due cose diverse.
 `strumenti/cache_rilevatore.py` salva accanto alla registrazione l'impronta dei
@@ -218,7 +218,7 @@ predefinita.
 
 **30 sequenze dicono meno di quanto sembri.** Il riepilogo del benchmark
 (`strumenti/statistica.py`) riporta l'intervallo di Wilson degli incendi rilevati
-(19/30 è 45,5-78,1%), il limite superiore di Poisson dei falsi allarmi (zero in
+(22/30 è 55,6-85,8%), il limite superiore di Poisson dei falsi allarmi (zero in
 19,7 ore è compatibile con fino a 3,66 al giorno) e il ritardo censurato, dove un
 incendio mancato conta 40 minuti. `--confronta` aggiunge il McNemar esatto sulle
 sequenze discordanti: servono almeno sei incendi guadagnati o persi tutti nello
@@ -238,19 +238,21 @@ della 2.0.9 (quella della 2.0.10 lavora a 2048 px e ne accorcia due).
 
 **L'analisi a tasselli è un compromesso misurato.** Su 18 sequenze FIgLib: +1
 incendio e -0,4 min di ritardo, contro 2,7 volte i falsi positivi su cielo
-sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048). L'impostazione
-predefinita resta attiva. Chi la cita nei documenti deve riportare questi
-numeri, non la vecchia frase "vede molto meglio il fumo lontano", che nessuno
-aveva misurato.
-**Alla soglia predefinita i tasselli perdono incendi** (02/11/2026, 30 sequenze,
-`misure/senza_tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
+sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048). Chi la cita nei
+documenti deve riportare i numeri misurati, non la vecchia frase "vede molto
+meglio il fumo lontano", che nessuno aveva misurato.
+**Alla soglia predefinita i tasselli perdono incendi, e dal 02/11/2026 sono
+spenti per impostazione predefinita** (30 sequenze, `misure/baseline_30.csv`
+contro `misure/tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
 allerte premature in entrambi i casi, ritardo censurato 20,3 contro 22,8 minuti,
 sette ritardi più brevi e sei più lunghi (`pi-s` e `lp-s` da 9-10 a 17 minuti). I
 tre recuperati sono sul fumo, controllati sulle immagini. Una spiegazione
 plausibile, non verificata: il buffer tiene **un solo riquadro per fotogramma**,
 il più sicuro, e i falsi positivi in più dei tasselli possono prenderne il posto
-al fumo. McNemar p = 0,25. Il valore predefinito non è ancora cambiato: è una
-decisione da prendere, e se cambia va rigenerata `misure/baseline_30.csv`.
+al fumo. McNemar p = 0,25. Non c'è migrazione: `Config.salva()` scrive tutti i
+campi, quindi un `config.json` precedente ha `true` scritto e lo mantiene, e non
+si distingue da una scelta dell'utente. Per questo `avvertenze()` segnala i
+tasselli attivi, con i numeri.
 
 **Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
 Lette da sole hanno portato a scrivere che "dieci incendi arrivano alla
@@ -273,8 +275,9 @@ miglioramento è lì, non nella soglia.
 
 **La larghezza di analisi determina quanti incendi conferma la verifica
 temporale.** La verifica lavora sul buffer ridotto, dove un pennacchio
-all'orizzonte è largo pochi pixel: 17 incendi su 30 a 640 px, 18 a 960, 19 a
-2048 (apertura 3x3, stesse 30 sequenze). `larghezza_analisi_consigliata()`
+all'orizzonte è largo pochi pixel: senza tasselli 18 incendi su 30 a 640 px, 19
+a 960, 22 a 2048 (`misure/larghezza_*_30.csv`, apertura 3x3); con i tasselli
+erano 17, 18 e 19. `larghezza_analisi_consigliata()`
 sceglie in base alla RAM, quindi `--predefinita` produce misure diverse su
 computer diversi: `parametri()` del benchmark registra la larghezza effettiva,
 e una prova lo verifica. Chi riporta `APERTURA_MASCHERA` a 5 deve ripetere la
@@ -319,14 +322,15 @@ due modi `Config.errori()` **richiede K>=3**: `_immobile()` valuta da tre
 riquadri in su, e a K=2 la persistenza conferma prima, quindi un cespuglio
 genera un'allerta (misurato: una allerta a K=2, nessuna a K=3). Chi tocca il
 minimo di `_immobile()` deve rimisurare la baseline. Il prezzo dei due modi è
-misurato sulle 30 sequenze (`misure/verifica_disattivata_30.csv`,
-`misure/scadenza_anche_statico_30.csv`): 28 incendi su 30 e 24,4 falsi per
-telecamera-giorno con `disattivata`, 27 e 19,5 con `scadenza_anche_statico`,
-contro 19 e zero della baseline. Il modo intermedio non è un compromesso: costa
-un incendio e 2,6 minuti di ritardo per quattro falsi allarmi in meno. Chi
-riporta questi valori nei documenti non deve scrivere che la verifica
-"tratteneva incendi": cinque dei nove recuperati guadagnano falsi allarmi sulla
-stessa sequenza.
+misurato sulle 30 sequenze senza tasselli (`misure/verifica_disattivata_30.csv`,
+`misure/scadenza_anche_statico_30.csv`, 02/11/2026): 29 incendi su 30 e 11,0
+falsi per telecamera-giorno con `disattivata`, 28 e 9,8 con
+`scadenza_anche_statico`, contro 22 e zero della baseline. Con i tasselli erano
+28 e 24,4, 27 e 19,5, contro 19 e zero (`misure/*_tasselli_30.csv`). Il modo
+intermedio non è un compromesso: costa un incendio e 1,7 minuti di ritardo per un
+falso allarme al giorno in meno. Chi riporta questi valori nei documenti non deve
+scrivere che la verifica "tratteneva incendi": con i tasselli cinque dei nove
+recuperati guadagnavano falsi allarmi sulla stessa sequenza.
 
 **Con `disattivata`, di notte partono allerte sulle luci.** Due notti su
 Montalbano (settembre 2026): due allerte false su luci isolate di 20 pixel, che
@@ -335,7 +339,7 @@ pixel a ogni minuto (IoU 0,42-0,94). L'opzione per telecamera
 `allerte_sospese_al_buio` le sospende sotto `LUMINOSITA_BUIO` (45): l'esito
 diventa `allerta_sospesa_buio`, registrato e senza notifica, e la barra mostra
 BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
-crepuscolo (28 su 30 diventano 26). È spenta per ogni telecamera che non la
+crepuscolo (28 su 30 diventano 26, misurato con i tasselli). È spenta per ogni telecamera che non la
 sceglie; i numeri sono in `docs/FIREWEB.md`. Una prova lo verifica.
 
 **Il criterio della luminosità è in prova: registra, non decide.** Dove la

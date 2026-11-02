@@ -5,7 +5,7 @@
   "soglia_verifica": 0.55,
   "scadenza_verifica": 5,
   "modo_verifica": "scadenza_anche_statico",
-  "analisi_a_tasselli": true,
+  "analisi_a_tasselli": false,
   "lato_tassello": 640,
   "risoluzione_inferenza": 1024,
   "soglia_inferenza": 0.2,
@@ -13,5 +13,6 @@
   "intervallo_secondi": 60,
   "pesi": "rapid-raccoon",
   "pesi_personalizzati": "",
-  "larghezza_analisi": 2048
+  "larghezza_analisi": 2048,
+  "allerte_sospese_al_buio": false
 }

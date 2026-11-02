@@ -7,6 +7,19 @@ valori tecnici sono verificati sul codice.
 
 ## 1. La risoluzione del sensore arriva al rilevatore
 
+> **Aggiornamento del 02/11/2026.** L'analisi a tasselli è spenta per
+> impostazione predefinita. Alla soglia di 0,30, sulle 30 sequenze FIgLib
+> (fotogrammi da 3072x2048, vicini alla 4K), senza tasselli VESTA rileva 22
+> incendi invece di 19 (README, *Prestazioni misurate*). Senza tasselli il
+> rilevatore riceve l'inquadratura intera ridotta a 1024 px: quello che questa
+> sezione dice dei pixel che arrivano al rilevatore vale solo con i tasselli
+> attivi. La risoluzione conta ancora per la verifica temporale, che lavora a
+> 2048 px sui computer con almeno 8 GB di RAM. Una 1080p le fornisce 1920 px,
+> una 4K tutti i 2048. Su 30 incendi la verifica ne conferma 22 a 2048 px, 19 a
+> 960 e 18 a 640. La 4K resta consigliata per la verifica temporale e per poter
+> riattivare i tasselli. Il tempo di calcolo della tabella qui sotto vale solo
+> con i tasselli: senza, l'analisi di un fotogramma dura circa 0,2 s.
+
 Il consiglio dipende da una verifica preliminare:
 
 > **VESTA riduce il fotogramma prima dell'analisi?**
@@ -171,7 +184,8 @@ Una postazione gestisce **fino a sei telecamere**, ciascuna con nome, indirizzo
 e direzione propri. Non serve un secondo computer: il rilevatore è condiviso e
 le telecamere accedono a turno, quindi la memoria non si moltiplica. I tempi di
 analisi invece si sommano: sei telecamere 4K con l'analisi a tasselli occupano
-circa un quarto del minuto disponibile.
+circa un quarto del minuto disponibile, senza tasselli (il valore predefinito dal
+02/11/2026) poco più di un secondo.
 
 **Il secondo acquisto più utile è una telecamera in un'altra posizione.** Da un
 solo punto VESTA indica la direzione del fumo, non la distanza: un angolo non è

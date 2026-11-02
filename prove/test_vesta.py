@@ -2722,6 +2722,17 @@ def _criterio_luminosita_misura():
     assert m["allerte_premature"] == 0, m
 
 
+@prova("analisi a tasselli: spenta per impostazione predefinita, e segnalata se attiva")
+def _tasselli_spenti():
+    from vesta.config import Config
+
+    assert Config().analisi_a_tasselli is False, (
+        "alla soglia predefinita i tasselli rilevano 19 incendi su 30 invece di 22")
+    assert not [a for a in Config().avvertenze() if "tasselli" in a]
+    assert [a for a in Config(analisi_a_tasselli=True).avvertenze() if "tasselli" in a], (
+        "un config.json precedente ha i tasselli scritti attivi: chi lo usa deve saperlo")
+
+
 @prova("impostazioni: un modo di verifica sconosciuto viene rifiutato")
 def _modo_verifica_valido():
     from vesta.config import Config, MODI_VERIFICA

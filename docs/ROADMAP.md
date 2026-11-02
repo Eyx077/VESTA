@@ -10,33 +10,46 @@ Versione interattiva con gli stessi contenuti: https://claude.ai/code/artifact/f
 
 ## Prossima attività
 
-**Separare un cespuglio da un fumo che la verifica temporale non vede.**
+**Contare le allerte del criterio della luminosità su una telecamera vera.**
 
-Riguarda cinque incendi su trenta. Il veto `statico` scatta quando la maschera di
-variazione resta vuota, e questo succede sia davanti a un sasso sia davanti a un
-pennacchio chiaro contro la foschia: il veto non distingue i due casi, e per
-questo non scade mai. È il punto in cui VESTA perde qualcosa di reale.
+Dal 02/11/2026 VESTA calcola il criterio della luminosità e lo registra nello
+storico senza inviare niente. Il criterio è pensato per i cinque incendi su
+trenta che si fermano sul veto `statico`. Su FIgLib porta gli incendi da 22 a 24
+su 30 senza allerte premature, ma le 19,7 ore di immagini negative sono poche, e
+vengono dalla California. Il rischio che FIgLib non misura è un'ombra di nuvola
+che passa su un cespuglio, di giorno e a colori.
 
-Quello che è già misurato, e che vincola la ricerca:
+Prima che arrivi la telecamera della postazione si può usare Montalbano con
+FireWeb: una raccolta dal vivo (skill `raccolta-dal-vivo`) con `MODO=richiesta`,
+perché il criterio lavora solo con la verifica attiva. Senza un incendio in
+corso, ogni episodio è un falso allarme, e la pagina Storico li conta. Sul PC
+locale la raccolta non ha il limite di due ore delle sessioni cloud.
+
+FireWeb non è la telecamera della postazione: gira su sette posizioni e la
+verifica lì misura poco. Il conteggio dice un ordine di grandezza, non quanto
+costerà il criterio sul nostro versante.
+
+**Fatta quando** ci sono almeno tre giorni e tre notti registrati, con gli
+episodi del criterio contati per giorno e le loro immagini controllate.
+
+### Come si è arrivati al criterio (02/11/2026)
+
+Il veto `statico` scatta quando la maschera di variazione resta vuota. Succede sia
+davanti a un sasso sia davanti a un pennacchio chiaro contro la foschia: il veto
+non distingue i due casi, e per questo non scade mai.
+
+Quello che era già misurato, con i tasselli allora attivi:
 
 - togliere il veto funziona e costa troppo: `modo_verifica=disattivata` porta gli
   incendi da 19 a 28 su 30, e i falsi allarmi da zero a 24,4 per
-  telecamera-giorno (`misure/verifica_disattivata_30.csv`). Far scadere il veto
-  invece di ignorarlo non è un compromesso: 27 incendi e 19,5 falsi
-  (`misure/scadenza_anche_statico_30.csv`);
+  telecamera-giorno. Far scadere il veto invece di ignorarlo non è un
+  compromesso: 27 incendi e 19,5 falsi (`misure/*_tasselli_30.csv`). Senza
+  tasselli: 29 e 11,0, 28 e 9,8;
 - cinque dei nove incendi recuperati guadagnano allerte premature **sulla stessa
   sequenza**: quel veto non tratteneva solo incendi;
 - abbassare `soglia_verifica` non recupera nessuno dei dodici mancati, perché
   nessuno si è fermato su un punteggio: la risposta era sempre `statico`;
 - dimezzare le soglie della verifica dà 24 incendi su 30 con 5 falsi allarmi.
-
-Serve quindi un criterio che guardi qualcosa che il veto oggi non guarda, non una
-soglia diversa su quello che già guarda. Con `--da-cache` una variante si prova in
-due minuti invece che in due ore e mezzo, quindi il vincolo non è più il calcolo.
-
-**Fatta quando** una variante recupera incendi mantenendo le allerte premature a
-zero sulle 19,7 ore di negativo, oppure quando è scritto perché nessuna ci riesce
-e cosa servirebbe per deciderlo (immagini del versante reale, verosimilmente).
 
 **Prima misura, 02/11/2026: la luminosità locale a undici minuti.** Su 28 delle 30
 sequenze (le altre due non erano ancora registrate), dalla cache. A ogni veto
@@ -73,13 +86,17 @@ registrare il criterio nello storico senza che decida niente, e di adottarlo sol
 con i dati del versante.
 
 **Seconda misura, stesso giorno: senza tasselli e con il criterio insieme**, sulle
-30 sequenze. Senza tasselli la baseline sale da 19 a 22 incendi
-(`misure/senza_tasselli_30.csv`, vedi CLAUDE.md). Aggiungendo il criterio della
+30 sequenze. Senza tasselli la baseline sale da 19 a 22 incendi, ed è diventata
+il valore predefinito (`misure/baseline_30.csv` contro `misure/tasselli_30.csv`).
+Aggiungendo il criterio della
 luminosità (≥ 3, a colori, non al buio) si arriva a **24 su 30, zero premature**,
 ritardo censurato 18,2 minuti. I due in più sono `pi-e` e `bh-w` del 2023, e
 `bh-w` è il caso per cui il criterio è nato: un pennacchio chiaro ben visibile
 sopra una foschia già desaturata, mai confermato dalla verifica. Con la soglia a 4
 nessuno dei due viene recuperato: il risultato dipende da un'unità di soglia.
+Per questo il criterio è in VESTA solo in prova. Il benchmark lo misura nelle
+colonne `*_criterio_luminosita`, che riproducono la variante sequenza per
+sequenza.
 
 ---
 
@@ -99,15 +116,18 @@ si registra solo a dicembre.
 - [x] Portare nel repository la riproduzione dalla cache (17/09:
       `--registra-rilevatore` e `--da-cache`; 149,2 minuti contro 2,1, CSV
       identico alla baseline)
-- [ ] Il veto `statico` non distingue un cespuglio da un fumo che la verifica
-      temporale non vede: trovare un criterio che li separi. Riguarda cinque
-      incendi su trenta
+- [x] Il veto `statico` non distingue un cespuglio da un fumo che la verifica
+      temporale non vede: trovare un criterio che li separi (02/11: criterio
+      della luminosità, 24 incendi su 30 senza premature, registrato nello
+      storico senza inviare allerte)
+- [ ] Contare le allerte del criterio della luminosità su Montalbano
+      (prossima attività)
 - [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; nella baseline la scadenza
       della verifica temporale non interviene mai: valutare se serve ancora
 - [x] Ripetere il confronto dell'analisi a tasselli con la soglia predefinita,
       invece di 0,05 (02/11: senza tasselli 22 incendi su 30 contro 19, zero
-      premature, un tredicesimo del calcolo; da decidere se cambiare il
-      valore predefinito)
+      premature, un tredicesimo del calcolo; tasselli spenti per
+      impostazione predefinita)
 
 **Completata quando** le priorità di lavoro derivano da misure.
 
@@ -116,7 +136,7 @@ si registra solo a dicembre.
 - [ ] Acquistare e installare la telecamera (`docs/TELECAMERA.md`)
 - [ ] Alimentazione, rete e computer in sede con il programma compilato: almeno
       8 GB di RAM, altrimenti la verifica temporale lavora a 960 px e conferma
-      un incendio su trenta in meno
+      tre incendi su trenta in meno (19 invece di 22)
 - [ ] VESTA in funzione con `invio_attivo` disattivato: analizza e registra
       senza inviare allerte
 - [ ] Verificare che la telecamera resti a colori di giorno: se all'alba, al
@@ -124,6 +144,8 @@ si registra solo a dicembre.
       BIANCO E NERO e in quelle ore VESTA non genera allerte
 - [ ] Catalogare i falsi positivi del versante: nebbia, camini, foschia in
       controluce, polvere, ragnatele sull'obiettivo
+- [ ] Contare gli episodi del criterio della luminosità sulla telecamera della
+      postazione (pagina Storico), e decidere se adottarlo
 - [ ] Definire le zone escluse: strade sterrate, case, ciminiere
 
 **Completata quando** ci sono tre mesi di immagini reali registrate e l'elenco
@@ -160,12 +182,14 @@ di VESTA e a fine stagione esiste un resoconto con i numeri reali.
 
 ## Rischi
 
-**Cinque incendi su trenta si fermano sul veto `statico`, e le correzioni
-provate generano falsi allarmi.** A 2048 px, dimezzare le soglie della verifica
-temporale porta gli incendi rilevati da 19 a 24 su 30 e i falsi allarmi da zero
-a cinque su 19,7 ore di immagini negative. Se le immagini del versante
-confermano quella frequenza, i 19 su 30 attuali sono vicini al massimo
-ottenibile dalla verifica temporale senza un nuovo criterio.
+**Otto incendi su trenta non vengono rilevati, e le correzioni provate sono
+fragili o generano falsi allarmi.** Dimezzare le soglie della verifica temporale
+(misurato con i tasselli) porta gli incendi da 19 a 24 su 30 e i falsi allarmi da
+zero a cinque su 19,7 ore di immagini negative. Il criterio della luminosità
+porta la baseline senza tasselli da 22 a 24 senza falsi allarmi, ma con
+un'unità di soglia in più non recupera niente. Se le immagini del versante
+smentiscono il criterio, i 22 su 30 attuali sono vicini al massimo ottenibile
+dalla verifica temporale.
 
 **Di notte VESTA non vede il fumo, e non esiste una correzione software:** senza
 luce il fumo non è visibile, e molti incendi dolosi iniziano di notte. Con

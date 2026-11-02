@@ -190,12 +190,11 @@ class PaginaImpostazioni(QWidget):
         self._riga(g, "Nome postazione", self._testo("postazione"))
         g.layout().addWidget(self._casella("analisi_a_tasselli", "analisi a tasselli"))
         self._nota(g, "L'analisi a tasselli esamina la banda dell'orizzonte a piena "
-                      "risoluzione. Misurata su 18 incendi FIgLib: un incendio in "
-                      "più su 18 e mezzo minuto di anticipo, al costo di quasi il "
-                      "triplo dei falsi positivi su cielo sereno e di un calcolo per "
-                      "fotogramma da tre a tredici volte maggiore. Disattivarla se la "
-                      "postazione genera più falsi allarmi di quanti la squadra "
-                      "possa gestire.")
+                      "risoluzione. Alla soglia predefinita, su 30 incendi FIgLib, "
+                      "ne rileva 19 invece dei 22 dell'inquadratura intera, con quasi "
+                      "il triplo dei falsi positivi su cielo sereno e un calcolo per "
+                      "fotogramma fino a tredici volte maggiore. Per questo è spenta "
+                      "per impostazione predefinita.")
         self._riga(g, "Intervallo fra i fotogrammi (secondi)", self._intero("intervallo_secondi"))
         return g
 

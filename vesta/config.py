@@ -154,9 +154,8 @@ def avvio_sistema() -> Optional[datetime]:
 
 def larghezza_analisi_consigliata() -> int:
     # la larghezza decide quanti incendi conferma la verifica temporale, oltre alla RAM:
-    # 30 sequenze FIgLib il 13/09/2026, 17 a 640 px, 18 a 960, 19 a 2048 con
-    # due minuti di ritardo in meno. Dodici fotogrammi a 2048 px sono fino a
-    # 100 MB per telecamera
+    # 30 sequenze FIgLib senza tasselli il 02/11/2026, 18 a 640 px, 19 a 960, 22
+    # a 2048. Dodici fotogrammi a 2048 px sono fino a 100 MB per telecamera
     ram = ram_totale_gb()
     if not ram:
         return 960
@@ -428,7 +427,7 @@ class Config:
     risoluzione_inferenza: int = 1024
     soglia_inferenza: float = 0.20
     soglia_iou: float = 0.01
-    analisi_a_tasselli: bool = True
+    analisi_a_tasselli: bool = False
     lato_tassello: int = 640
     larghezza_analisi: int = 0
 
@@ -653,11 +652,11 @@ class Config:
                      "vale anche quando la verifica non rileva variazioni: un cespuglio o un tetto "
                      "confermati dalla persistenza generano un'allerta dopo "
                      f"{self.scadenza_verifica} cicli.")
-        if not self.analisi_a_tasselli:
-            a.append("Analisi a tasselli disattivata: su 18 incendi FIgLib ne rileva "
-                     "uno in meno, con mezzo minuto di ritardo in più, ma riduce di "
-                     "oltre la metà i falsi allarmi su cielo sereno e costa da tre a "
-                     "tredici volte meno. Può essere la scelta corretta.")
+        if self.analisi_a_tasselli:
+            a.append("Analisi a tasselli attiva: alla soglia predefinita, su 30 incendi "
+                     "FIgLib ne rileva 19 invece di 22, con 2,7 volte i falsi positivi "
+                     "del rilevatore su cielo sereno e 13 volte il calcolo. Dal "
+                     "02/11/2026 è spenta per impostazione predefinita.")
         return a
 
     def correggi_fuori_scala(self) -> List[str]:
