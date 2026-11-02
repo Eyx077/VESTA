@@ -38,6 +38,40 @@ due minuti invece che in due ore e mezzo, quindi il vincolo non è più il calco
 zero sulle 19,7 ore di negativo, oppure quando è scritto perché nessuna ci riesce
 e cosa servirebbe per deciderlo (immagini del versante reale, verosimilmente).
 
+**Prima misura, 02/11/2026: la luminosità locale a undici minuti.** Su 28 delle 30
+sequenze (le altre due non erano ancora registrate), dalla cache. A ogni veto
+`statico` si è misurato, sulla zona della persistenza allargata come nella
+verifica, quanto è cambiata la luminosità media rispetto al fotogramma più vecchio
+del buffer (11 minuti prima), tolta la variazione dei dintorni. La correlazione
+normalizzata, il contrasto e il canale scuro non separano fumo e falsi positivi.
+La luminosità li separa in parte: mediana 0,8 sui veti prima dell'ignizione e 2,6
+dopo, ma con code che si sovrappongono.
+
+| criterio che toglie il veto (poi scadenza) | incendi | premature |
+|---|---|---|
+| nessuno (baseline) | 18/28 | 0 |
+| luminosità ≥ 3 | 22/28 | 1 (`rm-s`, bianco e nero, notte) |
+| ≥ 3, solo a colori | 21/28 | 0 |
+| ≥ 3, a colori e non al buio | **20/28** | **0** |
+| ≥ 2, a colori | 21/28 | 3 |
+| ≥ 5, a colori | 20/28 | 0 |
+| ≥ 6, a colori | 19/28 | 0 |
+
+**I numeri da soli ingannano: due "recuperi" su quattro erano falsi.** `rm-e` era
+un lampione di 19×14 pixel alle 21, dopo l'ignizione e quindi contato come
+rilevato; `rm-s` le luci della città su un'immagine in bianco e nero. Restano
+`bm-e` (riquadro sul pennacchio) e `pi-e` (riquadro accanto a una macchia di fumo
+all'orizzonte), più alcuni ritardi più brevi (`tp-s` da 19 a 12 minuti, `rm-w` da
+13 a 8). Due incendi su 28 danno p = 0,5 al McNemar: una direzione, non una prova.
+La soglia è stata scelta sugli stessi dati su cui è misurata, e la finestra senza
+falsi allarmi è stretta (a 2 compaiono già). Con l'allerta subito invece che dopo
+la scadenza servono soglie da 6 in su: a 4 le premature sono quattro.
+
+Su una telecamera vera il rischio è un'ombra di nuvola che passa su un cespuglio a
+colori di giorno: è la misura che FIgLib non può dare. Da qui la proposta di
+registrare il criterio nello storico senza che decida niente, e di adottarlo solo
+con i dati del versante.
+
 ---
 
 ## Stagioni
