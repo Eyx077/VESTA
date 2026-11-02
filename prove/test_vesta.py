@@ -2085,6 +2085,29 @@ def _benchmark_incrementale():
         assert colonna in COLONNE, f"{colonna} non è fra le colonne del benchmark"
 
 
+@prova("benchmark: un parametro nato dopo la baseline non la fa risultare diversa")
+def _parametri_aggiunti():
+    import contextlib
+    import io
+    import json
+    from strumenti.benchmark import (PARAMETRI_AGGIUNTI, avvisa_parametri_diversi,
+                                     costruisci_config, parametri, percorso_parametri)
+
+    attuali = parametri(costruisci_config(True, ()))
+    for chiave, valore in PARAMETRI_AGGIUNTI.items():
+        assert attuali.get(chiave) == valore, (
+            f"{chiave}: il valore predefinito {attuali.get(chiave)!r} non è il "
+            f"comportamento di prima {valore!r}, quindi le misure vecchie non sono "
+            f"confrontabili e l'avviso è vero")
+    csv_ = Path(os.environ["VESTA_DATI"]) / "baseline-vecchia.csv"
+    percorso_parametri(csv_).write_text(json.dumps(
+        {k: v for k, v in attuali.items() if k not in PARAMETRI_AGGIUNTI}), encoding="utf-8")
+    uscita = io.StringIO()
+    with contextlib.redirect_stdout(uscita):
+        avvisa_parametri_diversi(csv_, attuali)
+    assert "ATTENZIONE" not in uscita.getvalue(), uscita.getvalue()
+
+
 @prova("impostazioni: i valori predefiniti si ripristinano con un pulsante")
 def _ripristino_valori_predefiniti():
     import os

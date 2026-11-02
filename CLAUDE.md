@@ -31,8 +31,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `105 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`101 superate,
+- riferimento attuale su Windows: `106 superate, 0 fallite, 1 saltate`; su Linux
+  le quattro prove decorate con `@solo_windows` risultano saltate (`102 superate,
   0 fallite, 5 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -208,7 +208,10 @@ per una sequenza completa. Quattro prove lo verificano.
 `config.json` del computer, non i valori predefiniti: due CSV con ritardi
 diversi possono venire dallo stesso codice con una K diversa. Per questo
 `ScrittoreCsvIncrementale` salva accanto al CSV un `<nome>.parametri.json`, e
-`--confronta` avvisa quando la baseline usava parametri diversi. Chi rigenera
+`--confronta` avvisa quando la baseline usava parametri diversi. Un parametro
+nato dopo una misura non compare nel suo file: `PARAMETRI_AGGIUNTI`
+(`strumenti/benchmark.py`) dice con quale valore va letto, cioè il comportamento
+di prima, e chi aggiunge un parametro al file deve aggiungerlo lì. Chi rigenera
 `misure/baseline_30.csv` deve usare `--predefinita`, altrimenti i valori in
 apertura del README descrivono una configurazione diversa da quella
 predefinita.

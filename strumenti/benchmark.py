@@ -303,14 +303,21 @@ def leggi_csv(percorso: Path) -> Dict[str, dict]:
         return {r["sequenza"]: r for r in csv.DictReader(f)}
 
 
+# parametri nati dopo una misura: un file che non li nomina è stato misurato con
+# il comportamento di prima, che è il valore indicato qui. Senza, ogni confronto
+# con misure/baseline_30.csv avvisava di parametri diversi che non lo erano
+PARAMETRI_AGGIUNTI = {"modo_verifica": "richiesta", "allerte_sospese_al_buio": False}
+
+
 def leggi_parametri(csv_: Path) -> Optional[dict]:
     f = percorso_parametri(csv_)
     if not f.exists():
         return None
     try:
-        return json.loads(f.read_text(encoding="utf-8"))
+        letti = json.loads(f.read_text(encoding="utf-8"))
     except (ValueError, OSError):
         return None
+    return {**PARAMETRI_AGGIUNTI, **letti}
 
 
 def avvisa_parametri_diversi(baseline_csv: Path, adesso: dict) -> None:
