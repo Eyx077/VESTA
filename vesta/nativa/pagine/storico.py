@@ -93,7 +93,15 @@ class PaginaStorico(QWidget):
         self._ind_allerte = _IndicatoreRiepilogo("allerte inviate")
         self._ind_al_giorno = _IndicatoreRiepilogo("allerte al giorno")
         self._ind_scartati = _IndicatoreRiepilogo("scartati dalla verifica temporale")
-        for indicatore in (self._ind_cicli, self._ind_allerte, self._ind_al_giorno, self._ind_scartati):
+        self._ind_criterio = _IndicatoreRiepilogo("allerte del criterio in prova, non inviate")
+        self._ind_criterio.setToolTip(
+            "Criterio della luminosità, in prova: dove la verifica temporale non vede "
+            "variazioni, controlla se la zona si è schiarita rispetto ai dintorni. "
+            "Sulle sequenze FIgLib rileva 24 incendi su 30 invece di 22. Le sue allerte "
+            "non vengono inviate: sono nello storico, con l'immagine, per giudicarle "
+            "sulla telecamera reale prima di adottarlo.")
+        for indicatore in (self._ind_cicli, self._ind_allerte, self._ind_al_giorno,
+                           self._ind_scartati, self._ind_criterio):
             riga_indicatori.addWidget(indicatore, 1)
         pannello_misure.layout().addLayout(riga_indicatori)
         radice.addWidget(pannello_misure)
@@ -239,6 +247,7 @@ class PaginaStorico(QWidget):
         self._ind_allerte.imposta(r.get("allerte", "—"))
         self._ind_al_giorno.imposta(r.get("allerte_al_giorno", "—"))
         self._ind_scartati.imposta(r.get("scartati_verifica", "—"))
+        self._ind_criterio.imposta(r.get("allerte_criterio_luminosita", "—"))
 
     def _aggiorna_eventi(self) -> None:
         eventi = self._motore.storico.ultimi(LIMITE_RIGHE, self._solo_allerte.isChecked(),

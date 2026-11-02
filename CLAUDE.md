@@ -338,6 +338,27 @@ BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
 crepuscolo (28 su 30 diventano 26). È spenta per ogni telecamera che non la
 sceglie; i numeri sono in `docs/FIREWEB.md`. Una prova lo verifica.
 
+**Il criterio della luminosità è in prova: registra, non decide.** Dove la
+verifica restituisce `statico`, `variazione_luminosita_locale()` (`temporale.py`)
+confronta la zona con i dintorni fra il campione più vecchio del buffer e
+l'attuale. Da 3 in su, su un'immagine a colori e non al buio, un contatore
+parallelo (`_conferme_criterio_luminosita`) prosegue verso la scadenza come se il
+veto fosse caduto. L'esito non cambia:
+- `allerta_criterio_luminosita` e `inizio_allerta_criterio_luminosita` vanno nella
+  colonna `metriche` dello storico;
+- il primo minuto di ogni episodio salva l'immagine;
+- la pagina Storico li conta;
+- il benchmark scrive `ritardo_criterio_luminosita` e
+  `premature_criterio_luminosita`.
+
+Misurato il 02/11/2026 su 30 sequenze senza tasselli: 24 incendi invece di 22,
+zero premature, ritardi identici sequenza per sequenza a quelli della variante
+che toglieva davvero il veto. È fragile: a 4 non recupera niente, a 2 dà allerte
+premature. Si adotta solo dopo averne giudicato gli episodi sulla telecamera reale.
+Il contatore parallelo si azzera negli stessi punti di `_conferme_consecutive`,
+tranne quando il criterio supera il veto: chi modifica uno dei due modifica anche
+l'altro. Tre prove lo verificano.
+
 **Verifica temporale e intervallo si scelgono per telecamera.** `Telecamera`
 ha `modo_verifica` e `intervallo_secondi` opzionali: `None` vuol dire il valore
 generale di `Config`, quindi un `config.json` precedente non cambia. Chi legge

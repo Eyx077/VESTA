@@ -23,6 +23,7 @@ COLONNE = [
     "sequenza", "fotogrammi", "ignizione", "rilevato", "ritardo_minuti",
     "allerte_premature", "scartati_fermo", "scartati_verifica", "confermati",
     "minuti_negativi", "minuti_allerta", "secondi_calcolo",
+    "ritardo_criterio_luminosita", "premature_criterio_luminosita",
 ]
 
 # una misura senza i parametri che l'hanno prodotta non è confrontabile con
@@ -132,6 +133,9 @@ def _elabora_sequenza(cartella: str) -> dict:
         "ignizione": ignizione if ignizione is not None else "",
         "secondi_calcolo": round(time.monotonic() - inizio, 1),
         "minuti_allerta": " ".join(str(x) for x in m["minuti_allerta"][:12]),
+        "premature_criterio_luminosita": m["premature_criterio_luminosita"],
+        "ritardo_criterio_luminosita": "" if m.get("ritardo_criterio_luminosita") is None
+                                       else m["ritardo_criterio_luminosita"],
     }
     if ignizione is None:
         riga.update(rilevato="", ritardo_minuti="", allerte_premature=m["allerte"],
@@ -260,6 +264,20 @@ def riassumi(righe: List[dict]) -> dict:
             ritardi + [RITARDO_CENSURATO_MINUTI] * (len(con_ignizione) - len(ritardi))), 2)
             if con_ignizione else None,
         "secondi_calcolo": round(sum(float(r["secondi_calcolo"]) for r in buone), 1),
+        **_riassumi_criterio(buone, con_ignizione),
+    }
+
+
+# un CSV precedente al criterio della luminosità non ha le sue colonne: il
+# riepilogo lo tace invece di riportare zero incendi rilevati
+def _riassumi_criterio(buone: List[dict], con_ignizione: List[dict]) -> dict:
+    if not buone or any(r.get("premature_criterio_luminosita") in (None, "") for r in buone):
+        return {}
+    return {
+        "rilevati_criterio_luminosita": sum(
+            1 for r in con_ignizione if r.get("ritardo_criterio_luminosita") not in (None, "")),
+        "premature_criterio_luminosita": sum(
+            int(r["premature_criterio_luminosita"]) for r in buone),
     }
 
 
@@ -291,6 +309,10 @@ def stampa_riassunto(s: dict) -> None:
     if s.get("falsi_al_giorno_massimo_95") is not None:
         print(f"    compatibili al 95% con   fino a {s['falsi_al_giorno_massimo_95']}"
               f" falsi per telecamera-giorno   (servono più ore di negativo per abbassarlo)")
+    if "rilevati_criterio_luminosita" in s:
+        print(f"    con il criterio della luminosità, in prova:"
+              f" rilevati {s['rilevati_criterio_luminosita']} su {s['con_ignizione']},"
+              f" premature {s['premature_criterio_luminosita']}")
     print(f"\n    tempo di calcolo        {s['secondi_calcolo']} s sommati sui processi")
 
 

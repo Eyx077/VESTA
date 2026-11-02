@@ -2626,6 +2626,102 @@ def _scadenza_anche_statico():
         f"nel modo esteso la scadenza deve superare il veto statico: {stati}")
 
 
+def _esiti_criterio_luminosita(colore=(150, 140, 120), schiarimento=3):
+    import numpy as np
+    from datetime import datetime, timedelta
+    pipe, _nero, _R = _pipeline_con_verifica_negativa(scadenza=3, statico=True)
+    base = np.zeros((480, 854, 3), np.uint8)
+    base[:] = colore
+    t0 = datetime(2026, 1, 1, 12, 0)
+    esiti = []
+    for i in range(12):
+        frame = base.copy()
+        zona = frame[110:260, 280:440].astype(np.int16) + schiarimento * i
+        frame[110:260, 280:440] = np.clip(zona, 0, 255).astype(np.uint8)
+        esiti.append(pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True)))
+    return esiti
+
+
+@prova("criterio della luminosità: registra l'allerta senza cambiare l'esito")
+def _criterio_luminosita_in_prova():
+    esiti = _esiti_criterio_luminosita()
+    stati = [e["stato"] for e in esiti]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"il criterio è in prova: non deve generare allerte vere. {stati}")
+    in_prova = [e["metriche_verifica"].get("allerta_criterio_luminosita") for e in esiti]
+    assert any(in_prova), (
+        f"la zona si schiarisce rispetto ai dintorni e la verifica dice 'statico': "
+        f"il criterio doveva registrare un'allerta. Variazioni: "
+        f"{[e['metriche_verifica'].get('variazione_luminosita') for e in esiti]}")
+    inizi = [e for e in esiti if e["metriche_verifica"].get("inizio_allerta_criterio_luminosita")]
+    assert len(inizi) == 1, (
+        f"un episodio va contato una volta, non a ogni minuto: {len(inizi)} inizi")
+
+    for nome, esiti in (
+            ("senza schiarimento", _esiti_criterio_luminosita(schiarimento=0)),
+            # in bianco e nero o al buio la differenza di luminosità è un lampione
+            # o un faro: è lì che le prove su FIgLib hanno dato falsi recuperi
+            ("in bianco e nero", _esiti_criterio_luminosita(colore=(130, 130, 130))),
+            ("al buio", _esiti_criterio_luminosita(colore=(30, 26, 20)))):
+        assert not any(e["metriche_verifica"].get("allerta_criterio_luminosita")
+                       for e in esiti), f"allerta del criterio {nome}"
+
+
+@prova("criterio della luminosità: immagine sempre salvata e conteggio nello storico")
+def _criterio_luminosita_storico():
+    import threading
+    from datetime import datetime
+    from vesta.config import Config
+    from vesta.motore import MotoreTelecamera, Storico
+    from vesta.nativa.stato import etichetta_evento
+
+    m = MotoreTelecamera.__new__(MotoreTelecamera)
+    m.config = Config()
+    m._lock = threading.Lock()
+    adesso = datetime(2026, 9, 1, 12, 0)
+    m._ultima_foto_scarto = adesso
+    inizio = {"stato": "scartato_verifica",
+              "metriche_verifica": {"allerta_criterio_luminosita": True,
+                                    "inizio_allerta_criterio_luminosita": True}}
+    assert m._immagine_dovuta(inizio, adesso), (
+        "senza l'immagine l'allerta del criterio non si può giudicare")
+    assert "criterio" in inizio["dettaglio"], inizio.get("dettaglio")
+    seguito = {"stato": "scartato_verifica",
+               "metriche_verifica": {"allerta_criterio_luminosita": True,
+                                     "inizio_allerta_criterio_luminosita": False}}
+    assert not m._immagine_dovuta(seguito, adesso), (
+        "solo il primo minuto dell'episodio scavalca il limite delle foto degli scarti")
+
+    st = Storico(Path(os.environ["VESTA_DATI"]) / "storico-criterio.db")
+    for evento in (inizio, seguito, {"stato": "scartato_verifica",
+                                     "metriche_verifica": {"variazione_luminosita": 1.2}}):
+        st.registra({"istante": datetime.now(), "allerta": False, **evento})
+    assert st.riepilogo(7)["allerte_criterio_luminosita"] == 1, st.riepilogo(7)
+    righe = st.ultimi(10)
+    testi = [etichetta_evento(r)[0] for r in righe]
+    assert sum("criterio in prova" in t for t in testi) == 1, testi
+
+
+@prova("benchmark: misura cosa avrebbe dato il criterio della luminosità")
+def _criterio_luminosita_misura():
+    from strumenti.collauda import misura
+
+    def esito(minuto, allerta=False, criterio=False, inizio=False):
+        return {"minuto": minuto, "allerta": allerta, "stato": "scartato_verifica",
+                "conteggio": 1,
+                "metriche_verifica": {"allerta_criterio_luminosita": criterio,
+                                      "inizio_allerta_criterio_luminosita": inizio}}
+    esiti = ([esito(0), esito(1, criterio=True, inizio=True), esito(2, criterio=True)]
+             + [esito(i) for i in range(3, 10)]
+             + [esito(10, criterio=True, inizio=True), esito(11), esito(12, allerta=True)])
+    m = misura(esiti, ignizione=5)
+    assert m["ritardo_minuti"] == 7, m
+    assert m["ritardo_criterio_luminosita"] == 5, m
+    assert m["premature_criterio_luminosita"] == 1, (
+        f"un episodio di due minuti prima dell'ignizione è una sola allerta: {m}")
+    assert m["allerte_premature"] == 0, m
+
+
 @prova("impostazioni: un modo di verifica sconosciuto viene rifiutato")
 def _modo_verifica_valido():
     from vesta.config import Config, MODI_VERIFICA

@@ -101,8 +101,16 @@ def riproduci(cartella: Path, rilevatore, config: Config, cache=None) -> List[di
     return esiti
 
 
+def _criterio(e: dict, chiave: str) -> bool:
+    return bool((e.get("metriche_verifica") or {}).get(chiave))
+
+
 def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
     allerte = [e for e in esiti if e["allerta"]]
+    # il criterio della luminosità è in prova: le sue allerte non partono, e qui
+    # si misura cosa sarebbe successo se partissero
+    con_criterio = [e for e in esiti if e["allerta"] or _criterio(e, "allerta_criterio_luminosita")]
+    episodi_criterio = [e for e in esiti if _criterio(e, "inizio_allerta_criterio_luminosita")]
     minuti = len(esiti)
     fuori = {
         "fotogrammi": minuti,
@@ -116,6 +124,7 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
     if ignizione is None:
         giorni = minuti / 1440.0
         fuori["falsi_allarmi_al_giorno"] = round(len(allerte) / giorni, 2) if giorni else None
+        fuori["premature_criterio_luminosita"] = len(allerte) + len(episodi_criterio)
         fuori["verdetto"] = _verdetto_negativo(fuori["falsi_allarmi_al_giorno"])
     else:
         dopo = [e for e in allerte if e["minuto"] >= ignizione]
@@ -124,6 +133,11 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
         fuori["ritardo_minuti"] = (dopo[0]["minuto"] - ignizione) if dopo else None
         fuori["allerte_premature"] = len(prima)
         fuori["rilevato"] = bool(dopo)
+        dopo_criterio = [e for e in con_criterio if e["minuto"] >= ignizione]
+        fuori["ritardo_criterio_luminosita"] = (
+            dopo_criterio[0]["minuto"] - ignizione) if dopo_criterio else None
+        fuori["premature_criterio_luminosita"] = len(prima) + sum(
+            1 for e in episodi_criterio if e["minuto"] < ignizione)
         fuori["verdetto"] = _verdetto_incendio(fuori["ritardo_minuti"])
     return fuori
 

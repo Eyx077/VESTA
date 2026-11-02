@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from typing import Any, Dict, NamedTuple, Optional
 
@@ -206,8 +207,22 @@ ETICHETTE_EVENTO = {
 }
 
 
+def inizio_criterio_luminosita(e: Dict[str, Any]) -> bool:
+    # l'evento in memoria ha il dizionario, quello letto dallo storico il JSON
+    metriche = e.get("metriche_verifica")
+    if metriche is None and e.get("metriche"):
+        try:
+            metriche = json.loads(e["metriche"])
+        except (TypeError, ValueError):
+            metriche = None
+    return isinstance(metriche, dict) and bool(metriche.get("inizio_allerta_criterio_luminosita"))
+
+
 def etichetta_evento(e: Dict[str, Any]) -> "tuple[str, str]":
     if e.get("stato") == "in_osservazione":
         return (("in osservazione", "osservazione") if e.get("conteggio")
                 else ("nessun rilevamento", "scartato"))
-    return ETICHETTE_EVENTO.get(e.get("stato") or "", (e.get("stato") or "?", "osservazione"))
+    testo, classe = ETICHETTE_EVENTO.get(e.get("stato") or "", (e.get("stato") or "?", "osservazione"))
+    if inizio_criterio_luminosita(e):
+        testo += " (criterio in prova: allerta)"
+    return testo, classe

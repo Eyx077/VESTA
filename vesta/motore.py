@@ -260,10 +260,15 @@ class Storico:
                 "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND allerta = 1", (da,)).fetchone()["n"]
             scartati = c.execute(
                 "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND stato = 'scartato_verifica'", (da,)).fetchone()["n"]
+            # LIKE e non json_extract: JSON1 non è garantito in ogni sqlite3
+            criterio = c.execute(
+                "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND metriche LIKE ?",
+                (da, '%"inizio_allerta_criterio_luminosita": true%')).fetchone()["n"]
             totale_storico = c.execute("SELECT COUNT(*) n FROM eventi").fetchone()["n"]
         riepilogo = {
             "giorni": giorni, "cicli": tot, "allerte": allerte,
             "scartati_verifica": scartati, "totale_storico": totale_storico,
+            "allerte_criterio_luminosita": criterio,
             "allerte_al_giorno": round(allerte / max(1, giorni), 2),
         }
         self._riepilogo_cache = (giorni, time.monotonic(), riepilogo)
@@ -501,10 +506,7 @@ class MotoreTelecamera:
             self.allerta_in_corso = False
 
         immagine = None
-        if (esito["stato"] in {"allerta", "allerta_per_scadenza",
-                               "allerta_senza_verifica", "in_pausa",
-                               "allerta_sospesa_buio"}
-                or self._salva_foto_scarto_se_dovuta(esito, adesso)):
+        if self._immagine_dovuta(esito, adesso):
             immagine = self._salva_immagine(frame, esito, adesso)
             esito["immagine"] = immagine
 
@@ -585,6 +587,18 @@ class MotoreTelecamera:
             self.ultimo_evento = evento
             self.eventi_recenti.insert(0, _serializza(evento))
             del self.eventi_recenti[MAX_EVENTI_MEMORIA:]
+
+    def _immagine_dovuta(self, esito: Dict[str, Any], adesso: datetime) -> bool:
+        if esito["stato"] in {"allerta", "allerta_per_scadenza", "allerta_senza_verifica",
+                              "in_pausa", "allerta_sospesa_buio"}:
+            return True
+        # l'immagine serve a giudicare il criterio prima di adottarlo: si salva
+        # anche dentro il limite delle foto degli scarti
+        if (esito.get("metriche_verifica") or {}).get("inizio_allerta_criterio_luminosita"):
+            esito["dettaglio"] = ("il criterio della luminosità, in prova, avrebbe dato "
+                                  "un'allerta: nessuna notifica")
+            return True
+        return self._salva_foto_scarto_se_dovuta(esito, adesso)
 
     def _salva_foto_scarto_se_dovuta(self, esito: Dict[str, Any], adesso: datetime) -> bool:
         if esito["stato"] not in ("scartato_verifica", "oggetto_fermo"):
