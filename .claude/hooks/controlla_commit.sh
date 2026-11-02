@@ -3,7 +3,8 @@
 # l'alias del Microsoft Store: un hook che non parte non blocca niente, e il
 # commit passerebbe senza controllo. Fino alla scelta dell'interprete si usano
 # solo comandi interni di bash, perche' una prova lo esegue con un PATH vuoto.
-cartella=${0%/*}
+# su Windows il percorso puo' arrivare con le barre rovesciate
+cartella=${0%[/\\]*}
 [[ $cartella == "$0" ]] && cartella=.
 IFS= read -r -d '' entrata
 
