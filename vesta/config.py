@@ -81,9 +81,15 @@ def maschera_credenziali(url: str) -> str:
 _URL_CON_CREDENZIALI = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)([^\s:/@]+):([^\s/@]+)@")
 
 
+# l'errore di rete di requests riporta l'URL intero, e l'URL delle API di
+# Telegram contiene il token del bot: /bot123456:AA.../sendMessage
+_TOKEN_TELEGRAM = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+
+
 # ogni percorso che stampa una sorgente o una risposta passa di qui
 def maschera_credenziali_nel_testo(testo: str) -> str:
-    return _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
+    testo = _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
+    return _TOKEN_TELEGRAM.sub("bot***", testo)
 
 
 def ram_totale_gb() -> float:
@@ -452,6 +458,10 @@ class Config:
 
     giorni_conservazione: int = 60
 
+    # la scrive la configurazione guidata. Da sola non basta: un config.json di
+    # prima non la contiene e ha già una telecamera, vedi da_configurare()
+    configurazione_completata: bool = False
+
 
     def __post_init__(self) -> None:
         self.telecamere = [Telecamera.da_dizionario(t) for t in (self.telecamere or [])]
@@ -741,6 +751,14 @@ class Config:
         d["avvertenze"] = self.avvertenze()
         d["limiti"] = {k: list(v) for k, v in {**LIMITI, **LIMITI_TELECAMERA}.items()}
         return d
+
+
+# la telecamera predefinita è la webcam "0": al primo avvio VESTA sorvegliava
+# quella del portatile, o andava in GUASTO dove non c'è. Chi ha scelto davvero
+# la webcam nella configurazione guidata ha la stessa telecamera, per questo
+# serve anche configurazione_completata
+def da_configurare(config: Config) -> bool:
+    return not config.configurazione_completata and config.telecamere == [Telecamera()]
 
 
 def _errori_posizione(t: "Telecamera") -> List[str]:

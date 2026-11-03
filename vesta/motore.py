@@ -24,7 +24,7 @@ from . import config as cfgmod
 from .config import (Config, Telecamera, CARTELLA_IMMAGINI, FILE_DB, FILE_LOG,
                      percorso_immagine, percorso_pesi_configurati,
                      maschera_credenziali, maschera_credenziali_nel_testo,
-                     memoria_processo_mb, avvio_sistema)
+                     memoria_processo_mb, avvio_sistema, da_configurare)
 from .accesso_automatico import stato_corrente as stato_accesso_automatico
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
@@ -1008,6 +1008,7 @@ class Supervisore:
             for nome, st in istantanee.items()]
         base["memoria_mb"] = round(self.memoria_mb) or base.get("memoria_mb")
         base["avviato_il"] = self.avviato_il.isoformat() if self.avviato_il else None
+        base["da_configurare"] = da_configurare(self._config)
         return base
 
     def _pulizia_se_dovuta(self) -> None:

@@ -45,8 +45,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `110 superate, 0 fallite, 1 saltate`; su Linux
-  le tre prove decorate con `@solo_windows` risultano saltate (`107 superate,
+- riferimento attuale su Windows: `116 superate, 0 fallite, 1 saltate`; su Linux
+  le tre prove decorate con `@solo_windows` risultano saltate (`113 superate,
   0 fallite, 4 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -276,6 +276,31 @@ thread di manutenzione (niente rapporto giornaliero, niente pulizia).
 `costruisci_sorgente` solleva `SorgenteSconosciuta`; il `SystemExit` sta in
 `avvia.py`, dove l'esecuzione è davvero da riga di comando. Una prova lo
 verifica.
+
+**Al primo avvio la sorveglianza non parte.** La telecamera predefinita è la
+webcam `"0"`: VESTA sorvegliava quella del portatile, o andava in GUASTO dove non
+c'è. `da_configurare()` (`config.py`) è vero finché la prima telecamera è quella
+predefinita e `configurazione_completata` è falso: servono entrambe, perché un
+`config.json` di prima non ha la chiave, e chi sceglie davvero la webcam nella
+configurazione guidata ha la telecamera predefinita. In quel caso `nativa/app.py`
+non avvia il `Supervisore` e apre la configurazione guidata
+(`nativa/configurazione_guidata.py`); la barra mostra FERMO e *Avvia
+sorveglianza* la riapre. La finestra prova la telecamera con `prova_sorgente()`
+(`sorgenti.py`), che non solleva eccezioni e spiega l'errore: prima di OpenCV una
+connessione alla porta distingue l'IP che non risponde da RTSP spento, che OpenCV
+riporta entrambi come "impossibile aprire lo stream". Il timeout resta quello
+predefinito perché le opzioni di FFmpeg sono una variabile d'ambiente del
+processo, condivisa con i motori in esecuzione. Telegram: `trova_gruppi()`
+(`notifiche.py`) legge con `getUpdates` l'aggiunta del bot al gruppo
+(`my_chat_member`), che arriva anche con la privacy del bot attiva, e segue
+`migrate_to_chat_id`. Le prove della finestra sostituiscono `_esegui` e le
+chiamate di rete sull'istanza.
+
+**Il token Telegram sta nell'URL delle API.** L'errore di rete di `requests`
+riporta l'URL intero, quindi `/bot<TOKEN>/sendMessage` finiva nel dettaglio della
+consegna, nello storico e nel registro. `maschera_credenziali_nel_testo()`
+maschera anche `bot<numero>:<token>`, e ogni errore del bot passa da lì. Una prova
+lo verifica.
 
 **La telecamera non è un campo di `Config`.** `Config` contiene
 `telecamere: List[Telecamera]` (nome, sorgente, attiva, campo visivo, azimut,

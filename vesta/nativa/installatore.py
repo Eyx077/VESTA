@@ -110,57 +110,6 @@ def _installa_senza_interfaccia(args, archivio: Path) -> int:
     return codice
 
 
-def foglio_qss_installatore(p, tipo) -> str:
-    from . import stile as s
-    return f"""
-    QLabel#TitoloPagina {{
-        font-family: {tipo.serif};
-        font-size: {s.T_2XL}px;
-        font-weight: 600;
-        color: {p.testo};
-    }}
-    QLabel#SottotitoloPagina {{ font-size: {s.T_BASE}px; color: {p.testo_secondario}; }}
-    QLabel#Passo {{
-        color: {p.testo_terziario};
-        font-size: {s.T_SM}px;
-        padding: {s.S2}px {s.S3}px;
-        border-left: 2px solid transparent;
-        border-radius: 0px;
-    }}
-    QLabel#Passo[stato="completato"] {{ color: {p.testo_secondario}; }}
-    QLabel#Passo[stato="attivo"] {{
-        color: {p.primario};
-        font-weight: 600;
-        background: {p.primario_tenue};
-        border-left: 2px solid {p.primario};
-    }}
-    QLabel#VoceTitolo {{ font-size: {s.T_SM}px; font-weight: 600; color: {p.testo}; }}
-    QLabel#VoceTesto {{ font-size: {s.T_XS}px; color: {p.testo_secondario}; }}
-    QLabel#NotaCampo {{ font-size: {s.T_XS}px; color: {p.testo_terziario}; }}
-    QLabel#NotaCampo[esito="errore"] {{ color: {p.pericolo}; }}
-    QLabel#NotaCampo[esito="ok"] {{ color: {p.successo}; }}
-    QLabel#FileInEstrazione {{
-        font-family: {tipo.mono};
-        font-size: {s.T_2XS}px;
-        color: {p.testo_terziario};
-    }}
-    QProgressBar {{
-        background: {p.sfondo_interno};
-        border: 1px solid {p.bordo_sottile};
-        border-radius: {s.S1}px;
-        min-height: 10px; max-height: 10px;
-        font-size: 1px;
-        color: transparent;
-    }}
-    QProgressBar::chunk {{ background: {p.primario}; border-radius: {s.S1 - 1}px; }}
-    QFrame#BarraPulsanti {{
-        background: {p.superficie};
-        border: none;
-        border-top: 1px solid {p.bordo_sottile};
-    }}
-    """
-
-
 def _prepara_applicazione(identita: str):
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
@@ -182,8 +131,7 @@ def _prepara_applicazione(identita: str):
     applicazione.setStyle("Fusion")
     tipografia = stile.carica_tipografia()
     palette = stile.palette_preferita()
-    applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia)
-                               + foglio_qss_installatore(palette, tipografia))
+    applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia))
     return applicazione
 
 
@@ -613,8 +561,8 @@ def crea_finestra(archivio: Path):
             self.corpo_completata.addSpacing(s.S3)
             self.corpo_completata.addWidget(etichetta("Primo avvio", "VoceTitolo"))
             self.corpo_completata.addWidget(etichetta(
-                "In Impostazioni → Telecamere inserisci l'indirizzo RTSP, il campo visivo e "
-                "la direzione; poi il token del bot Telegram, e premi Salva.", "VoceTesto"))
+                "Al primo avvio si apre la configurazione guidata: telecamera, direzione "
+                "e gruppo Telegram, con una prova per ciascuno.", "VoceTesto"))
             self.avvia.show()
             self._thread = None
             self._vai(P_COMPLETATA)

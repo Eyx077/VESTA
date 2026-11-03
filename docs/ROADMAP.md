@@ -19,10 +19,10 @@ essenziali. Prima di misurare altro, si sistema questo, in ordine:
 2. [ ] **L'installatore si scarica da un link.** GitHub lo compila e lo pubblica
    con un pulsante (*Actions → prove → Run workflow*, con la casella del
    rilascio). Prima versione: 2.1.0-alpha, con tutto il lavoro dell'autunno.
-3. [ ] **Configurazione guidata al primo avvio.** Telecamera con un pulsante
-   *Prova* che mostra l'immagine o spiega l'errore; Telegram con *Trova il gruppo*,
-   così il Chat ID non si digita; messaggio di prova; sorveglianza che parte già
-   configurata.
+3. [x] **Configurazione guidata al primo avvio** (03/11). Telecamera con un
+   pulsante *Prova* che mostra l'immagine o spiega l'errore; Telegram con *Trova il
+   gruppo*, così il Chat ID non si digita; messaggio di prova; sorveglianza che
+   parte già configurata. Da provare sul portatile con una Reolink vera.
 4. [ ] **Impostazioni protette.** Una sezione *Essenziali* e una *Avanzate*
    chiusa, con *Ripristina i valori consigliati* e il registro di chi ha cambiato
    cosa. Insieme, i difetti trovati: la disinstallazione lascia attivo l'accesso

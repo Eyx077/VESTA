@@ -3222,6 +3222,283 @@ def _installatore_quotatura():
         "esegue un comando inesistente")
 
 
+@prova("configurazione guidata: l'indirizzo Reolink si compone, e una password che lo spezzerebbe viene rifiutata")
+def _indirizzo_reolink():
+    from vesta.sorgenti import PERCORSI_REOLINK, indirizzo_reolink
+
+    assert indirizzo_reolink(" 192.168.1.50 ", "admin", "Abc!123") == \
+        "rtsp://admin:Abc!123@192.168.1.50:554/Preview_01_main"
+    assert indirizzo_reolink("192.168.1.50", "admin", "x", PERCORSI_REOLINK[1]).endswith(
+        "/h264Preview_01_main")
+    for ip, utente, password, atteso in (
+            ("", "admin", "x", "Manca l'indirizzo IP"),
+            ("192.168.1.300", "admin", "x", "non è un indirizzo IP valido"),
+            ("rtsp://192.168.1.50", "admin", "x", "senza rtsp://"),
+            ("192.168.1.50", "", "x", "Manca il nome utente"),
+            ("192.168.1.50", "admin", "pa@ss", "(@)"),
+            ("192.168.1.50", "admin", "pa ss/1", "(spazio /)"),
+            ("192.168.1.50", "admin", "100%", "(%)")):
+        try:
+            indirizzo_reolink(ip, utente, password)
+        except ValueError as errore:
+            assert atteso in str(errore), f"{ip!r} {password!r}: {errore}"
+        else:
+            raise AssertionError(f"{ip!r}, {utente!r}, {password!r} accettati: l'indirizzo "
+                                 f"RTSP risultante non si aprirebbe, senza dire perché")
+
+
+@prova("configurazione guidata: la prova della telecamera spiega l'errore invece di sollevarlo")
+def _prova_sorgente():
+    import socket
+    import time
+    import cv2
+    import numpy as np
+    from vesta.sorgenti import ProvaSorgente, prova_reolink, prova_sorgente
+
+    esito = prova_sorgente("sintetica")
+    assert esito.riuscita and (esito.larghezza, esito.altezza) == (1280, 720), esito.errore
+    assert not esito.monocromatica and not esito.buia
+
+    grigie = Path(tempfile.mkdtemp(prefix="vesta-grigie-"))
+    for i in range(2):
+        cv2.imwrite(str(grigie / f"{i}.jpg"), np.full((90, 160, 3), 128, np.uint8))
+    esito = prova_sorgente(str(grigie))
+    assert esito.riuscita and esito.monocromatica, (
+        "un'immagine in bianco e nero non viene segnalata: chi configura non sa che "
+        "nessuna allerta automatica potrà partire")
+
+    esito = prova_sorgente(str(grigie / "inesistente"))
+    assert not esito.riuscita and "non riconosciuta" in esito.errore, esito.errore
+
+    # una porta appena liberata su 127.0.0.1 rifiuta la connessione: è la
+    # telecamera accesa con RTSP spento
+    with socket.socket() as libera:
+        libera.bind(("127.0.0.1", 0))
+        porta = libera.getsockname()[1]
+    inizio = time.monotonic()
+    esito = prova_sorgente(f"rtsp://admin:segreta@127.0.0.1:{porta}/Preview_01_main")
+    assert time.monotonic() - inizio < 5, "la prova aspetta il timeout di OpenCV"
+    assert not esito.riuscita and "RTSP è spento" in esito.errore, esito.errore
+    assert "segreta" not in esito.errore + esito.dettaglio
+
+    provati = []
+
+    def finta(indirizzo):
+        provati.append(indirizzo.rsplit("/", 1)[-1])
+        if indirizzo.endswith("/h264Preview_01_main"):
+            return prova_sorgente("sintetica")
+        return ProvaSorgente(errore="no", dettaglio="impossibile aprire lo stream")
+
+    indirizzo, esito = prova_reolink("10.0.0.5", "admin", "x", prova=finta)
+    assert esito.riuscita and indirizzo.endswith("/h264Preview_01_main"), (
+        "la telecamera che risponde solo al percorso del proprio codec resta inutilizzabile")
+    provati.clear()
+    _, esito = prova_reolink("10.0.0.5", "admin", "x",
+                             prova=lambda u: provati.append(u) or ProvaSorgente(
+                                 errore="non risponde", dettaglio="rete"))
+    assert len(provati) == 1 and not esito.riuscita, (
+        "un IP che non risponde viene riprovato con gli altri percorsi: un minuto d'attesa inutile")
+
+
+@prova("Telegram: il gruppo si trova dagli aggiornamenti del bot, senza cercare il Chat ID")
+def _telegram_gruppi():
+    from vesta.notifiche import gruppi_da_aggiornamenti, trova_gruppi, verifica_token
+
+    def membro(chat, stato="member"):
+        return {"my_chat_member": {"chat": chat, "new_chat_member": {"status": stato}}}
+
+    aggiornamenti = {"ok": True, "result": [
+        membro({"id": -11, "title": "Vecchio gruppo", "type": "group"}),
+        {"message": {"chat": {"id": 55, "first_name": "Mario", "type": "private"}}},
+        membro({"id": -22, "title": "Squadra", "type": "group"}),
+        {"message": {"chat": {"id": -22, "title": "Squadra", "type": "group"},
+                     "migrate_to_chat_id": -1009}},
+        {"message": {"chat": {"id": -1009, "title": "Squadra", "type": "supergroup"}}},
+        membro({"id": -11, "title": "Vecchio gruppo", "type": "group"}, "kicked"),
+        membro({"id": -33, "title": "Prove", "type": "group"}),
+    ]}
+    gruppi = gruppi_da_aggiornamenti(aggiornamenti)
+    assert [(g.id, g.titolo) for g in gruppi] == [("-33", "Prove"), ("-1009", "Squadra"),
+                                                   ("55", "Mario")], gruppi
+
+    class Risposta:
+        def __init__(self, codice, dati):
+            self.status_code, self._dati = codice, dati
+
+        def json(self):
+            return self._dati
+
+    chiamate = []
+
+    def http(codice, dati):
+        def chiama(url, json=None, timeout=None):
+            chiamate.append(url)
+            return Risposta(codice, dati)
+        return chiama
+
+    assert not verifica_token("non è un token", http=http(200, {})).riuscito
+    assert not chiamate, "un token malformato arriva a Telegram"
+    esito = verifica_token("123:abc", http=http(200, {"ok": True, "result": {"username": "vesta_bot"}}))
+    assert esito.riuscito and esito.nome_bot == "vesta_bot"
+    esito = verifica_token("123:abc", http=http(401, {"ok": False, "error_code": 401}))
+    assert not esito.riuscito and "BotFather" in esito.dettaglio
+    esito = trova_gruppi("123:abc", http=http(409, {"ok": False, "error_code": 409,
+                                                     "description": "Conflict: webhook"}))
+    assert not esito.riuscito and "altro programma" in esito.dettaglio, esito.dettaglio
+    esito = trova_gruppi("123:abc", http=http(200, {"ok": True, "result": []}))
+    assert not esito.riuscito and "/start@" in esito.dettaglio
+    assert trova_gruppi("123:abc", http=http(200, aggiornamenti)).gruppi == gruppi
+
+
+@prova("Telegram: il token del bot non compare negli errori di rete")
+def _telegram_token_mascherato():
+    import requests
+    import vesta.notifiche as notifiche
+    from vesta.config import maschera_credenziali_nel_testo
+
+    token = "123456789:AAH-segreto_token"
+    testo = (f"HTTPSConnectionPool(host='api.telegram.org', port=443): Max retries "
+             f"exceeded with url: /bot{token}/sendMessage")
+    assert token not in maschera_credenziali_nel_testo(testo)
+
+    def rete_assente(url, **_):
+        raise requests.exceptions.ConnectionError(testo)
+
+    originale, tentativi = requests.post, notifiche.TENTATIVI
+    requests.post, notifiche.TENTATIVI = rete_assente, 1
+    try:
+        esito = notifiche.NotificatoreTelegram(token, "-100", invio_attivo=True).invia_prova()
+        rifiutato = notifiche.verifica_token(token)
+    finally:
+        requests.post, notifiche.TENTATIVI = originale, tentativi
+    assert not esito.consegnato and "segreto" not in esito.dettaglio, (
+        f"il dettaglio della consegna, che finisce nello storico e nel registro, "
+        f"contiene il token: {esito.dettaglio}")
+    assert "segreto" not in rifiutato.dettaglio, rifiutato.dettaglio
+
+
+@prova("configurazione guidata: al primo avvio la sorveglianza aspetta la telecamera")
+def _da_configurare():
+    import json
+    from dataclasses import asdict
+    from vesta.config import Config, Telecamera, da_configurare
+    from vesta.motore import Supervisore
+    from vesta.nativa.stato import stato_operativo
+
+    assert da_configurare(Config())
+    assert not da_configurare(Config(telecamere=[Telecamera(sorgente="sintetica")]))
+    assert not da_configurare(Config(configurazione_completata=True)), (
+        "chi sceglie la webcam nella configurazione guidata la ritroverebbe a ogni avvio, "
+        "e la sorveglianza non ripartirebbe mai da sola")
+
+    # un config.json scritto prima della configurazione guidata non ha la chiave
+    file = Path(tempfile.mkdtemp(prefix="vesta-config-")) / "config.json"
+    dati = asdict(Config(telecamere=[Telecamera(sorgente="rtsp://a:b@10.0.0.5/x")]))
+    dati.pop("configurazione_completata")
+    file.write_text(json.dumps(dati), encoding="utf-8")
+    assert not da_configurare(Config.carica(file)), (
+        "una postazione già configurata si ferma dopo l'aggiornamento")
+
+    istantanea = Supervisore(Config()).istantanea()
+    stato = stato_operativo(istantanea)
+    assert stato.titolo == "FERMO" and "Configurazione guidata" in stato.descrizione, stato
+
+
+@prova("configurazione guidata: alla fine config.json ha telecamera e Telegram, e la sorveglianza parte")
+def _configurazione_guidata():
+    import json
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.config import FILE_CONFIG, Config, Telecamera
+    from vesta.motore import Supervisore
+    from vesta.nativa.configurazione_guidata import (INDIRIZZO, P_RIEPILOGO, REOLINK,
+                                                     ConfigurazioneGuidata)
+    from vesta.notifiche import EsitoInvio, EsitoTelegram, GruppoTelegram
+
+    def apri(config):
+        config.salva()
+        supervisore = Supervisore(config)
+        avvii = []
+        supervisore.avvia = lambda: avvii.append(1)
+        g = ConfigurazioneGuidata(supervisore)
+        g._esegui = lambda funzione, al_termine, al_fallimento: al_termine(funzione())
+        g.verifica_token = lambda token: EsitoTelegram(True, "", nome_bot="vesta_bot")
+        g.trova_gruppi = lambda token: EsitoTelegram(
+            True, "", gruppi=[GruppoTelegram("-1009", "Squadra", "supergroup")])
+        g.invia_prova = lambda token, chat, postazione: EsitoInvio(True, "consegnato")
+        return g, avvii
+
+    g, avvii = apri(Config())
+    assert g.tipo.checkedId() == REOLINK, "al primo avvio la scelta proposta è la webcam"
+    g.avanti.click()
+    g.tipo.button(INDIRIZZO).setChecked(True)
+    g.indirizzo.setText("sintetica")
+    assert not g.avanti.isEnabled(), "si prosegue senza aver provato la telecamera"
+    g.pulsante_prova.click()
+    assert g.avanti.isEnabled(), f"prova non riuscita: {g.esito_telecamera.text()}"
+    g.avanti.click()
+    g.avanti.click()
+    assert not g.avanti.isEnabled(), "si prosegue con Telegram senza messaggio di prova"
+    g.token.setText("123:abc")
+    g.pulsante_controlla.click()
+    g.pulsante_trova.click()
+    g.pulsante_messaggio.click()
+    g.avanti.click()
+    assert g.pila.currentIndex() == P_RIEPILOGO
+    g.avanti.click()
+    salvata = json.loads(FILE_CONFIG.read_text(encoding="utf-8"))
+    assert salvata["telecamere"][0]["sorgente"] == "sintetica"
+    assert (salvata["telegram_token"], salvata["telegram_chat_id"]) == ("123:abc", "-1009")
+    assert salvata["invio_attivo"] and salvata["configurazione_completata"], (
+        "il messaggio di prova è arrivato ma le allerte restano spente")
+    assert avvii == [1] and g.result() == QDialog.Accepted, "la sorveglianza non parte"
+
+    g, avvii = apri(Config())
+    prima = FILE_CONFIG.read_bytes()
+    g.avanti.click()
+    g.tipo.button(INDIRIZZO).setChecked(True)
+    g.indirizzo.setText("sintetica")
+    g.reject()
+    assert FILE_CONFIG.read_bytes() == prima and not avvii, "Annulla ha salvato qualcosa"
+
+    zone = [[[0.1, 0.1], [0.3, 0.1], [0.3, 0.3]]]
+    esistente = Config(
+        telecamere=[Telecamera(nome="Nord", sorgente="sintetica", azimut_centro=200.0,
+                               zone_escluse=zone),
+                    Telecamera(nome="Sud", sorgente="sintetica")],
+        telegram_token="123:abc", telegram_chat_id="-1009", invio_attivo=True,
+        configurazione_completata=True)
+    g, avvii = apri(esistente)
+    g.avanti.click()
+    g.pulsante_prova.click()
+    g.avanti.click()
+    g.avanti.click()
+    assert g.avanti.isEnabled(), "con Telegram già attivo bisogna rifare tutto"
+    g.avanti.click()
+    g.avanti.click()
+    salvata = Config.carica()
+    assert [t.nome for t in salvata.telecamere] == ["Nord", "Sud"], "la seconda telecamera è sparita"
+    assert salvata.telecamere[0].zone_escluse == zone and salvata.telecamere[0].azimut_centro == 200.0, (
+        "riaprire la configurazione guidata ha cancellato zone escluse o direzione")
+    assert salvata.invio_attivo and salvata.telegram_chat_id == "-1009"
+
+    g, _ = apri(Config(telecamere=[Telecamera(sorgente="rtsp://admin:segreta@10.0.0.5:554/stream1")],
+                       configurazione_completata=True))
+    assert g.tipo.checkedId() == INDIRIZZO and "segreta" not in g.indirizzo.text(), (
+        "la password RTSP compare in chiaro nella finestra")
+    assert g._sorgente_scelta()[0] == "rtsp://admin:segreta@10.0.0.5:554/stream1", (
+        "l'indirizzo mostrato con *** sostituirebbe quello vero")
+    g.reject()
+    g, _ = apri(Config(telecamere=[Telecamera(sorgente="rtsp://admin:pw1@10.0.0.6:554/h264Preview_01_main")],
+                       configurazione_completata=True))
+    assert g.tipo.checkedId() == REOLINK and g.ip.text() == "10.0.0.6"
+    assert g._sorgente_scelta()[0].endswith("/h264Preview_01_main"), (
+        "riaprendo la finestra il percorso trovato dalla prova torna quello predefinito")
+    g.reject()
+
+
 def main() -> int:
     print("\n  PROVE AUTOMATICHE DI VESTA\n")
     testo_saltate = f", {saltate} saltate" if saltate else ""

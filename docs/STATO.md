@@ -31,12 +31,13 @@ solo.
 - **Non c'è ancora una telecamera vera.** Va comprata: [TELECAMERA.md](TELECAMERA.md)
   consiglia una Reolink RLC-811A, circa 130 euro. È la decisione che blocca tutta
   la stagione.
-- **Installare e configurare è difficile per chi non è tecnico.**
-  - L'installatore non si scarica da nessuna parte.
-  - Il Chat ID di Telegram non è spiegato nel programma.
+- **Installare e configurare è ancora difficile per chi non è tecnico.**
+  - L'installatore non si scarica ancora da nessuna parte.
   - Le impostazioni delicate sono accanto a quelle essenziali.
 
-  È la priorità adesso.
+  È la priorità adesso. La configurazione guidata (telecamera con prova
+  dell'immagine, gruppo Telegram trovato da VESTA) è pronta e va provata con una
+  telecamera vera.
 - **Limiti che restano.**
   - Di notte e con immagini in bianco e nero niente allerte automatiche.
   - 8 incendi su 30 non vengono riconosciuti.
@@ -48,8 +49,8 @@ In ordine, ognuna una richiesta separata a Claude:
 1. **Installatore da un link.** GitHub compila e pubblica `setup.exe` quando si
    preme *Run workflow* nella scheda Actions (casella *rilascio* spuntata, dal
    ramo `master`). Prima versione: 2.1.0-alpha.
-2. **Configurazione guidata al primo avvio**: telecamera con pulsante di prova,
-   Telegram senza dover cercare il Chat ID.
+2. ~~**Configurazione guidata al primo avvio**~~: fatta il 03/11, si apre da
+   sola al primo avvio e da Impostazioni.
 3. **Impostazioni protette** (essenziali e avanzate) e i piccoli difetti trovati.
 4. **Prova con un volontario** che installa da solo.
 

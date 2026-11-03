@@ -17,7 +17,7 @@ from ..esecutore import EsecutoreComando
 from ..stile import S1, S2, S3, S4, S5, Palette, applica_ombra, imposta_spaziatura
 from ..widget.colonna import Colonna
 from ..widget.vista_fotogramma import VistaFotogramma, ContenitoreProporzionato
-from ...config import CARTELLA_DATI
+from ...config import CARTELLA_DATI, da_configurare
 from ...motore import Supervisore
 
 
@@ -86,6 +86,7 @@ def _crea_avviso(testo: str, grave: bool = False) -> QFrame:
 
 class PaginaSorveglianza(QWidget):
     comandoEseguito = Signal()
+    configurazioneGuidataRichiesta = Signal()
 
     def __init__(self, motore: Supervisore, palette: Palette, parent=None) -> None:
         super().__init__(parent)
@@ -299,6 +300,9 @@ class PaginaSorveglianza(QWidget):
     def _alterna_sorveglianza(self) -> None:
         if self._sorveglianza_attiva:
             self._comando("ferma", self._motore.ferma)
+        elif da_configurare(self._motore.config):
+            # avviare adesso vorrebbe dire sorvegliare la webcam del PC
+            self.configurazioneGuidataRichiesta.emit()
         else:
             self._comando("avvia", self._motore.avvia)
 

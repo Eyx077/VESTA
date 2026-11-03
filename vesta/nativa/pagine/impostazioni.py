@@ -7,6 +7,7 @@ import math
 import re
 from typing import Any, Dict, List
 
+from PySide6.QtCore import Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QInputDialog,
@@ -54,6 +55,8 @@ def _crea_avviso(testo: str) -> QFrame:
 
 
 class PaginaImpostazioni(QWidget):
+    configurazioneGuidataRichiesta = Signal()
+
     def __init__(self, motore: Supervisore, palette: Palette, parent=None) -> None:
         super().__init__(parent)
         self._motore = motore
@@ -77,6 +80,13 @@ class PaginaImpostazioni(QWidget):
         intestazione.addStretch(1)
         intestazione.addWidget(QLabel("alcune richiedono il riavvio della sorveglianza",
                                       objectName="SezioneNota"))
+        guidata = QPushButton("Configurazione guidata")
+        aiuto = ("Telecamera con prova dell'immagine, direzione e gruppo Telegram, "
+                 "un passo alla volta")
+        guidata.setToolTip(aiuto)
+        guidata.setAccessibleDescription(aiuto)
+        guidata.clicked.connect(self.configurazioneGuidataRichiesta)
+        intestazione.addWidget(guidata)
         radice.addLayout(intestazione)
 
         self._avvisi = QVBoxLayout()
@@ -567,6 +577,10 @@ class PaginaImpostazioni(QWidget):
                 widget.deleteLater()
         for testo in elenco or []:
             self._avvisi.addWidget(_crea_avviso(testo))
+
+    def ricarica(self) -> None:
+        self._carica()
+        self._esito.setText("")
 
     def _carica(self) -> None:
         valori = self._motore.config.dati_mascherati()

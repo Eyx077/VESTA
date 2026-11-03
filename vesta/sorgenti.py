@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
+import re
+import socket
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, List, Optional
-from urllib.parse import quote
+from typing import Any, Callable, List, Optional, Tuple
+from urllib.parse import quote, urlsplit
 
 import cv2
 import numpy as np
@@ -457,3 +461,169 @@ def costruisci_sorgente(specifica: str, intervallo_secondi: int = 60) -> Sorgent
         "Usa un URL rtsp://, un indice USB (0), una cartella, un file video, "
         "un preset FireWeb (fireweb://29@-109.6) oppure 'sintetica'."
     )
+
+
+# Preview_01_main è l'indirizzo della documentazione Reolink; gli altri due
+# dipendono dal codec, e alcuni modelli rispondono solo a quello del proprio
+PERCORSI_REOLINK = ("Preview_01_main", "h264Preview_01_main", "h265Preview_01_main")
+# dentro un indirizzo rtsp:// questi caratteri spezzano utente e password, e
+# FFmpeg decodifica % come carattere speciale
+CARATTERI_VIETATI_RTSP = "@:/?#% "
+APERTURA_FALLITA = "impossibile aprire lo stream"
+
+
+def indirizzo_reolink(ip: str, utente: str, password: str,
+                      percorso: str = PERCORSI_REOLINK[0]) -> str:
+    ip = (ip or "").strip()
+    utente = (utente or "").strip()
+    password = password or ""
+    if not ip:
+        raise ValueError("Manca l'indirizzo IP della telecamera: si trova nell'app "
+                         "Reolink, nelle informazioni del dispositivo, oppure nella "
+                         "pagina del router.")
+    if re.fullmatch(r"[\d.]+", ip):
+        try:
+            ipaddress.IPv4Address(ip)
+        except ValueError:
+            raise ValueError(f"{ip} non è un indirizzo IP valido: sono quattro numeri "
+                             f"da 0 a 255 separati da punti, per esempio "
+                             f"192.168.1.50.") from None
+    elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-]*", ip):
+        raise ValueError("Scrivi solo l'indirizzo IP della telecamera, per esempio "
+                         "192.168.1.50, senza rtsp:// né altro.")
+    if not utente:
+        raise ValueError("Manca il nome utente della telecamera: di solito è admin.")
+    for nome, valore, cambia in (("Il nome utente", utente, "cambialo"),
+                                 ("La password", password, "cambiala")):
+        vietati = sorted({c for c in valore if c in CARATTERI_VIETATI_RTSP})
+        if vietati:
+            elenco = " ".join("spazio" if c == " " else c for c in vietati)
+            raise ValueError(f"{nome} contiene caratteri che l'indirizzo della "
+                             f"telecamera non accetta ({elenco}): {cambia} nell'app "
+                             f"Reolink usando solo lettere, numeri e simboli come "
+                             f"! - _ . * e riprova.")
+    credenziali = f"{utente}:{password}"
+    return f"rtsp://{credenziali}@{ip}:554/{percorso}"
+
+
+@dataclass
+class ProvaSorgente:
+    immagine: Optional["np.ndarray"] = None
+    errore: str = ""
+    # il messaggio originale, mascherato: decide se vale la pena provare un altro
+    # percorso Reolink, che l'errore spiegato non dice
+    dettaglio: str = ""
+    larghezza: int = 0
+    altezza: int = 0
+    monocromatica: bool = False
+    buia: bool = False
+
+    @property
+    def riuscita(self) -> bool:
+        return self.immagine is not None
+
+
+# OpenCV dice "impossibile aprire lo stream" sia per un IP sbagliato sia per
+# una password sbagliata. Una connessione alla porta li distingue, e un IP che
+# non risponde si scopre in tre secondi invece che nei venti del timeout
+def diagnosi_rtsp(url: str, timeout: float = 3.0) -> Optional[str]:
+    try:
+        parti = urlsplit(url)
+        host, porta = parti.hostname, parti.port or 554
+    except ValueError:
+        return "L'indirizzo della telecamera non è valido: controlla la porta dopo i due punti."
+    if not host:
+        return "Nell'indirizzo della telecamera manca l'IP."
+    try:
+        with socket.create_connection((host, porta), timeout=timeout):
+            return None
+    except socket.gaierror:
+        return (f"{host} non corrisponde a nessun apparecchio della rete: controlla "
+                f"l'indirizzo.")
+    except ConnectionRefusedError:
+        return (f"La telecamera {host} risponde ma rifiuta il video sulla porta "
+                f"{porta}: RTSP è spento. Nell'app Reolink apri le impostazioni della "
+                f"telecamera, Rete, Avanzate, Impostazioni porta, e attiva RTSP.")
+    except OSError:
+        return (f"L'indirizzo {host} non risponde. Controlla che l'IP sia giusto, che "
+                f"la telecamera sia accesa e che il PC sia collegato alla stessa rete "
+                f"(lo stesso router o lo stesso Wi-Fi).")
+
+
+def spiega_errore_sorgente(errore: str, specifica: str = "") -> str:
+    testo = maschera_credenziali_nel_testo(errore or "").strip()
+    s = (specifica or "").strip().lower()
+    if APERTURA_FALLITA in testo:
+        if s.startswith("rtsp://"):
+            return ("La telecamera risponde ma non consegna il video: utente, password "
+                    "o indirizzo sono sbagliati. Controllali nell'app Reolink; per "
+                    "un'altra marca, prova l'indirizzo nel programma VLC (Media, Apri "
+                    "flusso di rete).")
+        if s.isdigit():
+            return (f"Nessuna webcam con il numero {s}: controlla che sia collegata e "
+                    f"che nessun altro programma la stia usando.")
+        return f"La sorgente non si apre ({testo})."
+    if "timeout in lettura" in testo or "nessun fotogramma valido" in testo:
+        return ("Il collegamento si apre ma il video non arriva: la rete è lenta, o la "
+                "telecamera ha già troppi collegamenti aperti. Chiudi l'app Reolink "
+                "sugli altri dispositivi e riprova.")
+    if "fotogramma nero" in testo:
+        return ("La telecamera manda un'immagine nera: forse si sta ancora avviando. "
+                "Riprova fra un minuto.")
+    if "non è tornato in" in testo:
+        return ("La telecamera di Montalbano non è tornata sull'inquadratura scelta "
+                "entro tre minuti: forse qualcuno la sta muovendo. Riprova più tardi.")
+    return testo or "La sorgente non ha consegnato nessuna immagine."
+
+
+def prova_sorgente(specifica: str) -> ProvaSorgente:
+    s = (specifica or "").strip()
+    if not s:
+        return ProvaSorgente(errore="Manca l'indirizzo della telecamera.")
+    if s.lower().startswith("rtsp://"):
+        diagnosi = diagnosi_rtsp(s)
+        if diagnosi:
+            return ProvaSorgente(errore=diagnosi, dettaglio="rete")
+    try:
+        sorgente = costruisci_sorgente(s)
+    except SorgenteSconosciuta as exc:
+        return ProvaSorgente(errore=maschera_credenziali_nel_testo(str(exc)))
+    if isinstance(sorgente, SorgenteTelecamera):
+        # un tentativo solo: chi prova aspetta la risposta davanti allo schermo.
+        # Il timeout resta quello predefinito perché le opzioni di FFmpeg sono una
+        # variabile d'ambiente del processo, condivisa con i motori in esecuzione
+        sorgente.tentativi = 1
+    try:
+        sorgente.apri()
+        frame = sorgente.leggi()
+    except Exception as exc:
+        grezzo = str(exc) if isinstance(exc, FrameNonDisponibile) else f"{type(exc).__name__}: {exc}"
+        dettaglio = maschera_credenziali_nel_testo(grezzo)
+        return ProvaSorgente(errore=spiega_errore_sorgente(dettaglio, s), dettaglio=dettaglio)
+    finally:
+        try:
+            sorgente.chiudi()
+        except Exception:
+            pass
+    from .temporale import LUMINOSITA_BUIO, immagine_monocromatica
+    altezza, larghezza = frame.shape[:2]
+    return ProvaSorgente(immagine=frame, larghezza=larghezza, altezza=altezza,
+                         monocromatica=immagine_monocromatica(frame),
+                         buia=float(np.mean(frame)) < LUMINOSITA_BUIO)
+
+
+def prova_reolink(ip: str, utente: str, password: str,
+                  prova: Callable[[str], ProvaSorgente] = prova_sorgente
+                  ) -> Tuple[str, ProvaSorgente]:
+    primo = indirizzo_reolink(ip, utente, password)
+    esito = ProvaSorgente()
+    for percorso in PERCORSI_REOLINK:
+        indirizzo = indirizzo_reolink(ip, utente, password, percorso)
+        esito = prova(indirizzo)
+        if esito.riuscita:
+            return indirizzo, esito
+        # un IP che non risponde o un video che si apre e poi si blocca non
+        # cambiano con il percorso: tre tentativi sarebbero solo un minuto d'attesa
+        if APERTURA_FALLITA not in esito.dettaglio:
+            break
+    return primo, esito

@@ -170,44 +170,61 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
 
     g5 = """
     <h3><a name="g5"></a>5. Prima configurazione</h3>
+    <p>Al primo avvio si apre la <b>configurazione guidata</b>, che si riapre
+    in qualsiasi momento da <b>Impostazioni &rarr; Configurazione
+    guidata</b>. I passi sono cinque:</p>
     <ol>
-      <li>Collega la telecamera alla rete e individua il suo indirizzo IP.</li>
-      <li>In <b>Impostazioni &rarr; Telecamere</b> seleziona la telecamera e
-      inserisci <code>rtsp://utente:password@INDIRIZZO:554/h264Preview_01_main</code>.
-      <code>_main</code> è il flusso a piena risoluzione, quello necessario.
-      <code>_sub</code> è ridotto e sacrificherebbe dettaglio.</li>
-      <li>Se la connessione non riesce, prova lo stesso indirizzo in VLC. Se non
-      funziona nemmeno in VLC, il problema è nella telecamera o nella rete.</li>
-      <li>Se conosci le coordinate della telecamera, inseriscile: l'allerta
-      conterrà il link alla mappa e la direzione. Indicano una direzione, non
-      la posizione dell'incendio: VESTA non conosce la distanza.</li>
-      <li><b>Calibra la geometria</b> (campo visivo e azimut del centro). Senza
-      calibrazione l'allerta indica una direzione errata, il che è peggio di
-      non indicarla. Si esegue una sola volta: individua due riferimenti noti
-      sull'orizzonte, misurane la direzione con una bussola e ricava i due
-      valori.</li>
-      <li>Traccia le zone escluse su camini, case e strade sterrate: evitano
-      mesi di falsi allarmi.</li>
-      <li>Se la postazione ha più telecamere, usa <b>Aggiungi</b> in
-      Impostazioni &rarr; Telecamere e ripeti la procedura: sorgente,
-      calibrazione e zone sono specifiche di ogni telecamera, le soglie valgono
-      per tutte.</li>
+      <li><b>Postazione</b>: il nome che compare in ogni messaggio.</li>
+      <li><b>Telecamera</b>: per una Reolink bastano indirizzo IP, utente e
+      password, dopo aver attivato RTSP nell'app Reolink. <b>Prova la
+      telecamera</b> mostra l'immagine ricevuta, la risoluzione e se è a
+      colori; se non riesce, dice la causa: IP che non risponde, RTSP spento,
+      utente o password sbagliati. Per un'altra marca si scrive l'indirizzo
+      RTSP completo, da provare prima in VLC se non funziona.</li>
+      <li><b>Direzione</b>: campo visivo e azimut del centro
+      dell'inquadratura. Senza, l'allerta indica una direzione errata, il che
+      è peggio di non indicarla. Si può rimandare.</li>
+      <li><b>Telegram</b>: vedi il capitolo seguente.</li>
+      <li><b>Riepilogo</b>: <b>Salva e avvia</b> salva le impostazioni e fa
+      partire la sorveglianza.</li>
     </ol>
+    <p>Finché la configurazione non è completata la barra di stato mostra
+    FERMO, e <b>Avvia sorveglianza</b> riapre la configurazione guidata:
+    altrimenti VESTA sorveglierebbe la webcam del PC.</p>
+    <p>Il resto si imposta dopo, in <b>Impostazioni</b>:</p>
+    <ul>
+      <li>le coordinate della telecamera: l'allerta conterrà il link alla
+      mappa. Indicano una direzione, non la posizione dell'incendio: VESTA
+      non conosce la distanza;</li>
+      <li>le zone escluse su camini, case e strade sterrate, che evitano
+      mesi di falsi allarmi;</li>
+      <li>le altre telecamere, con <b>Aggiungi</b> in Telecamere: sorgente,
+      direzione e zone sono di ogni telecamera, le soglie valgono per
+      tutte.</li>
+    </ul>
     """
 
     g6 = """
     <h3><a name="g6"></a>6. Notifiche Telegram</h3>
-    <p>Servono tre elementi, e i primi due <b>vanno creati</b>:</p>
+    <p>Le allerte arrivano nel gruppo dei volontari attraverso un
+    <b>bot</b>, un account Telegram che appartiene a VESTA. Nella
+    configurazione guidata:</p>
     <ol>
       <li>Su Telegram cerca <code>@BotFather</code>, invia
       <code>/newbot</code> e scegli un nome. La risposta contiene il
-      <b>token</b>.</li>
-      <li>Crea il gruppo dei volontari, aggiungi il bot e ricava il
-      <b>chat ID</b> del gruppo.</li>
-      <li>Inserisci token e chat ID in <b>Impostazioni &rarr; Notifiche
-      Telegram</b> e spunta <b>invio attivo</b>. Senza la spunta VESTA registra
-      le allerte senza inviarle: è la modalità adatta alle prove.</li>
+      <b>token</b>: incollalo e premi <b>Controlla</b>.</li>
+      <li>Aggiungi il bot al gruppo e premi <b>Trova il gruppo</b>: VESTA
+      legge l'aggiunta dagli aggiornamenti del bot, senza bisogno di cercare
+      il chat ID. Se non trova niente, togli e riaggiungi il bot, oppure
+      scrivi <code>/start@nome_del_bot</code> nel gruppo: Telegram conserva
+      questi aggiornamenti per 24 ore.</li>
+      <li>Premi <b>Invia messaggio di prova</b>. Se arriva nel gruppo, l'invio
+      delle allerte è già attivo.</li>
     </ol>
+    <p>Token e chat ID restano modificabili in <b>Impostazioni &rarr;
+    Notifiche Telegram</b>. Senza la spunta <b>invio attivo</b> VESTA
+    registra le allerte senza inviarle. Il token è una password: chi lo
+    conosce può scrivere a nome del bot.</p>
     <p>Il pulsante <b>Messaggio di prova</b> invia un messaggio di verifica,
     con un'intestazione diversa da quella di un'allerta: nessuno deve poter
     scambiare una prova per un allarme.</p>

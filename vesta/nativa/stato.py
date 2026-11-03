@@ -40,6 +40,10 @@ def stato_operativo(s: Dict[str, Any]) -> StatoOperativo:
     so: Dict[str, Any] = s.get("soglie") or {}
 
     if not s.get("attivo"):
+        if s.get("da_configurare"):
+            return StatoOperativo("fermo", "FERMO",
+                                  "telecamera da configurare: Impostazioni, "
+                                  "Configurazione guidata")
         return StatoOperativo("fermo", "FERMO",
                               "sorveglianza non attiva: premere Avvia sorveglianza")
 

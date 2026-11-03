@@ -37,7 +37,7 @@ a internet serve solo per mandare i messaggi Telegram.
      *Accedi a Windows automaticamente*: così dopo un'interruzione di corrente
      VESTA riparte da sola. Windows chiede la password dell'utente, che viene
      salvata cifrata. Conviene un utente Windows dedicato alla postazione.
-4. Alla fine premere **Avvia VESTA**.
+4. Alla fine premere **Avvia VESTA**: si apre la configurazione guidata.
 
 Per **aggiornare** si esegue il programma di installazione della nuova versione:
 impostazioni, storico e immagini restano. Per **disinstallare**: Impostazioni di
@@ -47,46 +47,65 @@ Windows → App installate → VESTA. I dati restano in `%USERPROFILE%\VESTA-dat
 
 ## Configurare, la prima volta
 
-Tutto si fa nella pagina **Impostazioni** di VESTA, poi **Salva**.
+Al primo avvio si apre la **configurazione guidata**: cinque passi, circa cinque
+minuti. Si riapre quando serve da **Impostazioni → Configurazione guidata**.
+
+Prima di cominciare servono:
+- **l'indirizzo IP, l'utente e la password della telecamera**, dall'app Reolink,
+  con il PC collegato alla stessa rete della telecamera;
+- **un telefono con Telegram**;
+- se c'è, **una bussola**, anche quella del telefono.
 
 ### 1. La telecamera
 
-In *Telecamere*, nel campo *Sorgente*, scrivere l'indirizzo della telecamera.
 Per una Reolink (la telecamera consigliata, vedi
-[docs/TELECAMERA.md](docs/TELECAMERA.md)):
+[docs/TELECAMERA.md](docs/TELECAMERA.md)) si scrivono indirizzo IP, utente e
+password, poi si preme **Prova la telecamera**: compare l'immagine che VESTA
+riceve. **Prima va attivato RTSP** nell'app Reolink: impostazioni della
+telecamera, Rete, Avanzate, Impostazioni porta. La password non deve contenere
+`@ : / ? # %` né spazi.
 
-```
-rtsp://UTENTE:PASSWORD@INDIRIZZO-IP:554/h264Preview_01_main
-```
+Se la prova non riesce, il messaggio dice perché: l'IP non risponde, RTSP è
+spento, oppure utente o password sono sbagliati. Per un'altra marca si sceglie
+*Altra telecamera* e si scrive l'indirizzo RTSP completo, che si può provare
+prima nel programma VLC (*Media → Apri flusso di rete*).
 
-L'indirizzo IP si trova nell'app Reolink o nel router. Dopo **Salva**, nella
-pagina *Sorveglianza* premere **Ferma sorveglianza** e poi **Avvia
-sorveglianza**: deve comparire l'immagine della telecamera. Se compare GUASTO,
-l'indirizzo, l'utente o la password sono sbagliati: provarli nel programma VLC
-(*Media → Apri flusso di rete*).
+La *telecamera pubblica del Montalbano* serve solo a vedere VESTA al lavoro
+prima di avere una telecamera propria.
 
-*Campo visivo* e *Azimut del centro* servono a scrivere nell'allerta in che
-direzione è il fumo. Si possono inserire dopo: come si misurano è spiegato in
+### 2. La direzione
+
+*Campo visivo* e *direzione del centro* servono a scrivere nell'allerta da che
+parte è il fumo. Ci si mette dietro la telecamera e si punta la bussola verso il
+centro dell'immagine. Si può fare dopo: come si misurano è spiegato in
 [docs/TECNICA.md](docs/TECNICA.md#lazimut).
 
-### 2. Telegram
+### 3. Telegram
 
 1. Su Telegram scrivere a **@BotFather**, comando `/newbot`, e scegliere un nome:
-   BotFather risponde con il **token**, una riga come `123456789:AA…`.
-2. Creare un gruppo, aggiungere il bot e scrivere un messaggio qualsiasi nel
-   gruppo.
-3. Aprire nel browser `https://api.telegram.org/botTOKEN/getUpdates`, mettendo
-   il token al posto di `TOKEN`. Nella pagina cercare `"chat":{"id":` seguito da
-   un numero negativo, per esempio `-1001234567890`: è il **Chat ID**, segno
-   meno compreso.
-4. In Impostazioni → *Notifiche Telegram* inserire token e Chat ID, **spuntare
-   "invio attivo"** (senza, le allerte vengono solo registrate) e premere
-   **Salva**.
-5. In *Sorveglianza* premere **Messaggio di prova**: deve arrivare nel gruppo.
+   BotFather risponde con il **token**, una riga come `123456789:AA…`. Incollarlo
+   e premere **Controlla**.
+2. Aggiungere il bot al gruppo della squadra e premere **Trova il gruppo**.
+3. Premere **Invia messaggio di prova**: deve arrivare nel gruppo.
 
 Il token è una password: chi lo conosce può scrivere a nome del bot.
 
-### 3. Il resto può restare com'è
+Alla fine **Salva e avvia** fa partire la sorveglianza. Finché la configurazione
+non è completata la barra in alto mostra FERMO.
+
+<details>
+<summary>Senza la configurazione guidata</summary>
+
+In Impostazioni → *Telecamere*, campo *Sorgente*:
+`rtsp://UTENTE:PASSWORD@INDIRIZZO-IP:554/Preview_01_main` (alcuni modelli
+Reolink vogliono `h264Preview_01_main` o `h265Preview_01_main`). In *Notifiche
+Telegram*: token, Chat ID (il numero negativo che segue `"chat":{"id":` nella
+pagina `https://api.telegram.org/botTOKEN/getUpdates`) e la spunta *invio
+attivo*. Poi **Salva**, e in *Sorveglianza* **Ferma** e **Avvia sorveglianza**.
+
+</details>
+
+### Il resto può restare com'è
 
 Le altre impostazioni (soglie, filtro temporale, verifica) sono già ai valori
 misurati. Cambiarle peggiora quasi sempre il rilevamento: il pulsante
@@ -108,7 +127,7 @@ mostra la peggiore.
 | ALLERTA | ha mandato l'allerta su Telegram | verificare con gli occhi o al telefono, poi decidere |
 | IN AVVIO | aspetta la prima immagine | attendere qualche minuto |
 | GUASTO | la telecamera non risponde, oppure manca il modello | controllare telecamera e rete; il messaggio spiega la causa |
-| FERMO | la sorveglianza è spenta | premere **Avvia sorveglianza** |
+| FERMO | la sorveglianza è spenta | premere **Avvia sorveglianza**; la prima volta si apre la configurazione guidata |
 | BUIO / BIANCO E NERO | immagine scura o senza colori: le allerte automatiche non partono | normale di notte; di giorno controllare la telecamera |
 | NOTIFICHE SOSPESE | analizza ma non manda messaggi | **Riattiva notifiche** quando serve |
 
