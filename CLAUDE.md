@@ -25,11 +25,19 @@ Tre procedure ricorrenti sono skill di progetto in `.claude/skills/`:
 `misura-benchmark` (misura sulle 30 sequenze FIgLib), `raccolta-dal-vivo` (prova
 contro una telecamera FireWeb, con lo script di raccolta) e `rilascio`.
 
-Il lavoro si fa sul PC locale (Windows) o in una sessione cloud (Linux, Python
-3.11). La preparazione del PC è in `docs/SVILUPPO.md`. Sul PC che ha anche la VESTA
-installata, `VESTA_DATI` punta a una cartella di sviluppo, tramite
-`.claude/settings.local.json`: la `VESTA-dati` predefinita contiene token e
-storico veri.
+**Il punto di partenza è [`docs/STATO.md`](docs/STATO.md)**: cosa funziona, cosa
+si fa adesso, dove sta ogni documento. Dal 03/11/2026 la priorità è che VESTA si
+installi e si configuri senza aiuto, prima di altre misure.
+
+Si sviluppa in sessioni cloud (Linux, Python 3.11), su rami brevi che diventano
+PR verso `master`. Il PC locale è rinviato (`docs/SVILUPPO.md`). Il programma di
+installazione lo compila e lo pubblica la CI: un rilascio è `workflow_dispatch`
+di `prove.yml` con `rilascio` spuntato, da `master` (skill `rilascio`).
+
+I documenti sono divisi per lettore, e un numero si scrive in un posto solo:
+- `README.md`: chi installa e usa VESTA, in parole semplici;
+- `docs/MISURE.md`: ogni misura, con i file di `misure/`;
+- `docs/TECNICA.md`: funzionamento, programma compilato, licenze.
 
 **Niente pytest, lint o typecheck.** `prove/test_vesta.py` non usa framework di test: il
 decoratore `@prova` **esegue la funzione al momento dell'import**, e `main()`
@@ -37,9 +45,9 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `111 superate, 0 fallite, 1 saltate`; su Linux
-  le quattro prove decorate con `@solo_windows` risultano saltate (`107 superate,
-  0 fallite, 5 saltate`).
+- riferimento attuale su Windows: `110 superate, 0 fallite, 1 saltate`; su Linux
+  le tre prove decorate con `@solo_windows` risultano saltate (`107 superate,
+  0 fallite, 4 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
 sia una sequenza FIgLib già scaricata.
@@ -233,85 +241,6 @@ di prima, e chi aggiunge un parametro al file deve aggiungerlo lì. Chi rigenera
 apertura del README descrivono una configurazione diversa da quella
 predefinita.
 
-**30 sequenze dicono meno di quanto sembri.** Il riepilogo del benchmark
-(`strumenti/statistica.py`) riporta l'intervallo di Wilson degli incendi rilevati
-(22/30 è 55,6-85,8%), il limite superiore di Poisson dei falsi allarmi (zero in
-19,7 ore è compatibile con fino a 3,66 al giorno) e il ritardo censurato, dove un
-incendio mancato conta 40 minuti. `--confronta` aggiunge il McNemar esatto sulle
-sequenze discordanti: servono almeno sei incendi guadagnati o persi tutti nello
-stesso verso per p<0,05, quindi le decisioni prese su differenze di 1-3 incendi
-indicano una direzione, non una prova. 0 persi e 9 recuperati di `disattivata`
-danno p=0,004.
-
-**Aumentare K fa perdere incendi.** Misura del 12/09/2026, stesso codice, quattro
-sequenze (`misure/persistenza_k_4.csv`): K=3 le rileva tutte (2, 3, 4, 38 min),
-K=6 ne rileva **due**. Un pennacchio che si sposta fra celle vicine accumula tre
-rilevamenti in dieci minuti, non sei. Il valore predefinito è 3 ed è l'unico
-misurato: chi lo modifica deve ripetere la misura, e non deve affidarsi alla
-stima "(K-1) minuti di ritardo" che il README ha riportato per un anno. La
-stessa misura mostra che `_immobile` e la scadenza della verifica temporale non
-introducono regressioni: a K=3 i quattro ritardi coincidevano con la baseline
-della 2.0.9 (quella della 2.0.10 lavora a 2048 px e ne accorcia due).
-
-**L'analisi a tasselli è un compromesso misurato.** Su 18 sequenze FIgLib: +1
-incendio e -0,4 min di ritardo, contro 2,7 volte i falsi positivi su cielo
-sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048). Chi la cita nei
-documenti deve riportare i numeri misurati, non la vecchia frase "vede molto
-meglio il fumo lontano", che nessuno aveva misurato.
-**Alla soglia predefinita i tasselli perdono incendi, e dal 02/11/2026 sono
-spenti per impostazione predefinita** (30 sequenze, `misure/baseline_30.csv`
-contro `misure/tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
-allerte premature in entrambi i casi, ritardo censurato 20,3 contro 22,8 minuti,
-sette ritardi più brevi e sei più lunghi (`pi-s` e `lp-s` da 9-10 a 17 minuti). I
-tre recuperati sono sul fumo, controllati sulle immagini. Una spiegazione
-plausibile, non verificata: il buffer tiene **un solo riquadro per fotogramma**,
-il più sicuro, e i falsi positivi in più dei tasselli possono prenderne il posto
-al fumo. McNemar p = 0,25. Non c'è migrazione: `Config.salva()` scrive tutti i
-campi, quindi un `config.json` precedente ha `true` scritto e lo mantiene, e non
-si distingue da una scelta dell'utente. Per questo `avvertenze()` segnala i
-tasselli attivi, con i numeri.
-
-**Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
-Lette da sole hanno portato a scrivere che "dieci incendi arrivano alla
-verifica e vengono tutti scartati", ed era falso: `20240908 rm-e` non ha scarti
-della verifica dopo l'ignizione, `20200202 hp-w` si ferma su `_immobile`. Per
-capire dove si ferma un incendio bisogna riprodurre la sequenza e leggere gli
-esiti dal minuto dell'ignizione.
-
-**I dodici incendi non rilevati dalla 2.0.9 non dipendono dal punteggio della
-verifica temporale.** Riprodotti fotogramma per fotogramma il 13/09/2026: dopo
-l'ignizione la verifica ha sempre restituito `statico` (maschera di variazione
-vuota), in nessun caso un punteggio. Le cause, dalle immagini: fumo chiaro
-contro una foschia che non perde saturazione (6), telecamera in bianco e nero
-(2), rilevatore che non vede il fumo o resta sotto 0,3 (3), notte (1).
-**Abbassare `soglia_verifica` non ne recupera nessuno**, e nella baseline la
-scadenza della verifica non ha mai generato un'allerta: `statico` è il veto che
-protegge dai cespugli e la scadenza, per costruzione, non lo supera. Il veto non
-distingue un cespuglio da un fumo che la verifica non vede: il margine di
-miglioramento è lì, non nella soglia.
-
-**La larghezza di analisi determina quanti incendi conferma la verifica
-temporale.** La verifica lavora sul buffer ridotto, dove un pennacchio
-all'orizzonte è largo pochi pixel: senza tasselli 18 incendi su 30 a 640 px, 19
-a 960, 22 a 2048 (`misure/larghezza_*_30.csv`, apertura 3x3); con i tasselli
-erano 17, 18 e 19. `larghezza_analisi_consigliata()`
-sceglie in base alla RAM, quindi `--predefinita` produce misure diverse su
-computer diversi: `parametri()` del benchmark registra la larghezza effettiva,
-e una prova lo verifica. Chi riporta `APERTURA_MASCHERA` a 5 deve ripetere la
-misura: a 640 px costa tre incendi. Le varianti che recuperano più incendi
-(soglie dimezzate, "o" invece di "e") generano 5-7 falsi allarmi sulle 19,7 ore
-di immagini negative: non sono state adottate, la scelta richiede i dati della
-telecamera reale.
-
-**Su un'immagine in bianco e nero la verifica temporale non rileva niente.** La
-maschera richiede un calo di saturazione, che senza colore non esiste
-(infrarosso, telecamere monocromatiche). `immagine_monocromatica()`
-(`temporale.py`) riconosce il caso e la barra di stato mostra BIANCO E NERO
-invece di NORMALE. La prova fallirà quando la verifica rileverà una variazione
-su un'immagine grigia: a quel punto l'avviso va rimosso. Usare la sola
-luminosità sulle immagini grigie recupera `om-n` ma su `rm-s` (notte, luci
-urbane) genera due falsi allarmi: non adottato.
-
 **Il riferimento della memoria si misura a buffer pieni.** Il rapporto
 giornaliero segnala un problema se la memoria raddoppia e cresce di 300 MB.
 Dodici fotogrammi a 2048 px occupano fino a 100 MB per telecamera: con il
@@ -329,56 +258,6 @@ interviene quando la verifica restituisce `statico`**: un punteggio nullo per
 modifica la scadenza deve mantenere separati i due casi, altrimenti le allerte
 sui cespugli tornano. Due prove lo verificano; la prova precedente della
 scadenza usava un riquadro immobile, ed era quello il difetto.
-
-**`modo_verifica` scavalca quel veto, ed è opt-in.** Oltre a `richiesta`
-(predefinito) esistono `scadenza_anche_statico`, dove la scadenza vale anche
-senza variazioni misurate, e `disattivata`, dove l'allerta parte appena la
-persistenza conferma. Servono a una telecamera su cui la verifica non misura
-niente, come un preset di FireWeb o un'immagine in bianco e nero. Con questi
-due modi `Config.errori()` **richiede K>=3**: `_immobile()` valuta da tre
-riquadri in su, e a K=2 la persistenza conferma prima, quindi un cespuglio
-genera un'allerta (misurato: una allerta a K=2, nessuna a K=3). Chi tocca il
-minimo di `_immobile()` deve rimisurare la baseline. Il prezzo dei due modi è
-misurato sulle 30 sequenze senza tasselli (`misure/verifica_disattivata_30.csv`,
-`misure/scadenza_anche_statico_30.csv`, 02/11/2026): 29 incendi su 30 e 11,0
-falsi per telecamera-giorno con `disattivata`, 28 e 9,8 con
-`scadenza_anche_statico`, contro 22 e zero della baseline. Con i tasselli erano
-28 e 24,4, 27 e 19,5, contro 19 e zero (`misure/*_tasselli_30.csv`). Il modo
-intermedio non è un compromesso: costa un incendio e 1,7 minuti di ritardo per un
-falso allarme al giorno in meno. Chi riporta questi valori nei documenti non deve
-scrivere che la verifica "tratteneva incendi": con i tasselli cinque dei nove
-recuperati guadagnavano falsi allarmi sulla stessa sequenza.
-
-**Con `disattivata`, di notte partono allerte sulle luci.** Due notti su
-Montalbano (settembre 2026): due allerte false su luci isolate di 20 pixel, che
-`_immobile()` non riconosce perché il riquadro del rilevatore cambia di qualche
-pixel a ogni minuto (IoU 0,42-0,94). L'opzione per telecamera
-`allerte_sospese_al_buio` le sospende sotto `LUMINOSITA_BUIO` (45): l'esito
-diventa `allerta_sospesa_buio`, registrato e senza notifica, e la barra mostra
-BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
-crepuscolo (28 su 30 diventano 26, misurato con i tasselli). È spenta per ogni telecamera che non la
-sceglie; i numeri sono in `docs/FIREWEB.md`. Una prova lo verifica.
-
-**Il criterio della luminosità è in prova: registra, non decide.** Dove la
-verifica restituisce `statico`, `variazione_luminosita_locale()` (`temporale.py`)
-confronta la zona con i dintorni fra il campione più vecchio del buffer e
-l'attuale. Da 3 in su, su un'immagine a colori e non al buio, un contatore
-parallelo (`_conferme_criterio_luminosita`) prosegue verso la scadenza come se il
-veto fosse caduto. L'esito non cambia:
-- `allerta_criterio_luminosita` e `inizio_allerta_criterio_luminosita` vanno nella
-  colonna `metriche` dello storico;
-- il primo minuto di ogni episodio salva l'immagine;
-- la pagina Storico li conta;
-- il benchmark scrive `ritardo_criterio_luminosita` e
-  `premature_criterio_luminosita`.
-
-Misurato il 02/11/2026 su 30 sequenze senza tasselli: 24 incendi invece di 22,
-zero premature, ritardi identici sequenza per sequenza a quelli della variante
-che toglieva davvero il veto. È fragile: a 4 non recupera niente, a 2 dà allerte
-premature. Si adotta solo dopo averne giudicato gli episodi sulla telecamera reale.
-Il contatore parallelo si azzera negli stessi punti di `_conferme_consecutive`,
-tranne quando il criterio supera il veto: chi modifica uno dei due modifica anche
-l'altro. Tre prove lo verificano.
 
 **Verifica temporale e intervallo si scelgono per telecamera.** `Telecamera`
 ha `modo_verifica` e `intervallo_secondi` opzionali: `None` vuol dire il valore
@@ -564,6 +443,43 @@ storico (`COLONNE_RINOMINATE`, `STATI_RINOMINATI` in `motore.py`) e la cartella
 `evidenze/` diventata `immagini/` hanno una migrazione. Chi rinomina un altro
 dato persistente deve aggiungerla, o le postazioni esistenti perdono
 configurazione e storico.
+
+## Regole sulle misure
+
+I numeri e la loro storia sono in `docs/MISURE.md`: leggerla prima di cambiare un
+valore predefinito, una soglia, K, la verifica temporale, la larghezza di analisi
+o i pesi, poi rimisurare con la skill `misura-benchmark`. Le regole che il codice
+deve rispettare:
+
+- **K=3 è l'unico valore misurato.** K=6 perde metà degli incendi; la stima
+  "(K-1) minuti di ritardo" è falsa.
+- **Tasselli spenti per impostazione predefinita dal 02/11/2026** (22 incendi su
+  30 contro 19). Non c'è migrazione: un `config.json` precedente ha `true` scritto
+  e lo mantiene, per questo `avvertenze()` segnala i tasselli attivi, con i numeri.
+- **`modo_verifica` diverso da `richiesta` richiede K>=3** (`Config.errori()`):
+  `_immobile()` valuta da tre riquadri in su, e a K=2 un cespuglio genera
+  un'allerta. Chi tocca il minimo di `_immobile()` rimisura la baseline.
+- **`allerte_sospese_al_buio`** è per telecamera e spenta per chi non la sceglie:
+  con `disattivata` di notte partono allerte sulle luci. Una prova lo verifica.
+- **`immagine_monocromatica()`** fa mostrare BIANCO E NERO invece di NORMALE: la
+  verifica non rileva niente senza colore. La prova fallirà quando la verifica
+  rileverà qualcosa su un'immagine grigia, e allora l'avviso va tolto.
+- **Il criterio della luminosità registra, non decide.** Scrive
+  `allerta_criterio_luminosita` e `inizio_allerta_criterio_luminosita` nelle
+  `metriche` dello storico, salva l'immagine al primo minuto di ogni episodio, la
+  pagina Storico li conta, il benchmark scrive `ritardo_criterio_luminosita` e
+  `premature_criterio_luminosita`. Il contatore `_conferme_criterio_luminosita`
+  si azzera negli stessi punti di `_conferme_consecutive`, tranne quando il
+  criterio supera il veto: chi modifica uno dei due modifica anche l'altro. Tre
+  prove lo verificano.
+- **`larghezza_analisi_consigliata()` dipende dalla RAM**, quindi `--predefinita`
+  misura diversamente su computer diversi: `parametri()` del benchmark registra la
+  larghezza effettiva. `APERTURA_MASCHERA` a 5 costa tre incendi a 640 px.
+- **Le colonne `scartati_*` del CSV contano anche i minuti prima
+  dell'ignizione**: per capire dove si ferma un incendio si riproduce la
+  sequenza.
+- **Nei documenti si riportano i numeri misurati**, con il loro intervallo, non
+  frasi qualitative: 30 sequenze non distinguono differenze di 1-3 incendi.
 
 ## Stile
 

@@ -20,8 +20,7 @@ INDICE: List[Tuple[str, str]] = [
     ("g9", "Spazio su disco"),
     ("g10", "Gestione delle allerte"),
     ("g11", "Risoluzione dei problemi"),
-    ("g12", "Cronologia dello sviluppo"),
-    ("g13", "Fonti e licenze"),
+    ("g12", "Fonti e licenze"),
 ]
 
 
@@ -348,32 +347,10 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     """
 
     g12 = """
-    <h3><a name="g12"></a>12. Cronologia dello sviluppo</h3>
-    <p>Raccoglie tutte le richieste e tutte le operazioni eseguite per
-    sviluppare VESTA, in ordine cronologico, in una sola pagina consultabile
-    anche senza connessione.</p>
-    <p>Si genera con <code>vesta.py cronologia</code> e documenta <b>la
-    sessione di sviluppo in corso</b>. In cima si trova il riepilogo: un
-    riquadro per ogni richiesta, con il numero di operazioni eseguite, i comandi
-    non riusciti, i file modificati, l'esito delle prove e il commit risultante.
-    I conteggi derivano dai comandi registrati, non dalla loro descrizione: un
-    errore resta visibile in ogni caso.</p>
-    <p>Sotto è riportata la cronologia completa, con un campo di ricerca e tre
-    filtri per nascondere operazioni, ragionamenti e voci di servizio.</p>
-    <p>Fra due anni, quando qualcuno chiede perché la soglia vale 0,30, la
-    cronologia risponde con una voce datata al giorno in cui l'hai scelta.</p>
-    <p>La cronologia non contiene credenziali: VESTA maschera gli indirizzi
-    delle telecamere con password e i token Telegram prima di scrivere il
-    file. La
-    cartella <code>cronologia/</code> resta comunque esclusa dal
-    versionamento, come <code>config.json</code>.</p>
-    """
-
-    g13 = """
-    <h3><a name="g13"></a>13. Fonti e licenze</h3>
+    <h3><a name="g12"></a>12. Fonti e licenze</h3>
     <ul>
-      <li><b>Modello</b>: pesi Pyronear (licenza Apache-2.0), addestrati sul
-      dataset <code>pyro-sdis</code> di fotografie di incendi da torri di
+      <li><b>Modello</b>: pesi Pyronear (licenza AGPL-3.0), addestrati sul
+      dataset <code>pyro-sdis</code> (Apache-2.0) di fotografie di incendi da torri di
       avvistamento.</li>
       <li><b>Misure</b>: sequenze FIgLib di <b>HPWREN / UC San Diego</b>,
       <code>https://www.hpwren.ucsd.edu/</code>. L'attribuzione è una
@@ -383,7 +360,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
 
     sezioni = {
         "g1": g1, "g2": g2, "g3": g3, "g4": g4, "g5": g5, "g6": g6,
-        "g7": g7, "g8": g8, "g9": g9, "g10": g10, "g11": g11, "g12": g12, "g13": g13,
+        "g7": g7, "g8": g8, "g9": g9, "g10": g10, "g11": g11, "g12": g12,
     }
     return [(ancora, etichetta, sezioni[ancora]) for ancora, etichetta in INDICE]
 

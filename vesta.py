@@ -12,7 +12,6 @@ VESTA - rilevamento precoce di incendi boschivi.
     python vesta.py benchmark                    riproduce tutte le sequenze e confronta i risultati
     python vesta.py avvio-automatico --installa  avvia VESTA all'accesso a Windows
     python vesta.py accesso-automatico --configura  Windows entra da solo dopo un riavvio
-    python vesta.py cronologia                   genera la cronologia dello sviluppo
     python vesta.py prove                        esegue le prove automatiche
     python vesta.py diagnostica                  verifica dipendenze e ambiente
     python vesta.py compila                      compila VESTA e il programma di installazione
@@ -129,11 +128,6 @@ def _accesso_automatico(resto: list) -> int:
     return accesso_automatico_main(resto)
 
 
-def _cronologia(resto: list) -> int:
-    from strumenti.cronologia import main as cronologia_main
-    return cronologia_main(resto)
-
-
 def _disinstalla(resto: list) -> int:
     from vesta.nativa.installatore import esegui_disinstallazione
     return esegui_disinstallazione(resto)
@@ -199,7 +193,6 @@ COMANDI = {
     "dimostra": (_dimostra, "riproduce un incendio reale nell'interfaccia"),
     "avvio-automatico": (_avvio_automatico, "avvia VESTA all'accesso a Windows"),
     "accesso-automatico": (_accesso_automatico, "fa entrare Windows da solo dopo un riavvio"),
-    "cronologia": (_cronologia, "genera la cronologia dello sviluppo"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "verifica dipendenze e ambiente"),
     "compila": (_compila, "compila VESTA e il programma di installazione"),

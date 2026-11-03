@@ -1,5 +1,9 @@
 # Integrazione con FireWeb: telecamera CSN 3 - Montalbano
 
+> **In pausa (03/11/2026)** finché VESTA non si installa e configura senza aiuto
+> ([ROADMAP](ROADMAP.md)). Alcuni numeri qui sotto sono di quando l'analisi a
+> tasselli era attiva: quelli attuali sono in [MISURE.md](MISURE.md).
+
 Documento del 16/09/2026. I valori qui sotto li ho misurati interrogando il
 sito, non letti da una documentazione: FireWeb non ne pubblica una.
 

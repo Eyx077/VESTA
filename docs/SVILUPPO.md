@@ -1,5 +1,9 @@
 # Sviluppo su un PC locale
 
+> **Rinviato (03/11/2026).** Il primo passaggio al PC locale si è rotto, e per
+> ora si sviluppa solo in sessioni cloud di Claude Code. Questa guida resta come
+> base per quando si riproverà, e va ripresa e semplificata prima di usarla.
+
 Come preparare un computer Windows per lavorare su VESTA da sorgente, con Claude
 Code, senza toccare la VESTA installata sullo stesso computer. Su Linux o macOS i
 passi sono gli stessi, con `python3` al posto di `py -3.12` e `export` al posto di
