@@ -33,11 +33,11 @@ solo.
   la stagione.
 - **Installare e configurare è ancora difficile per chi non è tecnico.**
   - L'installatore non si scarica ancora da nessuna parte.
-  - Le impostazioni delicate sono accanto a quelle essenziali.
 
   È la priorità adesso. La configurazione guidata (telecamera con prova
   dell'immagine, gruppo Telegram trovato da VESTA) è pronta e va provata con una
-  telecamera vera.
+  telecamera vera. Le impostazioni misurate sono chiuse sotto *Avanzate*, e ogni
+  modifica finisce in un registro e nel rapporto giornaliero.
 - **Limiti che restano.**
   - Di notte e con immagini in bianco e nero niente allerte automatiche.
   - 8 incendi su 30 non vengono riconosciuti.
@@ -51,7 +51,7 @@ In ordine, ognuna una richiesta separata a Claude:
    ramo `master`). Prima versione: 2.1.0-alpha.
 2. ~~**Configurazione guidata al primo avvio**~~: fatta il 03/11, si apre da
    sola al primo avvio e da Impostazioni.
-3. **Impostazioni protette** (essenziali e avanzate) e i piccoli difetti trovati.
+3. ~~**Impostazioni protette**~~: fatte il 03/11, con i piccoli difetti trovati.
 4. **Prova con un volontario** che installa da solo.
 
 Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettaglio

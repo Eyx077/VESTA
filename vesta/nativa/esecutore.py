@@ -7,7 +7,7 @@ import logging
 import traceback
 from typing import Any, Callable, Set
 
-from PySide6.QtCore import QObject, QRunnable, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal, Slot
 
 registro = logging.getLogger("vesta.nativa.esecutore")
 
@@ -47,3 +47,12 @@ class EsecutoreComando(QRunnable):
             self.segnali.fallito.emit(str(errore))
         else:
             self.segnali.finito.emit(risultato)
+
+
+def esegui(funzione: Callable[[], Any], al_termine: Callable[[Any], None],
+           al_fallimento: Callable[[str], None]) -> EsecutoreComando:
+    esecutore = EsecutoreComando(funzione)
+    esecutore.segnali.finito.connect(al_termine)
+    esecutore.segnali.fallito.connect(al_fallimento)
+    QThreadPool.globalInstance().start(esecutore)
+    return esecutore

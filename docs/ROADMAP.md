@@ -23,11 +23,14 @@ essenziali. Prima di misurare altro, si sistema questo, in ordine:
    pulsante *Prova* che mostra l'immagine o spiega l'errore; Telegram con *Trova il
    gruppo*, così il Chat ID non si digita; messaggio di prova; sorveglianza che
    parte già configurata. Da provare sul portatile con una Reolink vera.
-4. [ ] **Impostazioni protette.** Una sezione *Essenziali* e una *Avanzate*
-   chiusa, con *Ripristina i valori consigliati* e il registro di chi ha cambiato
-   cosa. Insieme, i difetti trovati: la disinstallazione lascia attivo l'accesso
-   automatico a Windows; la Guida rimanda a comandi che nel programma installato
-   non esistono; il messaggio di prova sta lontano dai campi Telegram.
+4. [x] **Impostazioni protette** (03/11). Le impostazioni misurate stanno in una
+   sezione *Avanzate* chiusa, con una conferma prima di salvarle, *Ripristina i
+   valori consigliati* e il registro di chi ha cambiato cosa, che finisce anche
+   nel rapporto giornaliero. Avvio e accesso automatico si gestiscono da
+   Impostazioni; la disinstallazione propone di disattivare l'accesso
+   automatico; la Guida non cita più comandi da console; il messaggio di prova
+   sta accanto ai campi Telegram. Da provare sul portatile: *Configura* e
+   *Disattiva* dell'accesso automatico, e la disinstallazione.
 5. [ ] **Prova con chi la userà.** Un volontario installa e configura VESTA da
    solo, mentre qualcuno annota dove si blocca. Correzioni, poi 2.1.x.
 

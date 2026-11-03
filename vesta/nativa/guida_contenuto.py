@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import List, Tuple
 
+from ..config import rimedio_pesi_mancanti
 from .stile import Palette
 
 INDICE: List[Tuple[str, str]] = [
@@ -122,9 +123,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     precedenti all'ignizione non ha però generato <b>nessun falso allarme</b>.
     Dopo una settimana di falsi allarmi la squadra smette di aprire i messaggi,
     quindi quel numero pesa quanto il ritardo.</p>
-    <p>La misura si può ripetere: <code>vesta.py scarica --figlib</code> per
-    scaricare le sequenze, poi
-    <code>vesta.py collauda --incendio &lt;cartella&gt; --ignizione auto</code>.</p>
+    <p>Come si ripete la misura è descritto per chi sviluppa VESTA nel
+    repository del progetto, in <code>docs/MISURE.md</code>.</p>
     """
 
     g4 = f"""
@@ -193,6 +193,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     altrimenti VESTA sorveglierebbe la webcam del PC.</p>
     <p>Il resto si imposta dopo, in <b>Impostazioni</b>:</p>
     <ul>
+      <li><b>Avvio con Windows</b>, se non è stato attivato durante
+      l'installazione: vedi il capitolo 8;</li>
       <li>le coordinate della telecamera: l'allerta conterrà il link alla
       mappa. Indicano una direzione, non la posizione dell'incendio: VESTA
       non conosce la distanza;</li>
@@ -202,6 +204,14 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       direzione e zone sono di ogni telecamera, le soglie valgono per
       tutte.</li>
     </ul>
+    <p>Soglie, intervallo e verifica temporale stanno sotto <b>Mostra
+    impostazioni avanzate</b>, chiuse: sono valori misurati su 30 incendi
+    reali, e cambiarli peggiora quasi sempre il rilevamento. Prima di salvarli
+    VESTA chiede conferma; ogni modifica alle impostazioni finisce nel
+    <b>registro delle modifiche</b>, in fondo alle avanzate, e nel rapporto
+    giornaliero su Telegram, con il nome dell'utente Windows. Da chiuse, una
+    riga dice quante impostazioni avanzate sono diverse dai valori consigliati,
+    e <b>Ripristina i valori consigliati</b> le riporta tutte indietro.</p>
     """
 
     g6 = """
@@ -222,12 +232,13 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
       delle allerte è già attivo.</li>
     </ol>
     <p>Token e chat ID restano modificabili in <b>Impostazioni &rarr;
-    Notifiche Telegram</b>. Senza la spunta <b>invio attivo</b> VESTA
-    registra le allerte senza inviarle. Il token è una password: chi lo
-    conosce può scrivere a nome del bot.</p>
-    <p>Il pulsante <b>Messaggio di prova</b> invia un messaggio di verifica,
-    con un'intestazione diversa da quella di un'allerta: nessuno deve poter
-    scambiare una prova per un allarme.</p>
+    Notifiche Telegram</b>, dove <b>Invia messaggio di prova</b> prova i
+    valori scritti nei campi prima di salvarli. Il pulsante <b>Messaggio di
+    prova</b> in Sorveglianza prova invece le impostazioni salvate. Senza la
+    spunta <b>invio attivo</b> VESTA registra le allerte senza inviarle. Il
+    token è una password: chi lo conosce può scrivere a nome del bot.</p>
+    <p>Il messaggio di prova ha un'intestazione diversa da quella di
+    un'allerta: nessuno deve poter scambiare una prova per un allarme.</p>
     """
 
     g7 = f"""
@@ -265,8 +276,9 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     postazione resta senza sorveglianza. È il modo più comune in cui questi
     impianti smettono di funzionare: non si guastano, restano spenti.</p>
     <p>La configurazione si esegue una sola volta, sul computer della sede:
-    aprire <code>VESTA.bat</code> e scegliere <b>6. Avvio automatico</b> (oppure
-    spuntare la stessa opzione durante l'installazione).</p>
+    durante l'installazione, con la casella <i>Avvia VESTA all'accesso a
+    Windows</i>, già spuntata, oppure in seguito in <b>Impostazioni &rarr;
+    Avvio con Windows</b>.</p>
     <p>Da quel momento VESTA si avvia trenta secondi dopo l'accesso a Windows,
     senza finestra di console, e <b>se il programma si chiude Windows lo riavvia
     ogni minuto</b>. Un collegamento nella cartella Esecuzione automatica
@@ -283,16 +295,17 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
                  "un'interruzione di corrente il PC si ferma alla schermata "
                  "della password, la sorveglianza resta ferma. L'installazione "
                  "lo configura con la casella <i>Accedi a Windows automaticamente "
-                 "dopo un riavvio</i>, oppure in seguito con "
-                 "<code>VESTA.exe accesso-automatico --configura</code>: Windows "
+                 "dopo un riavvio</i>, oppure in seguito <b>Configura</b> in "
+                 "<b>Impostazioni &rarr; Avvio con Windows</b>: Windows "
                  "chiede i permessi di amministratore e VESTA la password, che "
                  "resta cifrata nel sistema. Conviene un utente Windows dedicato "
                  "alla postazione. Il rapporto giornaliero avvisa se l'accesso "
                  "automatico non è pronto, e dopo ogni riavvio arriva un messaggio "
                  "con i minuti di sorveglianza persi.")}
-    <p>Per verificare se è installato, o per rimuoverlo, si riapre la stessa
-    voce di menu. La riga <code>Ultimo esito</code> riporta il risultato
-    dell'ultimo avvio.</p>
+    <p>Lo stato di entrambi si legge in <b>Impostazioni &rarr; Avvio con
+    Windows</b>, da dove si disattivano. La disinstallazione toglie l'avvio
+    automatico e chiede se disattivare anche l'accesso automatico: senza VESTA
+    il PC continuerebbe a entrare senza password.</p>
     """
 
     g9 = f"""
@@ -346,7 +359,7 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <h3><a name="g11"></a>11. Risoluzione dei problemi</h3>
     {_tabella(p, ["sintomo", "verifica"], [
         ["&laquo;rilevatore simulato attivo&raquo;",
-         "I pesi del modello non sono stati scaricati: <code>vesta.py scarica --pesi</code>. "
+         f"I pesi del modello mancano. {rimedio_pesi_mancanti()} "
          "Finché compare questo avviso VESTA <b>non rileva incendi reali</b>."],
         ["telecamera non raggiungibile",
          "Prova l'indirizzo in VLC. Di notte è normale: VESTA scarta i "

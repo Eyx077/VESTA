@@ -69,8 +69,8 @@ def valuta(valori: Dict[str, Any], utente: str) -> StatoAccesso:
                         "automatico con password non funziona")
     if valori.get("password_in_chiaro"):
         problemi.append("la password di Windows è salvata in chiaro nel registro, leggibile "
-                        "da chiunque usi il PC: riconfigurare con "
-                        "'accesso-automatico --configura'")
+                        "da chiunque usi il PC: riconfigurarlo da Impostazioni, "
+                        "Avvio con Windows")
     funziona = (attivo and stesso and conteggio is None
                 and valori.get("DevicePasswordLessBuildVersion") != 2)
     return StatoAccesso(attivo=attivo, utente_configurato=configurato,

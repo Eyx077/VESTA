@@ -2079,8 +2079,8 @@ def _ripristino_valori_predefiniti():
 
     imp._ripristina_valori_predefiniti()
     for nome in VALORI_PREDEFINITI:
-        assert imp._campi[nome].value() == getattr(predefinita, nome), (
-            f"{nome} è rimasto a {imp._campi[nome].value()} invece di "
+        assert imp._valore_campo(nome) == getattr(predefinita, nome), (
+            f"{nome} è rimasto a {imp._valore_campo(nome)} invece di "
             f"{getattr(predefinita, nome)}: il pulsante non ha effetto")
     assert "0.05" in imp._esito.text() or "0,05" in imp._esito.text(), (
         f"il pulsante non indica cosa ha cambiato: {imp._esito.text()!r}")
@@ -3497,6 +3497,241 @@ def _configurazione_guidata():
     assert g._sorgente_scelta()[0].endswith("/h264Preview_01_main"), (
         "riaprendo la finestra il percorso trovato dalla prova torna quello predefinito")
     g.reject()
+
+
+@prova("registro delle modifiche: chi ha cambiato cosa, senza segreti e senza bloccare il salvataggio")
+def _registro_modifiche():
+    from vesta.config import Config, Telecamera, descrivi_modifica, leggi_modifiche
+
+    cartella = Path(tempfile.mkdtemp(prefix="vesta-modifiche-", dir=os.environ["VESTA_DATI"]))
+    file, registro = cartella / "config.json", cartella / "modifiche.jsonl"
+    c = Config(telecamere=[Telecamera(nome="Nord", sorgente="rtsp://admin:pw-vecchia-7@10.0.0.5/x")],
+               telegram_token="123:tok-primo-x", url_controllo_esterno="https://hc-ping.com/ping-uno")
+    c.salva(file, origine="prova")
+    assert not registro.exists(), "il primo salvataggio non cambia niente, ma è stato registrato"
+
+    c.soglia_rilevamento = 0.2
+    c.notifiche_sospese = True
+    c.telecamere[0].sorgente = "rtsp://admin:pw-nuova-8@10.0.0.6/x"
+    c.telegram_token = "123:tok-secondo-y"
+    c.url_controllo_esterno = "https://hc-ping.com/ping-due"
+    c.salva(file, origine="impostazioni")
+    testo = registro.read_text(encoding="utf-8")
+    for segreto in ("pw-vecchia-7", "pw-nuova-8", "tok-primo-x", "tok-secondo-y", "ping-uno", "ping-due"):
+        assert segreto not in testo, f"{segreto} è finito in chiaro nel registro delle modifiche"
+    voci = leggi_modifiche(percorso=registro)
+    assert len(voci) == 1 and voci[0]["origine"] == "impostazioni", voci
+    per_chiave = {(m.get("telecamera"), m["chiave"]): m for m in voci[0]["modifiche"]}
+    soglia = per_chiave[(None, "soglia_rilevamento")]
+    assert (soglia["prima"], soglia["dopo"], soglia["avanzata"]) == (
+        Config().soglia_rilevamento, 0.2, True), soglia
+    assert per_chiave[(None, "notifiche_sospese")]["dopo"] is True, "la sospensione non risulta"
+    assert ("Nord", "sorgente") in per_chiave, "il cambio di telecamera non risulta"
+    descrizioni = " ".join(descrivi_modifica(m) for m in voci[0]["modifiche"])
+    assert "Token del bot Telegram cambiato" in descrizioni, descrizioni
+
+    # un registro che non si scrive non deve costare le impostazioni
+    registro.unlink()
+    registro.mkdir()
+    c.soglia_rilevamento = 0.25
+    c.salva(file)
+    assert Config.carica(file).soglia_rilevamento == 0.25, "registro non scrivibile: salvataggio perso"
+    assert leggi_modifiche(percorso=registro) == []
+
+
+@prova("rapporto giornaliero: le impostazioni cambiate compaiono, con ⚠️ se sono misurate")
+def _rapporto_modifiche():
+    from datetime import datetime
+    from vesta.config import Config
+    from vesta.motore import Storico, Supervisore, _riga_modifiche
+
+    def rapporto(modifiche):
+        m = Supervisore.__new__(Supervisore)
+        m._config = Config(rapporto_giornaliero=True, ora_rapporto_giornaliero=8)
+        m.storico = Storico(Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"])) / "rapporto.db")
+        m.motori = {"Telecamera 1": _motore_simulato()}
+        m.memoria_mb = m._memoria_riferimento = 0.0
+        m.stato_accesso_automatico = lambda: None
+        voci = [{"istante": "2026-11-02T15:00:00", "utente": "volontario",
+                 "origine": "impostazioni", "modifiche": modifiche}] if modifiche else []
+        m.leggi_modifiche = lambda dal=None, al=None: voci
+        partiti = []
+        m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: partiti.append(ev)})()
+        m._rapporto_giornaliero_se_dovuto(datetime(2026, 11, 3, 9, 0), False)
+        return partiti[-1]
+
+    def riga(rapporto):
+        righe = [r for r in rapporto["rapporto_giornaliero"].splitlines()
+                 if "Impostazioni cambiate" in r]
+        return righe[0] if righe else ""
+
+    assert not riga(rapporto([])), "riga delle modifiche senza modifiche"
+    normale = riga(rapporto([{"chiave": "postazione", "prima": "A", "dopo": "B", "avanzata": False}]))
+    assert "volontario" in normale and "A → B" in normale and "⚠️" not in normale, normale
+    misurata = riga(rapporto([{"chiave": "soglia_rilevamento", "prima": 0.3, "dopo": 0.5,
+                               "avanzata": True}]))
+    assert misurata.startswith("⚠️"), misurata
+
+    # il rapporto di prova è già irregolare per i fotogrammi mancanti: il giudizio
+    # sulle modifiche si controlla da solo
+    voce = lambda *modifiche: [{"utente": "v", "modifiche": list(modifiche)}]
+    assert _riga_modifiche(voce({"chiave": "postazione", "dopo": "B", "avanzata": False}))[1] is False
+    for anomala in ({"chiave": "soglia_rilevamento", "dopo": 0.5, "avanzata": True},
+                    {"chiave": "invio_attivo", "dopo": False, "avanzata": False},
+                    {"chiave": "notifiche_sospese", "dopo": True, "avanzata": False}):
+        assert _riga_modifiche(voce(anomala))[1] is True, f"{anomala['chiave']} passa in silenzio"
+
+
+@prova("impostazioni: le avanzate restano chiuse, e salvarle chiede conferma")
+def _impostazioni_avanzate():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.config import FILE_CONFIG, Config, Telecamera
+    from vesta.motore import Supervisore
+    from vesta.nativa.pagine.impostazioni import PaginaImpostazioni
+    from vesta.nativa.stile import palette_preferita
+    from vesta.notifiche import EsitoInvio
+
+    config = Config(telecamere=[Telecamera(nome="Nord", sorgente="sintetica",
+                                           modo_verifica="disattivata", intervallo_secondi=120)],
+                    soglia_rilevamento=0.25, telegram_token="123:salvato",
+                    configurazione_completata=True)
+    config.salva()
+    imp = PaginaImpostazioni(Supervisore(config), palette_preferita())
+    imp._esegui = lambda funzione, al_termine, al_fallimento: al_termine(funzione())
+    assert imp._avanzate.isHidden(), "le impostazioni misurate sono aperte per impostazione predefinita"
+    riepilogo = imp._riepilogo_avanzate.text()
+    assert riepilogo.startswith("3 impostazioni avanzate") and "Soglia" in riepilogo, (
+        f"da chiuse le avanzate nascondono una modifica: {riepilogo!r}")
+
+    domande = []
+    imp._conferma = lambda testo: domande.append(testo) or False
+    imp._campi["postazione"].setText("Sede nord")
+    imp._salva()
+    assert not domande and Config.carica().postazione == "Sede nord", (
+        "il nome della postazione chiede la conferma delle impostazioni misurate")
+
+    prima = FILE_CONFIG.read_bytes()
+    imp._imposta_campo("pausa_allerte_minuti", config.pausa_allerte_minuti + 5)
+    imp._salva()
+    assert domande and "Pausa" in domande[-1], f"nessuna conferma: {domande}"
+    assert FILE_CONFIG.read_bytes() == prima, "rispondendo No il file è cambiato"
+    imp._conferma = lambda testo: True
+    imp._salva()
+    assert Config.carica().pausa_allerte_minuti == config.pausa_allerte_minuti + 5
+
+    imp._ripristina_valori_predefiniti()
+    assert imp._telecamere[0].get("modo_verifica") is None and imp._telecamere[0].get(
+        "intervallo_secondi") is None, (
+        "il ripristino lascia i valori della telecamera, che scavalcano quelli generali")
+    assert imp._valore_campo("soglia_rilevamento") == Config().soglia_rilevamento
+
+    inviati = []
+    imp.invia_prova = lambda token, chat, postazione: (
+        inviati.append((token, chat)) or EsitoInvio(True, "consegnato"))
+    imp._campi["telegram_chat_id"].setText("-100777")
+    imp._btn_prova_telegram.click()
+    assert inviati == [("123:salvato", "-100777")], (
+        f"il messaggio di prova non usa i campi non salvati: {inviati}")
+    assert "inviato" in imp._esito_telegram.text(), imp._esito_telegram.text()
+
+
+@prova("guida: nel programma installato nessun testo rimanda a comandi da console")
+def _guida_senza_comandi():
+    import re
+    from vesta import percorsi
+    from vesta.config import rimedio_pesi_mancanti
+    from vesta.nativa.guida_contenuto import sezioni_html
+    from vesta.nativa.stile import palette_preferita
+
+    assert "vesta.py" in rimedio_pesi_mancanti(), "da sorgente il comando serve"
+    originale = percorsi.compilato
+    percorsi.compilato = lambda: True
+    try:
+        sezioni = sezioni_html(palette_preferita())
+        rimedio = rimedio_pesi_mancanti()
+    finally:
+        percorsi.compilato = originale
+    # VESTA.exe non ha console: un comando citato non lo può eseguire nessuno
+    comando = re.compile(r"vesta\.py|VESTA\.bat|VESTA\.exe\s+[a-z-]")
+    assert not comando.search(rimedio), rimedio
+    for ancora, _etichetta, html in sezioni:
+        trovato = comando.search(html)
+        assert not trovato, f"il capitolo {ancora} cita {trovato.group(0)!r}"
+
+
+@prova("disinstallazione: propone di disattivare l'accesso automatico solo se è di questo utente")
+def _disinstallazione_accesso_automatico():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.accesso_automatico import valuta
+    from vesta.nativa.installatore import domanda_accesso_automatico, finestra_disinstallazione
+
+    utente = "SEDE\\postazione"
+    attivo = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                     "DefaultDomainName": "SEDE"}, utente)
+    altro = valuta({"AutoAdminLogon": "1", "DefaultUserName": "chiosco"}, utente)
+    assert domanda_accesso_automatico(None) is None
+    assert domanda_accesso_automatico(valuta({}, utente)) is None
+    assert domanda_accesso_automatico(altro) is None, (
+        "VESTA propone di disattivare un accesso automatico che non ha attivato lei")
+    domanda = domanda_accesso_automatico(attivo)
+    assert domanda and "postazione" in domanda, domanda
+
+    finestra, casella = finestra_disinstallazione("1.0", Path("C:/VESTA"), domanda)
+    assert casella is not None and casella.isChecked(), (
+        "la disinstallazione lascia il PC entrare senza password, se nessuno ci pensa")
+    assert finestra.defaultButton() is finestra.button(QMessageBox.No)
+    assert finestra.button(QMessageBox.Yes).text() == "Disinstalla", (
+        "il pulsante dice Yes: Qt non ha le traduzioni italiane")
+    _, casella = finestra_disinstallazione("1.0", Path("C:/VESTA"), None)
+    assert casella is None
+
+
+@prova("installatore: avvio automatico proposto, scelte di un aggiornamento mantenute")
+def _installatore_scelte():
+    import json
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta import accesso_automatico as aa
+    from vesta import installatore as inst
+    from vesta.nativa.installatore import crea_finestra
+
+    # registro e accesso automatico sono sostituiti anche per l'installazione nuova:
+    # sul PC della postazione VESTA è già installata e l'accesso automatico è attivo
+    def finestra(cartella_registrata, stato):
+        registrata, stato_vero = inst.cartella_registrata, aa.stato_corrente
+        inst.cartella_registrata = lambda: cartella_registrata
+        aa.stato_corrente = lambda utente=None: stato
+        try:
+            return crea_finestra(archivio)
+        finally:
+            inst.cartella_registrata, aa.stato_corrente = registrata, stato_vero
+
+    archivio = Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"])) / "programma.zip"
+    nuova = finestra(None, None)
+    assert nuova.avvio_automatico.isChecked() and nuova.accesso_automatico.isChecked(), (
+        "in un'installazione nuova l'avvio automatico non è proposto")
+    nuova.close()
+
+    precedente = Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"]))
+    (precedente / inst.NOME_ESEGUIBILE).write_bytes(b"")
+    (precedente / inst.FILE_INSTALLAZIONE).write_text(
+        json.dumps({"versione": "0.9", "avvio_automatico": False}), encoding="utf-8")
+    aggiornamento = finestra(precedente, aa.valuta(
+        {"AutoAdminLogon": "1", "DefaultUserName": "postazione"}, "postazione"))
+    assert not aggiornamento.avvio_automatico.isChecked(), (
+        "l'aggiornamento riattiva l'avvio automatico che era stato tolto")
+    assert not aggiornamento.accesso_automatico.isEnabled() and "già attivo" in (
+        aggiornamento.accesso_automatico.text()) and aggiornamento.accesso_gia_attivo, (
+        "con l'accesso automatico già attivo l'aggiornamento chiede di nuovo la password")
+    aggiornamento.close()
 
 
 def main() -> int:

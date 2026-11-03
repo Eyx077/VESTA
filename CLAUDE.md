@@ -45,8 +45,8 @@ stampa solo il conteggio. Conseguenze:
 
 - non esiste selezione per nome: importare il modulo esegue tutte le prove;
 - una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale su Windows: `116 superate, 0 fallite, 1 saltate`; su Linux
-  le tre prove decorate con `@solo_windows` risultano saltate (`113 superate,
+- riferimento attuale su Windows: `122 superate, 0 fallite, 1 saltate`; su Linux
+  le tre prove decorate con `@solo_windows` risultano saltate (`119 superate,
   0 fallite, 4 saltate`).
 
 La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
@@ -166,7 +166,12 @@ così:
 - chiede la password con una finestra Qt, perché `VESTA.exe` non ha console.
 
 La password non deve comparire in log, eccezioni o argomenti di processo: una
-prova lo verifica. Il modo senza interfaccia dell'installatore (CI, `compila`) non
+prova lo verifica. Dalla finestra si configura e si disattiva in Impostazioni →
+Avvio con Windows, con lo stesso comando elevato. La disinstallazione propone di
+disattivarlo (`domanda_accesso_automatico`), ma solo se è attivo per l'utente
+della postazione: uno configurato per un altro utente non l'ha attivato VESTA.
+Controlla che VESTA sia chiusa **prima** della richiesta dei permessi, altrimenti
+si fermerebbe dopo aver già tolto l'accesso automatico. Il modo senza interfaccia dell'installatore (CI, `compila`) non
 lo esegue, perché resterebbe fermo sulla richiesta UAC. Il rapporto giornaliero
 segnala l'accesso automatico non pronto. `Supervisore.avvia()` manda una volta per
 avvio di Windows il messaggio di ripartenza se VESTA parte entro
@@ -326,6 +331,19 @@ accetta una `Config` esistente, e la pagina Storico le passa quella del
 vengono rimossi dopo l'avvio, il motore passa al rilevatore simulato, e un
 pannello che mostrasse un `.onnx` indicherebbe una sorveglianza inesistente.
 
+**Le impostazioni misurate sono `CHIAVI_AVANZATE`** (`config.py`, più
+`CHIAVI_AVANZATE_TELECAMERA`). La pagina Impostazioni le chiude sotto *Avanzate*,
+conta quelle diverse dai valori predefiniti e chiede conferma prima di salvarle
+(`_conferma`, che le prove sostituiscono). Chi aggiunge un parametro misurato lo
+aggiunge lì: altrimenti cambiarlo non chiede niente e il rapporto non lo segnala.
+`Config.salva(origine=...)` confronta il file su disco con la nuova
+configurazione e scrive le differenze in `modifiche.jsonl`, con token, URL di
+controllo e password RTSP mascherati. Lo fa `salva()` e non la pagina, così
+nessun percorso di salvataggio lo salta. **Il registro non deve mai bloccare il
+salvataggio**: un errore va nel log. Il rapporto giornaliero riporta le modifiche
+dall'ultimo rapporto, con ⚠️ per una chiave avanzata, l'invio spento o le
+notifiche sospese. Tre prove lo verificano.
+
 **`Config` è un dataclass** (`vesta/config.py`). `_da_file` scarta le chiavi
 sconosciute e migra quelle rinominate (`CHIAVI_RINOMINATE`); il salvataggio è
 atomico con `.bak`. `applica_config` restituisce le chiavi che richiedono il
@@ -342,6 +360,9 @@ l'interprete**. La build scrive la revisione in `vesta/_revisione_build.py`
 revisione di un evento prodotto dal programma compilato resterebbe
 sconosciuta. Ogni nuovo percorso o comando va provato nel programma compilato,
 perché l'eseguibile non ha **console** e un errore all'avvio non stampa niente.
+Per lo stesso motivo la Guida e gli avvisi della finestra non citano comandi:
+`rimedio_pesi_mancanti()` distingue i due casi, e una prova cerca `vesta.py`,
+`VESTA.bat` e `VESTA.exe <comando>` nella Guida del programma compilato.
 Per questo `diagnostica` scrive anche `VESTA-dati/diagnostica.json`, `compila`
 avvia il pacchetto con una cartella dati vuota prima di terminare, e un secondo
 job di CI ripete il controllo a ogni push.

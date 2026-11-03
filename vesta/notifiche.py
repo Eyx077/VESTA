@@ -423,6 +423,13 @@ def trova_gruppi(token: str, http: Optional[Callable[..., Any]] = None) -> Esito
                          else "Gruppo trovato", gruppi=gruppi)
 
 
+def invia_messaggio_di_prova(token: str, chat_id: str, postazione: str) -> EsitoInvio:
+    # un notificatore a parte: quello del motore resta con la configurazione
+    # salvata finché chi configura non conferma
+    return NotificatoreTelegram(token=token, chat_id=chat_id, invio_attivo=True,
+                                postazione=postazione).invia_prova()
+
+
 def spiega_errore_telegram(dettaglio: str) -> str:
     testo = maschera_credenziali_nel_testo(dettaglio or "")
     minuscolo = testo.lower()
