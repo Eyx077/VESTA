@@ -10,8 +10,16 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
-os.environ.setdefault("VESTA_DATI", tempfile.mkdtemp(prefix="vesta-prove-"))
-Path(os.environ["VESTA_DATI"]).mkdir(parents=True, exist_ok=True)
+# sempre una cartella nuova: la VESTA_DATI di sviluppo è persistente, e i residui
+# di un'esecuzione facevano fallire cinque prove alla successiva. Quella indicata
+# dall'utente si legge soltanto, per FIgLib e i pesi della prova estesa
+DATI_ORIGINE = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
+os.environ["VESTA_DATI"] = tempfile.mkdtemp(prefix="vesta-prove-")
+if "vesta.config" in sys.modules:
+    # 'vesta.py prove' importa vesta.config prima delle prove, per forza_utf8:
+    # i percorsi sarebbero già fissati sulla cartella dell'utente
+    import importlib
+    importlib.reload(sys.modules["vesta.config"])
 
 import numpy as np
 
@@ -185,10 +193,15 @@ def _catena():
     assert m.ultimo_jpeg, "nessuna anteprima prodotta"
 
 
+def _pesi_origine() -> str:
+    from vesta.config import PESI_DISPONIBILI, PESI_PREDEFINITI
+    percorso = DATI_ORIGINE / "pesi" / PESI_PREDEFINITI / PESI_DISPONIBILI[PESI_PREDEFINITI]["onnx"]
+    return str(percorso) if percorso.exists() else ""
+
+
 def _finestra_figlib():
-    from vesta.config import CARTELLA_DATI
     from strumenti.collauda import ignizione_dal_nome
-    radice = CARTELLA_DATI / "figlib"
+    radice = DATI_ORIGINE / "figlib"
     if not radice.is_dir():
         return None
     for c in sorted(radice.glob("*")):
@@ -204,6 +217,8 @@ if not ESTESE:
     salta(_NOME_ESTESA, "prova estesa, richiede 'vesta.py prove --estese'")
 elif _finestra_figlib() is None:
     salta(_NOME_ESTESA, "nessun incendio FIgLib scaricato ('vesta.py scarica --figlib')")
+elif not _pesi_origine():
+    salta(_NOME_ESTESA, "pesi non scaricati ('vesta.py scarica --pesi')")
 else:
     @prova(_NOME_ESTESA)
     def _catena_incendio_reale():
@@ -224,7 +239,8 @@ else:
             shutil.copy2(f, temporanea / f"{i:03d}.jpg")
 
         c = Config(telecamere=[Telecamera(sorgente=str(temporanea))],
-                   invio_attivo=False, persistenza_k=3, persistenza_n=10)
+                   invio_attivo=False, persistenza_k=3, persistenza_n=10,
+                   pesi_personalizzati=_pesi_origine())
         m = MotoreTelecamera(c)
         m.avvia()
         try:
@@ -3240,7 +3256,9 @@ def _installatore_aggiorna():
     assert inst.leggi_installazione(cartella)["versione"] == "2.0"
 
     if sys.platform == "win32":
-        qui = Path(sys.executable).parent
+        # in una .venv sys.executable è un lanciatore che avvia il Python di base:
+        # il processo che esegue le prove ha l'immagine di quest'ultimo
+        qui = Path(getattr(sys, "_base_executable", sys.executable)).parent
         assert os.getpid() in inst.processi_nella_cartella(qui, escludi=()), (
             "processi_nella_cartella non rileva nemmeno questo interprete: non "
             "saprebbe che VESTA è aperta prima di sostituirla")
