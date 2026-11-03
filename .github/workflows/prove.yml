@@ -4,7 +4,14 @@ name: prove
 on:
   push:
   pull_request:
+  # avvio manuale da Actions: allega sempre il programma di installazione al run,
+  # e con "rilascio" spuntato, da master, lo pubblica in un GitHub Release
   workflow_dispatch:
+    inputs:
+      rilascio:
+        description: "Pubblica un rilascio con il programma di installazione (solo da master)"
+        type: boolean
+        default: false
 
 jobs:
   prove:
@@ -98,6 +105,8 @@ jobs:
   pacchetto:
     runs-on: windows-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v7
@@ -147,3 +156,53 @@ jobs:
           name: avvisi-pyinstaller
           path: build/VESTA/warn-VESTA.txt
           if-no-files-found: ignore
+
+      # solo su avvio manuale: 200 MB a ogni push esaurirebbero lo spazio degli
+      # artifact di un repository privato
+      - name: Programma di installazione
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installatore
+          path: dist/VESTA-*-setup.exe
+          retention-days: 3
+          if-no-files-found: error
+
+      # una bozza e non un rilascio: il job "rilascio" la pubblica solo se anche le
+      # prove su Windows e Linux sono verdi. Il tag nasce alla pubblicazione
+      - name: Bozza del rilascio
+        if: github.event_name == 'workflow_dispatch' && inputs.rilascio && github.ref == 'refs/heads/master'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versione=$(python -c "import vesta; print(vesta.__version__)")
+          if git ls-remote --exit-code --tags origin "refs/tags/v$versione" >/dev/null; then
+            echo "::error::la versione $versione esiste già: cambiare __version__ in vesta/__init__.py"
+            exit 1
+          fi
+          gh release delete "v$versione" --yes 2>/dev/null || true
+          opzioni=()
+          [[ $versione == *-* ]] && opzioni+=(--prerelease)
+          gh release create "v$versione" "dist/VESTA-$versione-setup.exe" \
+            --draft --target "$GITHUB_SHA" --title "VESTA $versione" \
+            --notes-file docs/NOTE_DI_RILASCIO.md "${opzioni[@]}"
+
+  rilascio:
+    if: github.event_name == 'workflow_dispatch' && inputs.rilascio && github.ref == 'refs/heads/master'
+    needs: [prove, prove-linux, pacchetto]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pubblica il rilascio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versione=$(python3 -c "import vesta; print(vesta.__version__)")
+          gh release edit "v$versione" --draft=false
+          echo "Pubblicato: $(gh release view "v$versione" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
