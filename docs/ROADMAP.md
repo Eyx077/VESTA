@@ -32,7 +32,8 @@ essenziali. Prima di misurare altro, si sistema questo, in ordine:
    sta accanto ai campi Telegram. Da provare sul portatile: *Configura* e
    *Disattiva* dell'accesso automatico, e la disinstallazione.
 5. [ ] **Prova con chi la userà.** Un volontario installa e configura VESTA da
-   solo, mentre qualcuno annota dove si blocca. Correzioni, poi 2.1.x.
+   solo, mentre qualcuno annota dove si blocca, con la scheda
+   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md). Correzioni, poi 2.1.x.
 
 **Fatta quando** un volontario, senza aiuto, installa VESTA dal link, collega una
 telecamera e riceve il messaggio di prova nel gruppo Telegram.

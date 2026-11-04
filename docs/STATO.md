@@ -48,11 +48,13 @@ In ordine, ognuna una richiesta separata a Claude:
 
 1. **Installatore da un link.** GitHub compila e pubblica `setup.exe` quando si
    preme *Run workflow* nella scheda Actions (casella *rilascio* spuntata, dal
-   ramo `master`). Prima versione: 2.1.0-alpha.
+   ramo `master`). Prima versione: 2.1.0-alpha. Prima vanno unite le PR in
+   bozza, partendo dall'ultima e con *Create a merge commit*: #5, #4, poi #3.
 2. ~~**Configurazione guidata al primo avvio**~~: fatta il 03/11, si apre da
    sola al primo avvio e da Impostazioni.
 3. ~~**Impostazioni protette**~~: fatte il 03/11, con i piccoli difetti trovati.
-4. **Prova con un volontario** che installa da solo.
+4. **Prova con un volontario** che installa da solo, con la scheda
+   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md).
 
 Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettaglio
 è in [ROADMAP.md](ROADMAP.md).
@@ -77,6 +79,7 @@ Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettagli
 | tutte le misure e i loro numeri | [MISURE.md](MISURE.md), file in `misure/` |
 | come funziona dentro, programma compilato, licenze | [TECNICA.md](TECNICA.md) |
 | quale telecamera comprare | [TELECAMERA.md](TELECAMERA.md) |
+| prova con un volontario che installa da solo | [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md) |
 | prove con la telecamera pubblica di Montalbano | [FIREWEB.md](FIREWEB.md) |
 | regole e comandi per lo sviluppo con Claude | [CLAUDE.md](../CLAUDE.md) |
 | il programma | `vesta/` (motore e analisi), `vesta/nativa/` (finestre) |
