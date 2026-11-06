@@ -3773,8 +3773,18 @@ def _sviluppo_preparazione():
     base = Path(tempfile.mkdtemp(prefix="sviluppo-", dir=originale))
     os.environ["VESTA_DATI"] = str(base / "dati")
 
+    import contextlib
+    import io
+
+    class PreparazioneMuta(Preparazione):
+        # le tabelle simulate, con "NO ... Fermo qui", finirebbero nell'output di
+        # 'vesta.py sviluppo' proprio prima di quella vera, e sembrerebbero un errore
+        def esegui(self, con_prove=True):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return super().esegui(con_prove)
+
     def preparazione(radice, **valori):
-        p = Preparazione(radice)
+        p = PreparazioneMuta(radice)
         p.windows, p.versione, p.bit64 = True, (3, 12, 7), True
         p.eseguibile, p.prefisso = "C:\\Python312\\python.exe", "C:\\Python312"
         p.comandi, p.esiti_comandi = [], {}
