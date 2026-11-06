@@ -10,9 +10,9 @@ Una modifica che tocca il rilevamento si adotta solo con una misura confrontata 
 
 ## Preparazione (una volta per computer)
 
-Sul PC locale la cartella dati di sviluppo è quella di `VESTA_DATI`
-(`docs/SVILUPPO.md`), non la `VESTA-dati` della VESTA installata. Sul cloud è
-`~/VESTA-dati` e si perde con il contenitore.
+Da sorgente la cartella dati è `~/VESTA-sviluppo`, mai la `VESTA-dati` della
+VESTA installata; sul cloud si perde con il contenitore. Le misure lunghe si fanno
+in cloud: sul PC il computer non deve andare in sospensione.
 
 1. Le sequenze non stanno nel repository. Scaricarle con i nomi della baseline,
    circa 2 GB, pochi minuti:
@@ -38,7 +38,9 @@ Sul PC locale la cartella dati di sviluppo è quella di `VESTA_DATI`
 
    Alla fine il confronto con la baseline deve dare zero differenze. Se ne dà,
    è cambiato qualcosa fra codice, pesi e configurazione, e va capito prima di
-   misurare altro.
+   misurare altro. La baseline è calcolata su Linux: su Windows una differenza
+   può venire dalla decodifica JPEG di OpenCV. Annotare sequenze e minuti, e se
+   restano stabili rigenerare la baseline su Windows.
 3. La registrazione non va mai committata (l'hook dei commit la blocca).
 
 ## Misurare una variante (circa 2-4 minuti)

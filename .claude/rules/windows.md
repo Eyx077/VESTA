@@ -6,7 +6,6 @@ paths:
   - "vesta/installatore.py"
   - "vesta/nativa/installatore.py"
   - "vesta/nativa/pagine/impostazioni.py"
-  - "**/*.bat"
 ---
 
 # Avvio con Windows
@@ -35,8 +34,3 @@ Controlla che VESTA sia chiusa **prima** della richiesta dei permessi, altriment
 si fermerebbe dopo aver già tolto l'accesso automatico. Il modo senza
 interfaccia dell'installatore (CI, `compila`) non lo esegue, perché resterebbe fermo sulla richiesta UAC. Il rapporto giornaliero
 segnala l'accesso automatico non pronto.
-
-**`VESTA.bat` richiede CRLF e solo caratteri ASCII.** Con fine riga LF `cmd`
-spezza i blocchi fra parentesi ed esegue frammenti di riga; con caratteri
-accentati il parser tronca le righe. `.gitattributes` lo protegge con
-`*.bat -text`.

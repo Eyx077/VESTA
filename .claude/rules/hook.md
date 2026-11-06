@@ -8,7 +8,7 @@ paths:
 
 **Un hook di Claude Code blocca i commit con dati o credenziali**
 (`.claude/hooks/controlla_commit.py`, registrato in `.claude/settings.json`):
-file di `VESTA-dati`, `config.json`, `.db`, `.onnx`, archivi dei pesi, e righe
+file di `VESTA-dati` e `VESTA-sviluppo`, `config.json`, `.db`, `.onnx`, archivi dei pesi, e righe
 nuove con un token Telegram o una password RTSP diversa dai segnaposto. Guarda
 anche le modifiche non ancora aggiunte, perché scatta prima di un `git add` nella
 stessa riga. `prove/` è escluso: contiene credenziali finte di proposito.

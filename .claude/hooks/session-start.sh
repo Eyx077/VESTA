@@ -25,7 +25,8 @@ if ! dpkg -s libegl1 >/dev/null 2>&1; then
   apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
 fi
 
-python3 vesta.py scarica --pesi >/dev/null
+# esce con 1 se HuggingFace non risponde: la sessione parte lo stesso
+python3 vesta.py scarica --pesi >/dev/null || echo "Pesi non scaricati: python3 vesta.py scarica --pesi"
 
 echo "Ambiente pronto: python3 vesta.py prove"
 echo "Sequenze FIgLib (2 GB), non incluse: python3 vesta.py scarica --figlib"

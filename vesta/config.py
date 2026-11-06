@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import percorsi
 
-CARTELLA_DATI = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
+CARTELLA_DATI = percorsi.cartella_dati()
 FILE_CONFIG = CARTELLA_DATI / "config.json"
 CARTELLA_PESI = CARTELLA_DATI / "pesi"
 CARTELLA_IMMAGINI = CARTELLA_DATI / "immagini"

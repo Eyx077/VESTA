@@ -3,6 +3,7 @@ paths:
   - ".github/**"
   - "requisiti*"
   - "vesta.py"
+  - "strumenti/sviluppo.py"
 ---
 
 # Dipendenze e CI
@@ -47,3 +48,13 @@ chiusura dell'interprete, su un computer carico. Una prova che avvia un
 **`opencv-python` e `opencv-python-headless` non possono coesistere**: forniscono
 lo stesso modulo `cv2`. Il requisito è la variante headless, e
 `vesta.py installa` disinstalla l'altra.
+
+**`vesta.py sviluppo` parte prima di qualsiasi libreria.** `strumenti/sviluppo.py`
+importa solo la libreria standard e `vesta.percorsi`, e una prova lo verifica. Sul
+PC installa il lock con gli hash nella `.venv`, altrove `requisiti.txt`. Da quel
+momento `vesta.py`, avviato con un altro Python, si rilancia con quello della
+`.venv` (`python_ambiente()`): chi scrive `python vesta.py`, persona o Claude,
+userebbe il Python di sistema senza librerie. `VESTA_AMBIENTE_ATTIVO` impedisce di
+rilanciarsi due volte. Il job Windows della CI esegue `vesta.py sviluppo` in una
+cartella pulita, quindi un passo che si rompe per chi prepara il PC si rompe
+prima in CI.

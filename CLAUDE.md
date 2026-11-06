@@ -26,6 +26,7 @@ progetto.
 ## Comandi
 
 ```
+python vesta.py sviluppo                     prepara il PC: .venv, librerie del lock, pesi, prove
 python vesta.py prove                        prove automatiche: l'unica verifica del progetto
 python vesta.py prove --estese               aggiunge la catena su un incendio reale (richiede --figlib)
 python vesta.py diagnostica                  dipendenze presenti e mancanti sul computer
@@ -40,6 +41,7 @@ Tre procedure ricorrenti sono skill di progetto in `.claude/skills/`:
 contro una telecamera FireWeb, con lo script di raccolta) e `rilascio`, che parte
 solo con `/rilascio` perché pubblica una versione.
 
+Sul PC `vesta.py` passa da solo al Python della `.venv` creata da `sviluppo`.
 `vesta.py avvia` apre una finestra Qt: va eseguito con la sandbox disattivata.
 
 **Niente pytest, lint o typecheck.** Il decoratore `@prova` di
@@ -85,9 +87,13 @@ L'interfaccia (`vesta/nativa/`) non chiama il motore direttamente: legge
 
 ## Regole valide ovunque
 
-**I dati non stanno nel repository.** Si trovano in `~/VESTA-dati` (variabile
-`VESTA_DATI`): `config.json` con **token Telegram e password RTSP**, `vesta.db`,
-`immagini/`, i pesi. Non committare la cartella e non stamparne il contenuto.
+**I dati non stanno nel repository.** Il programma installato li tiene in
+`~/VESTA-dati`, VESTA avviata da sorgente in `~/VESTA-sviluppo`
+(`percorsi.cartella_dati()`), e `VESTA_DATI` le sostituisce entrambe: lo sviluppo
+non tocca mai la VESTA che sorveglia sullo stesso PC. Contengono `config.json` con
+**token Telegram e password RTSP**, `vesta.db`, `immagini/`, i pesi. Non
+committarle e non stamparne il contenuto: `.claude/settings.json` vieta anche di
+leggere `config.json`.
 
 **Credenziali nei log.** `maschera_credenziali_nel_testo()` (`vesta/config.py`)
 impedisce che una password RTSP finisca nel log: il messaggio di errore di

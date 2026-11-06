@@ -13,7 +13,8 @@ sys.path.insert(0, str(RADICE))
 # sempre una cartella nuova: la VESTA_DATI di sviluppo è persistente, e i residui
 # di un'esecuzione facevano fallire cinque prove alla successiva. Quella indicata
 # dall'utente si legge soltanto, per FIgLib e i pesi della prova estesa
-DATI_ORIGINE = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
+from vesta.percorsi import cartella_dati  # noqa: E402
+DATI_ORIGINE = cartella_dati()
 os.environ["VESTA_DATI"] = tempfile.mkdtemp(prefix="vesta-prove-")
 if "vesta.config" in sys.modules:
     # 'vesta.py prove' importa vesta.config prima delle prove, per forza_utf8:
@@ -3732,6 +3733,151 @@ def _installatore_scelte():
         aggiornamento.accesso_automatico.text()) and aggiornamento.accesso_gia_attivo, (
         "con l'accesso automatico già attivo l'aggiornamento chiede di nuovo la password")
     aggiornamento.close()
+
+
+@prova("cartella dati: da sorgente VESTA-sviluppo, installata VESTA-dati, e le due si aprono insieme")
+def _cartella_dati_sviluppo():
+    from vesta import percorsi
+
+    impostata = os.environ.pop("VESTA_DATI")
+    originale = percorsi.compilato
+    try:
+        assert percorsi.cartella_dati() == Path.home() / "VESTA-sviluppo", percorsi.cartella_dati()
+        mutex_sviluppo = percorsi.nome_mutex()
+        percorsi.compilato = lambda: True
+        assert percorsi.cartella_dati() == Path.home() / "VESTA-dati", percorsi.cartella_dati()
+        assert percorsi.nome_mutex() != mutex_sviluppo, (
+            "con lo stesso blocco di istanza la VESTA di sviluppo non parte accanto a quella installata")
+        os.environ["VESTA_DATI"] = impostata
+        assert percorsi.cartella_dati() == Path(impostata), "VESTA_DATI non ha la precedenza"
+    finally:
+        percorsi.compilato = originale
+        os.environ["VESTA_DATI"] = impostata
+    app = (RADICE / "vesta" / "nativa" / "app.py").read_text(encoding="utf-8")
+    assert "NOME_MUTEX = percorsi.nome_mutex()" in app, "app.py non usa il nome del blocco di istanza"
+
+
+@prova("sviluppo: prepara il PC un passo alla volta, non ripete i passi fatti e si ferma al primo problema")
+def _sviluppo_preparazione():
+    import ast
+    from strumenti.sviluppo import Preparazione
+
+    sorgente = (RADICE / "strumenti" / "sviluppo.py").read_text(encoding="utf-8")
+    moduli = {(n.module if isinstance(n, ast.ImportFrom) else a.name).split(".")[0]
+              for n in ast.parse(sorgente).body if isinstance(n, (ast.Import, ast.ImportFrom))
+              for a in n.names}
+    assert moduli <= {"__future__", "argparse", "os", "shutil", "subprocess", "sys", "pathlib",
+                      "typing", "vesta"}, f"parte prima delle librerie, ma importa {moduli}"
+
+    originale = os.environ["VESTA_DATI"]
+    base = Path(tempfile.mkdtemp(prefix="sviluppo-", dir=originale))
+    os.environ["VESTA_DATI"] = str(base / "dati")
+
+    def preparazione(radice, **valori):
+        p = Preparazione(radice)
+        p.windows, p.versione, p.bit64 = True, (3, 12, 7), True
+        p.eseguibile, p.prefisso = "C:\\Python312\\python.exe", "C:\\Python312"
+        p.comandi, p.esiti_comandi = [], {}
+        for chiave, valore in valori.items():
+            setattr(p, chiave, valore)
+
+        def esegui(comando):
+            p.comandi.append(" ".join(comando))
+            if "venv" in comando:
+                p.python_ambiente().parent.mkdir(parents=True, exist_ok=True)
+                p.python_ambiente().write_bytes(b"")
+            if "scarica" in comando:
+                (base / "dati" / "pesi" / "prova").mkdir(parents=True, exist_ok=True)
+                (base / "dati" / "pesi" / "prova" / "onnx_cpu.tar.gz").write_bytes(b"")
+            return p.esiti_comandi.get(comando[-1], 0)
+        p._esegui = esegui
+        p._trova = lambda programma: f"C:\\Git\\cmd\\{programma}.exe"
+        return p
+
+    try:
+        radice = base / "VESTA"
+        prima = preparazione(radice)
+        assert prima.esegui() == 0, prima.riepilogo()
+        passi = ["-m venv", "--upgrade pip", "--require-hashes -r requisiti-windows.lock.txt",
+                 "vesta.py scarica --pesi", "vesta.py prove"]
+        assert len(prima.comandi) == len(passi) and all(
+            atteso in comando for atteso, comando in zip(passi, prima.comandi)), prima.comandi
+        assert "Pronto" in prima.riepilogo() and (base / "dati").is_dir()
+
+        seconda = preparazione(radice)
+        assert seconda.esegui() == 0, seconda.riepilogo()
+        assert not any("-m venv" in c or "vesta.py scarica" in c for c in seconda.comandi), (
+            f"la seconda esecuzione rifà ambiente o pesi: {seconda.comandi}")
+
+        rifiuti = {
+            "Microsoft Store": dict(eseguibile="C:\\Users\\a\\AppData\\Local\\Microsoft\\"
+                                    "WindowsApps\\python.exe"),
+            "32 bit": dict(bit64=False),
+            "py -3.12": dict(versione=(3, 13, 1)),
+        }
+        for atteso, valori in rifiuti.items():
+            p = preparazione(radice, **valori)
+            assert p.esegui() == 1 and not p.comandi and atteso in p.esiti[0][2], (atteso, p.esiti)
+            assert "Fermo qui" in p.riepilogo()
+
+        p = preparazione(base / "OneDrive - Personale" / "VESTA")
+        assert p.esegui() == 1 and "OneDrive" in p.esiti[-1][2] and not p.comandi, p.esiti
+
+        p = preparazione(radice)
+        p._trova = lambda programma: None
+        assert p.esegui() == 1 and "Git" in p.esiti[-1][2], p.esiti
+
+        os.environ["VESTA_DATI"] = str(Path.home() / "VESTA-dati")
+        p = preparazione(radice)
+        assert p.esegui() == 1 and "installata" in p.esiti[-1][2] and not p.comandi, (
+            "la preparazione usa la cartella dati della VESTA installata")
+        os.environ["VESTA_DATI"] = str(base / "dati")
+
+        p = preparazione(radice, esiti_comandi={"prove": 1})
+        assert p.esegui() == 1 and p.esiti[-1][0] == "prove", p.esiti
+
+        linux = preparazione(radice, windows=False)
+        assert linux.requisiti() == ["-r", "requisiti.txt"], linux.requisiti()
+
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("instradatore_sviluppo", RADICE / "vesta.py")
+        instradatore = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(instradatore)
+        con_ambiente = base / "con-ambiente"
+        python = con_ambiente / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        rilanciato = os.environ.pop("VESTA_AMBIENTE_ATTIVO", None)
+        try:
+            assert instradatore.python_ambiente(con_ambiente, sys.prefix) is None, "senza .venv"
+            python.parent.mkdir(parents=True)
+            python.write_bytes(b"")
+            assert instradatore.python_ambiente(con_ambiente, sys.prefix) == python, (
+                "'python vesta.py' con il Python di sistema non passa a quello della .venv")
+            assert instradatore.python_ambiente(con_ambiente, str(con_ambiente / ".venv")) is None, (
+                "dentro la .venv vesta.py si rilancerebbe all'infinito")
+            os.environ["VESTA_AMBIENTE_ATTIVO"] = "1"
+            assert instradatore.python_ambiente(con_ambiente, sys.prefix) is None, (
+                "un processo già rilanciato si rilancerebbe ancora")
+        finally:
+            os.environ.pop("VESTA_AMBIENTE_ATTIVO", None)
+            if rilanciato is not None:
+                os.environ["VESTA_AMBIENTE_ATTIVO"] = rilanciato
+    finally:
+        os.environ["VESTA_DATI"] = originale
+
+
+@prova("scarica --pesi: uno scaricamento non riuscito esce con 1, non con 0")
+def _scarica_pesi_uscita():
+    import strumenti.scarica as scarica
+
+    originali = scarica.scarica_pesi, scarica.stampa_ambiente
+    scarica.stampa_ambiente = lambda: None
+    try:
+        scarica.scarica_pesi = lambda nome: []
+        assert scarica.main(["--pesi"]) == 1, "la CI e vesta.py sviluppo non vedono l'errore"
+        scarica.scarica_pesi = lambda nome: [Path("modello.onnx")]
+        assert scarica.main(["--pesi"]) == 0
+    finally:
+        scarica.scarica_pesi, scarica.stampa_ambiente = originali
 
 
 def main() -> int:

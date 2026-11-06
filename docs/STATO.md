@@ -61,9 +61,11 @@ Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettagli
 
 ## Come si lavora
 
-- **Si sviluppa in sessioni cloud di Claude Code** su questo repository, ramo
-  `master`. Il PC serve solo a scaricare e provare l'installatore. Lo sviluppo sul
-  PC locale è rinviato: la preparazione, se servirà, è in [SVILUPPO.md](SVILUPPO.md).
+- **Si sviluppa con Claude Code, in cloud o sul PC**, una sessione per attività,
+  che comincia da questo file. In cloud si fa quasi tutto, misure lunghe comprese.
+  Il PC serve a quello che il cloud non può fare: il programma installato,
+  l'accesso automatico, la telecamera nella rete della sede, le finestre su
+  Windows. Si prepara con un comando, in [SVILUPPO.md](SVILUPPO.md).
 - **Ogni lavoro passa da una pull request**: Claude apre la PR, GitHub esegue le
   prove, Tommaso la unisce.
 - **Per una nuova versione:** Claude cambia il numero di versione, poi su GitHub
@@ -86,4 +88,4 @@ Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettagli
 | strumenti di misura e compilazione | `strumenti/` |
 | prove automatiche | `prove/test_vesta.py` |
 | procedure ricorrenti di Claude | `.claude/skills/` (misure, raccolta dal vivo, rilascio) |
-| dati, impostazioni, storico (fuori dal repository) | `%USERPROFILE%\VESTA-dati` |
+| dati, impostazioni, storico (fuori dal repository) | `%USERPROFILE%\VESTA-dati`, da sorgente `%USERPROFILE%\VESTA-sviluppo` |

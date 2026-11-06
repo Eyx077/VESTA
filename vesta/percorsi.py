@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import Optional
@@ -15,6 +16,21 @@ CARTELLA_PESI_INCLUSI = "pesi"
 
 def compilato() -> bool:
     return bool(getattr(sys, "frozen", False))
+
+
+def cartella_dati() -> Path:
+    # da sorgente una cartella propria: sullo stesso PC c'è spesso la VESTA
+    # installata che sorveglia, e pesi, storico o config.json di sviluppo
+    # finirebbero nei suoi. Prima bastava dimenticare VESTA_DATI una volta
+    impostata = os.environ.get("VESTA_DATI")
+    if impostata:
+        return Path(impostata)
+    return Path.home() / ("VESTA-dati" if compilato() else "VESTA-sviluppo")
+
+
+def nome_mutex() -> str:
+    # da sorgente un altro nome, così si apre anche con la VESTA installata aperta
+    return "Global\\VESTA-Sorveglianza" if compilato() else "Global\\VESTA-Sviluppo"
 
 
 def radice() -> Path:
