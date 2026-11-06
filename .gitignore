@@ -5,6 +5,7 @@ __pycache__/
 
 # Claude Code: impostazioni locali e lock
 .claude/settings.local.json
+CLAUDE.local.md
 .claude/*.lock
 
 # Ambienti virtuali

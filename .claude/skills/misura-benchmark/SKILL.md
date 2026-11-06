@@ -6,7 +6,7 @@ description: Misurare l'effetto di una modifica alla pipeline o ai parametri di 
 # Misura sulle 30 sequenze FIgLib
 
 Una modifica che tocca il rilevamento si adotta solo con una misura confrontata con
-`misure/baseline_30.csv`. I numeri del README e di CLAUDE.md vengono da lì.
+`misure/baseline_30.csv`. I numeri del README e di `.claude/rules/` vengono da lì.
 
 ## Preparazione (una volta per computer)
 
@@ -93,7 +93,7 @@ python vesta.py benchmark --predefinita --da-cache \
   `<nome>.parametri.json`, scritto automaticamente accanto al CSV.
 - Le immagini non entrano mai nel repository.
 - Se cambia un valore predefinito, rigenerare `misure/baseline_30.csv` con
-  `--predefinita`, poi aggiornare i numeri in apertura del README e le note in
-  CLAUDE.md che li citano.
+  `--predefinita`, poi aggiornare i numeri in apertura del README e le regole in
+  `.claude/rules/` che li citano.
 - La larghezza di analisi dipende dalla RAM (`larghezza_analisi_consigliata`):
   confrontare solo misure con la stessa `larghezza_analisi` nel file dei parametri.

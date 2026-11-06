@@ -1,5 +1,6 @@
 ---
 name: rilascio
+disable-model-invocation: true
 description: Preparare e pubblicare una nuova versione di VESTA con il programma di installazione scaricabile (numero di versione, note di rilascio, controlli, pulsante di rilascio su GitHub). Da usare quando si chiede di fare un rilascio, una nuova versione, un tag, o di preparare il programma di installazione per la postazione.
 ---
 

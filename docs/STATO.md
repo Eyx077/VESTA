@@ -81,7 +81,7 @@ Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettagli
 | quale telecamera comprare | [TELECAMERA.md](TELECAMERA.md) |
 | prova con un volontario che installa da solo | [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md) |
 | prove con la telecamera pubblica di Montalbano | [FIREWEB.md](FIREWEB.md) |
-| regole e comandi per lo sviluppo con Claude | [CLAUDE.md](../CLAUDE.md) |
+| regole e comandi per lo sviluppo con Claude | [CLAUDE.md](../CLAUDE.md), `.claude/rules/` |
 | il programma | `vesta/` (motore e analisi), `vesta/nativa/` (finestre) |
 | strumenti di misura e compilazione | `strumenti/` |
 | prove automatiche | `prove/test_vesta.py` |
