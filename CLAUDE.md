@@ -41,7 +41,8 @@ Tre procedure ricorrenti sono skill di progetto in `.claude/skills/`:
 contro una telecamera FireWeb, con lo script di raccolta) e `rilascio`, che parte
 solo con `/rilascio` perché pubblica una versione.
 
-Sul PC `vesta.py` passa da solo al Python della `.venv` creata da `sviluppo`.
+Sul PC `vesta.py` e gli script delle skill passano da soli al Python della `.venv`
+creata da `sviluppo`.
 `vesta.py avvia` apre una finestra Qt: va eseguito con la sandbox disattivata.
 
 **Niente pytest, lint o typecheck.** Il decoratore `@prova` di
@@ -93,7 +94,7 @@ L'interfaccia (`vesta/nativa/`) non chiama il motore direttamente: legge
 non tocca mai la VESTA che sorveglia sullo stesso PC. Contengono `config.json` con
 **token Telegram e password RTSP**, `vesta.db`, `immagini/`, i pesi. Non
 committarle e non stamparne il contenuto: `.claude/settings.json` vieta anche di
-leggere `config.json`.
+leggere `config.json` in queste due cartelle, non in una indicata con `VESTA_DATI`.
 
 **Credenziali nei log.** `maschera_credenziali_nel_testo()` (`vesta/config.py`)
 impedisce che una password RTSP finisca nel log: il messaggio di errore di

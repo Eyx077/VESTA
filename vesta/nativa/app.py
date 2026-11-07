@@ -83,6 +83,8 @@ def esegui(config: Optional[Config] = None) -> int:
         QMessageBox.warning(None, "VESTA", "VESTA è già in esecuzione.")
         return 3
 
+    # prima di crea_cartelle e salva: dopo, la cartella nuova ha già un config.json
+    precedenti = percorsi.dati_precedenti()
     configura_log()
     cfgmod.crea_cartelle()
     config = config or Config.carica()
@@ -120,6 +122,13 @@ def esegui(config: Optional[Config] = None) -> int:
 
     finestra = FinestraPrincipale(motore, tipografia)
     finestra.show()
+    if precedenti:
+        testo = (f"VESTA avviata dal codice sorgente usa una cartella nuova, "
+                 f"{cfgmod.CARTELLA_DATI}. Impostazioni, telecamere e storico di prima "
+                 f"sono in {precedenti}, la cartella della VESTA installata: per una "
+                 f"postazione installare VESTA con il programma di installazione.")
+        log.warning(testo)
+        QTimer.singleShot(0, lambda: QMessageBox.information(finestra, "VESTA", testo))
     if primo_avvio:
         QTimer.singleShot(0, finestra.apri_configurazione_guidata)
 

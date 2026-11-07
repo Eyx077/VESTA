@@ -15,7 +15,11 @@ from pathlib import Path
 DATI = Path(os.environ["DATI"]).resolve()
 RADICE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(RADICE))
-from vesta.percorsi import cartella_dati  # noqa: E402
+from vesta.percorsi import cartella_dati, file_di_pesi, rilancia_in_ambiente  # noqa: E402
+# prima di cambiare VESTA_DATI: il processo rilanciato deve trovare la cartella di sviluppo
+_codice = rilancia_in_ambiente(RADICE, Path(__file__).resolve(), sys.argv[1:])
+if _codice is not None:
+    sys.exit(_codice)
 DATI_SVILUPPO = cartella_dati()
 os.environ["VESTA_DATI"] = str(DATI)
 
@@ -37,9 +41,7 @@ FOTOGRAMMI = DATI / "fotogrammi"
 def _pesi() -> str:
     if os.environ.get("PESI"):
         return os.environ["PESI"]
-    # Pyronear pubblica il modello ONNX dentro un .tar.gz
-    trovati = sorted(p for p in (DATI_SVILUPPO / "pesi").glob("**/*")
-                     if p.is_file() and (p.suffix == ".onnx" or p.name.endswith(".tar.gz")))
+    trovati = sorted(p for p in (DATI_SVILUPPO / "pesi").glob("**/*") if file_di_pesi(p))
     return str(trovati[0]) if trovati else ""
 
 

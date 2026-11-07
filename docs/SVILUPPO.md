@@ -33,12 +33,13 @@ entrambi i posti; le misure lunghe si fanno in cloud (skill `misura-benchmark`).
 
 - **Da sorgente VESTA usa `%USERPROFILE%\VESTA-sviluppo`**, mai la `VESTA-dati`
   della VESTA installata, e si apre anche mentre quella è aperta. Non serve
-  impostare `VESTA_DATI`; se fosse impostata sulla cartella della VESTA
-  installata, `vesta.py sviluppo` si ferma e lo dice.
-- `python vesta.py ...` passa da solo al Python della `.venv`, dove stanno le
-  librerie: non serve attivarla, né per chi scrive nel terminale né per Claude.
-  Se la `.venv` si rompe, si cancella la cartella e si rilancia
-  `py -3.12 vesta.py sviluppo`.
+  impostare `VESTA_DATI`, e **non va impostata con `setx`** o nelle variabili
+  d'ambiente di Windows: varrebbe anche per la VESTA installata, che al riavvio
+  partirebbe senza telecamere né token. `vesta.py sviluppo` lo controlla e si ferma.
+- `python vesta.py ...`, e così gli script delle skill, passano da soli al Python
+  della `.venv`, dove stanno le librerie: non serve attivarla, né per chi scrive
+  nel terminale né per Claude. Se la `.venv` si rompe o è di un altro Python, si
+  cancella la cartella e si rilancia `py -3.12 vesta.py sviluppo`.
 - **Niente lavori più lunghi di mezz'ora**: un benchmark o una registrazione del
   rilevatore si lanciano in cloud. Se servono qui, prima Windows va impostato per
   non andare in sospensione.
