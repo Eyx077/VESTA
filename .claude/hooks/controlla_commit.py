@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 NOMI_VIETATI = re.compile(
-    r"(^|/)(VESTA-dati|fotogrammi|cache-rilevatore)(/|$)"
+    r"(^|/)(VESTA-dati|VESTA-sviluppo|fotogrammi|cache-rilevatore)(/|$)"
     r"|(^|/)config\.json(\.bak)?$|\.db$|\.onnx$|\.tar\.gz$|_revisione_build\.py$")
 TOKEN_TELEGRAM = re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")
 CREDENZIALI_RTSP = re.compile(r"rtsp://[^:/\s@\"'<>]+:([^@\s\"'<>]+)@")

@@ -4,6 +4,7 @@
 VESTA - rilevamento precoce di incendi boschivi.
 
     python vesta.py                              avvia la sorveglianza
+    python vesta.py sviluppo                     prepara questo PC per lo sviluppo
     python vesta.py installa                     installa o aggiorna le dipendenze
     python vesta.py scarica --pesi               scarica i pesi Pyronear
     python vesta.py scarica --figlib             scarica sequenze FIgLib di incendi reali
@@ -25,6 +26,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 RADICE = Path(__file__).resolve().parent
 sys.path.insert(0, str(RADICE))
@@ -138,6 +140,11 @@ def _compila(resto: list) -> int:
     return compila_main(resto)
 
 
+def _sviluppo(resto: list) -> int:
+    from strumenti.sviluppo import main as sviluppo_main
+    return sviluppo_main(resto)
+
+
 def _installa(resto: list) -> int:
     p = argparse.ArgumentParser(prog="vesta.py installa")
     p.add_argument("--senza-pesi", action="store_true",
@@ -186,6 +193,7 @@ def _installa(resto: list) -> int:
 
 COMANDI = {
     "avvia": (_avvia, "avvia la sorveglianza e apre l'interfaccia"),
+    "sviluppo": (_sviluppo, "prepara questo PC per lo sviluppo: .venv, librerie, pesi, prove"),
     "installa": (_installa, "installa o aggiorna le dipendenze e i pesi"),
     "scarica": (_scarica, "scarica i pesi Pyronear e le sequenze FIgLib"),
     "collauda": (_collauda, "misura ritardo di rilevamento e falsi allarmi"),
@@ -210,6 +218,18 @@ COMANDI_ESEGUIBILE = ("avvia", "avvio-automatico", "accesso-automatico", "diagno
 def _compilato() -> bool:
     from vesta.percorsi import compilato
     return compilato()
+
+
+def python_ambiente(radice: Path = RADICE, prefisso: str = sys.prefix) -> Optional[Path]:
+    # sul PC le librerie stanno nella .venv di 'vesta.py sviluppo': chi scrive
+    # 'python vesta.py', persona o Claude, userebbe il Python di sistema senza librerie
+    if os.environ.get("VESTA_AMBIENTE_ATTIVO") == "1":
+        return None
+    cartella = radice / ".venv"
+    python = cartella / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not python.exists() or Path(prefisso).resolve() == cartella.resolve():
+        return None
+    return python
 
 
 def _disponibili() -> dict:
@@ -261,6 +281,11 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     try:
+        ambiente = None if _compilato() else python_ambiente()
+        if ambiente:
+            os.environ["VESTA_AMBIENTE_ATTIVO"] = "1"
+            sys.exit(subprocess.call([str(ambiente), str(Path(__file__).resolve()),
+                                      *sys.argv[1:]]))
         sys.exit(main())
     except KeyboardInterrupt:
         print("\nchiuso.")

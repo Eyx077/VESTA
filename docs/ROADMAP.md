@@ -47,6 +47,9 @@ telecamera e riceve il messaggio di prova nel gruppo Telegram.
       tre giorni e tre notti. Il perché è in [MISURE.md](MISURE.md#il-criterio-della-luminosità-in-prova).
 - [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; nella baseline la scadenza
       della verifica temporale non interviene mai: valutare se serve ancora.
+- [ ] Confrontare il modello temporale di Pyronear (`pyronear/temporal-model`)
+      con la verifica temporale, sulle stesse 30 sequenze con `collauda`: proposto
+      il 30/08, mai provato.
 
 ---
 
@@ -71,6 +74,9 @@ dicembre.
 - [ ] Contare gli episodi del criterio della luminosità sulla telecamera della
       postazione (pagina Storico), e decidere se adottarlo
 - [ ] Definire le zone escluse: strade sterrate, case, ciminiere
+- [ ] Valutare una presa smart che spenga e riaccenda il PC quando VESTA resta
+      bloccata senza chiudersi, il caso che il riavvio automatico non copre
+      (Guida, capitolo 8). Le stazioni Pyronear lo fanno con una presa Shelly.
 
 **Completata quando** ci sono tre mesi di immagini reali registrate e l'elenco
 scritto degli errori di VESTA, con la frequenza di ciascuno.

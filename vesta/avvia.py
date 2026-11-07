@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Avvia la sorveglianza. Ci si arriva da 'vesta.py avvia' o da VESTA.bat.
+Avvia la sorveglianza. Ci si arriva da 'vesta.py avvia'.
 
     python vesta.py avvia                          usa la configurazione salvata
     python vesta.py avvia --sorgente sintetica     dimostrazione senza telecamera
@@ -16,6 +16,7 @@ import json
 import sys
 
 from . import config as cfgmod
+from . import percorsi
 from dataclasses import replace
 
 from .config import Config
@@ -54,7 +55,8 @@ def main(argv=None) -> int:
         mancanti = [k for k, v in d["moduli"].items() if v is None]
         if mancanti:
             print(f"\n  moduli mancanti: {', '.join(mancanti)}")
-            print("  -> apri VESTA.bat e scegli 'Installa o aggiorna VESTA'")
+            print("  -> " + ("reinstallare VESTA" if percorsi.compilato()
+                              else "python vesta.py sviluppo"))
         return 0
 
     config = Config.carica()

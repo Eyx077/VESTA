@@ -5,7 +5,8 @@ description: Far girare VESTA per ore contro una telecamera reale pubblica (Fire
 
 # Raccolta dal vivo da una telecamera FireWeb
 
-Il contesto e i risultati delle raccolte precedenti sono in `docs/FIREWEB.md`.
+Il contesto è in `docs/FIREWEB.md`, i risultati delle raccolte precedenti in
+`docs/MISURE.md` (*Montalbano dal vivo*).
 
 ## Regole che non si discutono
 
@@ -82,7 +83,7 @@ con `sintetica`). Lo script rifiuta di partire con il rilevatore simulato.
    unisce nella persistenza minuti lontani.
 3. Le varianti (tolleranza, buio, K) si misurano con `--da-cache --cache
    <cartella>/analisi-cache`, in pochi secondi.
-4. Riportare in `docs/FIREWEB.md`: ore raccolte, quante di luce, allerte con ora e
+4. Riportare in `docs/MISURE.md`, sezione *Montalbano dal vivo*: ore raccolte, quante di luce, allerte con ora e
    descrizione dell'oggetto, cicli persi e perché. Un'allerta notturna su una luce
    va descritta con la dimensione del riquadro e l'IoU fra minuti consecutivi,
    perché è quello che decide se `_immobile()` la riconosce.

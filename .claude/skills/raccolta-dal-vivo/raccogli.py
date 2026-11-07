@@ -13,10 +13,11 @@ from pathlib import Path
 # VESTA_DATI si legge all'import di vesta.config: va impostata prima, altrimenti
 # storico e immagini della raccolta finiscono nella cartella dati della postazione
 DATI = Path(os.environ["DATI"]).resolve()
-DATI_SVILUPPO = Path(os.environ.get("VESTA_DATI") or Path.home() / "VESTA-dati")
-os.environ["VESTA_DATI"] = str(DATI)
 RADICE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(RADICE))
+from vesta.percorsi import cartella_dati  # noqa: E402
+DATI_SVILUPPO = cartella_dati()
+os.environ["VESTA_DATI"] = str(DATI)
 
 import cv2  # noqa: E402
 
@@ -36,7 +37,9 @@ FOTOGRAMMI = DATI / "fotogrammi"
 def _pesi() -> str:
     if os.environ.get("PESI"):
         return os.environ["PESI"]
-    trovati = sorted((DATI_SVILUPPO / "pesi").glob("**/*.onnx"))
+    # Pyronear pubblica il modello ONNX dentro un .tar.gz
+    trovati = sorted(p for p in (DATI_SVILUPPO / "pesi").glob("**/*")
+                     if p.is_file() and (p.suffix == ".onnx" or p.name.endswith(".tar.gz")))
     return str(trovati[0]) if trovati else ""
 
 
