@@ -7,16 +7,18 @@ import ctypes
 import sys
 from typing import Optional
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from . import stile
 from .finestra import FinestraPrincipale
 from .. import config as cfgmod
-from ..config import Config, FILE_CONFIG
+from .. import percorsi
+from ..config import Config, FILE_CONFIG, da_configurare
 from ..motore import Supervisore, configura_log, log
 
-NOME_MUTEX = "Global\\VESTA-Sorveglianza"
+NOME_MUTEX = percorsi.nome_mutex()
 _ERROR_ALREADY_EXISTS = 183
 
 
@@ -103,8 +105,12 @@ def esegui(config: Optional[Config] = None) -> int:
     applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia))
 
     motore = Supervisore(config)
+    # senza configurazione la sorveglianza partirebbe sulla webcam del PC, o
+    # andrebbe in GUASTO dove non c'è: parte alla fine della configurazione guidata
+    primo_avvio = da_configurare(config)
     try:
-        motore.avvia()
+        if not primo_avvio:
+            motore.avvia()
     except SystemExit as errore:
         log.warning("motore non avviato: %s. La finestra si apre comunque", errore)
     except Exception:
@@ -114,5 +120,7 @@ def esegui(config: Optional[Config] = None) -> int:
 
     finestra = FinestraPrincipale(motore, tipografia)
     finestra.show()
+    if primo_avvio:
+        QTimer.singleShot(0, finestra.apri_configurazione_guidata)
 
     return applicazione.exec()

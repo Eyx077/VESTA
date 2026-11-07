@@ -1,0 +1,18 @@
+{
+  "soglia_rilevamento": 0.3,
+  "persistenza_k": 3,
+  "persistenza_n": 10,
+  "soglia_verifica": 0.55,
+  "scadenza_verifica": 5,
+  "modo_verifica": "disattivata",
+  "analisi_a_tasselli": false,
+  "lato_tassello": 640,
+  "risoluzione_inferenza": 1024,
+  "soglia_inferenza": 0.2,
+  "soglia_iou": 0.01,
+  "intervallo_secondi": 60,
+  "pesi": "rapid-raccoon",
+  "pesi_personalizzati": "",
+  "larghezza_analisi": 2048,
+  "allerte_sospese_al_buio": false
+}

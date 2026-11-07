@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from .. import __version__
+from .. import accesso_automatico as aa
 from .. import installatore as inst
 from ..percorsi import cartella_eseguibile, compilato, risorsa
 
@@ -37,7 +38,8 @@ def dimensione_archivio_mb(archivio: Path) -> Optional[float]:
 
 def esegui_installazione(archivio: Path, cartella: Path, desktop: bool, menu_start: bool,
                          avvio_automatico: bool, registra: bool,
-                         avanzamento: Optional[inst.Avanzamento] = None) -> dict:
+                         avanzamento: Optional[inst.Avanzamento] = None,
+                         accesso_automatico: bool = False) -> dict:
     precedenti = [c for c in inst.leggi_installazione(cartella).get("collegamenti") or []
                   if Path(c).exists()]
     dati_installazione = inst.installa_programma(archivio, cartella, __version__, avanzamento)
@@ -62,14 +64,70 @@ def esegui_installazione(archivio: Path, cartella: Path, desktop: bool, menu_sta
         if errore:
             avvisi.append(errore)
 
+    accesso = False
+    if avvio and accesso_automatico:
+        errore = inst.configura_accesso_automatico(cartella)
+        accesso = errore is None
+        if errore:
+            avvisi.append(errore)
+
+    if not accesso:
+        stato = aa.stato_corrente()
+        accesso = bool(stato and stato.funziona)
+
     # un aggiornamento senza collegamenti non deve dimenticare quelli esistenti:
     # puntano allo stesso exe, e la disinstallazione rimuove solo quelli che conosce
     collegamenti = sorted(set(precedenti) | set(creati))
     inst.aggiorna_installazione(cartella, collegamenti=collegamenti, registrata=registrata,
-                                avvio_automatico=avvio)
+                                avvio_automatico=avvio, accesso_automatico=accesso)
     return {"cartella": str(cartella), "versione": __version__, "avvisi": avvisi,
             "collegamenti": collegamenti, "avvio_automatico": avvio,
-            "registrata": registrata}
+            "accesso_automatico": accesso, "registrata": registrata}
+
+
+ACCESSO_ANCORA_ATTIVO = (
+    "accesso automatico a Windows ancora attivo: il PC entra senza password. Per "
+    "toglierlo: tasto Windows + R, netplwiz, poi spuntare la richiesta di nome utente "
+    "e password")
+
+
+def domanda_accesso_automatico(stato: Optional[aa.StatoAccesso]) -> Optional[str]:
+    # un accesso automatico configurato per un altro utente non l'ha attivato VESTA
+    if stato is None or not stato.per_questo_utente:
+        return None
+    return (f"L'accesso automatico a Windows è attivo per {stato.utente_configurato}: "
+            "dopo un riavvio il PC entra senza password. Senza VESTA non serve più, e "
+            "conviene disattivarlo (Windows chiederà i permessi di amministratore).")
+
+
+def disattiva_accesso_automatico() -> Optional[str]:
+    try:
+        codice = aa.esegui_come_amministratore(*aa.comando_vesta(
+            f'accesso-automatico --disattiva --utente "{aa.utente_corrente()}"'))
+    except aa.ErroreAccesso as errore:
+        return str(errore)
+    stato = aa.stato_corrente()
+    if stato is not None and stato.attivo:
+        return f"è ancora attivo (codice di uscita {codice})"
+    return None
+
+
+def finestra_disinstallazione(versione: str, cartella: Path, domanda: Optional[str]):
+    from PySide6.QtWidgets import QCheckBox
+    from .widget.domanda import finestra_domanda
+    testo = (f"Disinstallare VESTA {versione} da {cartella}?\n\n"
+             "Verranno rimossi il programma, i collegamenti e l'avvio automatico.\n\n"
+             f"I dati restano in {cartella_dati()}: impostazioni, storico e immagini. "
+             "Per eliminarli, cancella manualmente quella cartella.")
+    if domanda:
+        testo += "\n\n" + domanda
+    finestra = finestra_domanda(None, "Disinstalla VESTA", testo, "Disinstalla")
+    casella = None
+    if domanda:
+        casella = QCheckBox("Disattiva anche l'accesso automatico a Windows")
+        casella.setChecked(True)
+        finestra.setCheckBox(casella)
+    return finestra, casella
 
 
 def _chiudi_splash() -> None:
@@ -102,57 +160,6 @@ def _installa_senza_interfaccia(args, archivio: Path) -> int:
     return codice
 
 
-def foglio_qss_installatore(p, tipo) -> str:
-    from . import stile as s
-    return f"""
-    QLabel#TitoloPagina {{
-        font-family: {tipo.serif};
-        font-size: {s.T_2XL}px;
-        font-weight: 600;
-        color: {p.testo};
-    }}
-    QLabel#SottotitoloPagina {{ font-size: {s.T_BASE}px; color: {p.testo_secondario}; }}
-    QLabel#Passo {{
-        color: {p.testo_terziario};
-        font-size: {s.T_SM}px;
-        padding: {s.S2}px {s.S3}px;
-        border-left: 2px solid transparent;
-        border-radius: 0px;
-    }}
-    QLabel#Passo[stato="completato"] {{ color: {p.testo_secondario}; }}
-    QLabel#Passo[stato="attivo"] {{
-        color: {p.primario};
-        font-weight: 600;
-        background: {p.primario_tenue};
-        border-left: 2px solid {p.primario};
-    }}
-    QLabel#VoceTitolo {{ font-size: {s.T_SM}px; font-weight: 600; color: {p.testo}; }}
-    QLabel#VoceTesto {{ font-size: {s.T_XS}px; color: {p.testo_secondario}; }}
-    QLabel#NotaCampo {{ font-size: {s.T_XS}px; color: {p.testo_terziario}; }}
-    QLabel#NotaCampo[esito="errore"] {{ color: {p.pericolo}; }}
-    QLabel#NotaCampo[esito="ok"] {{ color: {p.successo}; }}
-    QLabel#FileInEstrazione {{
-        font-family: {tipo.mono};
-        font-size: {s.T_2XS}px;
-        color: {p.testo_terziario};
-    }}
-    QProgressBar {{
-        background: {p.sfondo_interno};
-        border: 1px solid {p.bordo_sottile};
-        border-radius: {s.S1}px;
-        min-height: 10px; max-height: 10px;
-        font-size: 1px;
-        color: transparent;
-    }}
-    QProgressBar::chunk {{ background: {p.primario}; border-radius: {s.S1 - 1}px; }}
-    QFrame#BarraPulsanti {{
-        background: {p.superficie};
-        border: none;
-        border-top: 1px solid {p.bordo_sottile};
-    }}
-    """
-
-
 def _prepara_applicazione(identita: str):
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
@@ -174,8 +181,7 @@ def _prepara_applicazione(identita: str):
     applicazione.setStyle("Fusion")
     tipografia = stile.carica_tipografia()
     palette = stile.palette_preferita()
-    applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia)
-                               + foglio_qss_installatore(palette, tipografia))
+    applicazione.setStyleSheet(stile.foglio_qss(palette, tipografia))
     return applicazione
 
 
@@ -239,6 +245,10 @@ def crea_finestra(archivio: Path):
                                             else None)
             self.installata: Optional[Path] = None
             self._thread: Optional[ThreadInstallazione] = None
+            self.scelte_precedenti = (inst.leggi_installazione(self.installazione_esistente)
+                                      if self.installazione_esistente else {})
+            stato = aa.stato_corrente()
+            self.accesso_gia_attivo = stato.utente_configurato if stato and stato.funziona else ""
 
             radice = QHBoxLayout(self)
             radice.setContentsMargins(0, 0, 0, 0)
@@ -356,8 +366,9 @@ def crea_finestra(archivio: Path):
         def _opzioni(self) -> QWidget:
             pagina, l, _, _ = self._pagina(
                 "Collegamenti e avvio automatico",
-                "I collegamenti si possono rimuovere in qualsiasi momento. L'avvio "
-                "automatico si può modificare anche in seguito con VESTA.exe avvio-automatico.")
+                "I collegamenti si possono rimuovere in qualsiasi momento. Avvio e accesso "
+                "automatico si cambiano anche in seguito da VESTA, in Impostazioni, "
+                "Avvio con Windows.")
             self.desktop = QCheckBox("Crea un collegamento sul desktop")
             self.desktop.setChecked(True)
             self.menu_start = QCheckBox("Crea un collegamento nel menu Start")
@@ -370,14 +381,40 @@ def crea_finestra(archivio: Path):
             l.addWidget(divisore)
             l.addSpacing(s.S4)
             self.avvio_automatico = QCheckBox("Avvia VESTA all'accesso a Windows")
+            self.avvio_automatico.setChecked(
+                bool(self.scelte_precedenti.get("avvio_automatico", True)))
             l.addWidget(self.avvio_automatico)
             descrizione = etichetta(
-                "Consigliato sul PC della sede. VESTA si avvia trenta secondi dopo "
-                "l'accesso a Windows e, se si chiude per un errore, viene riavviata ogni "
-                "minuto. Per essere efficace dopo un'interruzione di corrente, il PC deve "
-                "eseguire l'accesso automatico senza richiedere la password.", "VoceTesto")
+                "Consigliato sul PC della sede; su un PC personale togli la spunta. VESTA "
+                "si avvia trenta secondi dopo l'accesso a Windows e, se si chiude per un "
+                "errore, viene riavviata ogni minuto. Per essere efficace dopo "
+                "un'interruzione di corrente, il PC deve eseguire l'accesso automatico "
+                "senza richiedere la password.", "VoceTesto")
             descrizione.setContentsMargins(s.S6, 0, 0, 0)
             l.addWidget(descrizione)
+            l.addSpacing(s.S3)
+            self.accesso_automatico = QCheckBox("Accedi a Windows automaticamente dopo un riavvio")
+            l.addWidget(self.accesso_automatico)
+            if self.accesso_gia_attivo:
+                # configurarlo di nuovo chiederebbe un'altra volta permessi e password
+                self.accesso_automatico.setText(
+                    f"Accesso automatico a Windows già attivo per {self.accesso_gia_attivo}")
+                self.accesso_automatico.setChecked(True)
+                self.accesso_automatico.setEnabled(False)
+                testo_nota = "Non serve configurarlo di nuovo."
+            else:
+                self.accesso_automatico.setChecked(
+                    bool(self.scelte_precedenti.get("accesso_automatico", True)))
+                testo_nota = (
+                    "Senza questa opzione, dopo un'interruzione di corrente Windows si ferma "
+                    "alla password e la sorveglianza resta ferma. Alla fine dell'installazione "
+                    "Windows chiede i permessi di amministratore e VESTA la password di questo "
+                    "utente, che resta cifrata nel sistema.")
+                self.avvio_automatico.toggled.connect(self.accesso_automatico.setEnabled)
+                self.accesso_automatico.setEnabled(self.avvio_automatico.isChecked())
+            nota_accesso = etichetta(testo_nota, "VoceTesto")
+            nota_accesso.setContentsMargins(s.S6, 0, 0, 0)
+            l.addWidget(nota_accesso)
             l.addStretch(1)
             return pagina
 
@@ -511,6 +548,14 @@ def crea_finestra(archivio: Path):
             voci.append("<b>Avvio automatico</b>&nbsp;&nbsp;"
                         + ("attivo, a ogni accesso a Windows" if self.avvio_automatico.isChecked()
                            else "non attivo, VESTA va avviata manualmente"))
+            if self.accesso_gia_attivo:
+                voci.append("<b>Accesso automatico</b>&nbsp;&nbsp;"
+                            f"già attivo per {self.accesso_gia_attivo}")
+            elif self.avvio_automatico.isChecked():
+                voci.append("<b>Accesso automatico</b>&nbsp;&nbsp;"
+                            + ("Windows entra da solo dopo un riavvio (servono i permessi di "
+                               "amministratore e la password)" if self.accesso_automatico.isChecked()
+                               else "non attivo: dopo un riavvio serve qualcuno che acceda"))
             voci.append(f"<b>Dati</b>&nbsp;&nbsp;{cartella_dati()}, non modificati")
             self.riepilogo.setText("<br><br>".join(voci))
             self.titolo_installazione.setText("Riepilogo")
@@ -531,10 +576,12 @@ def crea_finestra(archivio: Path):
             self.barra_avanzamento.show()
             desktop, menu = self.desktop.isChecked(), self.menu_start.isChecked()
             avvio = self.avvio_automatico.isChecked()
+            accesso = avvio and self.accesso_automatico.isChecked() and not self.accesso_gia_attivo
 
             def operazione(avanzamento: inst.Avanzamento) -> dict:
                 return esegui_installazione(self.archivio, cartella, desktop, menu, avvio,
-                                            registra=True, avanzamento=avanzamento)
+                                            registra=True, avanzamento=avanzamento,
+                                            accesso_automatico=accesso)
 
             self._thread = ThreadInstallazione(operazione)
             self._thread.progresso.connect(self._aggiorna_progresso)
@@ -575,6 +622,9 @@ def crea_finestra(archivio: Path):
             if esito.get("avvio_automatico"):
                 righe.append("Avvio automatico attivo: VESTA si avvia trenta secondi dopo "
                              "ogni accesso a Windows.")
+            if esito.get("avvio_automatico") and esito.get("accesso_automatico"):
+                righe.append("Accesso automatico attivo: dopo un'interruzione di corrente "
+                             "Windows entra da solo e VESTA riparte.")
             for riga in righe:
                 self.corpo_completata.addWidget(etichetta(riga, "VoceTesto"))
             if esito.get("avvisi"):
@@ -582,8 +632,8 @@ def crea_finestra(archivio: Path):
             self.corpo_completata.addSpacing(s.S3)
             self.corpo_completata.addWidget(etichetta("Primo avvio", "VoceTitolo"))
             self.corpo_completata.addWidget(etichetta(
-                "In Impostazioni → Telecamere inserisci l'indirizzo RTSP, il campo visivo e "
-                "la direzione; poi il token del bot Telegram, e premi Salva.", "VoceTesto"))
+                "Al primo avvio si apre la configurazione guidata: telecamera, direzione "
+                "e gruppo Telegram, con una prova per ciascuno.", "VoceTesto"))
             self.avvia.show()
             self._thread = None
             self._vai(P_COMPLETATA)
@@ -666,7 +716,11 @@ def esegui_disinstallazione(argv=None) -> int:
 
     if args.silenzioso:
         try:
-            for avviso in inst.disinstalla_programma(cartella):
+            avvisi = inst.disinstalla_programma(cartella)
+            # senza interfaccia non si può chiedere il permesso di amministratore
+            if domanda_accesso_automatico(aa.stato_corrente()):
+                avvisi.append(ACCESSO_ANCORA_ATTIVO)
+            for avviso in avvisi:
                 print(f"  [!] {avviso}")
             return 0
         except inst.ErroreInstallazione as errore:
@@ -681,18 +735,29 @@ def esegui_disinstallazione(argv=None) -> int:
             "Questa copia di VESTA non è stata installata con l'installatore: per "
             "rimuoverla è sufficiente eliminarne la cartella.")
         return 2
-    versione = inst.leggi_installazione(cartella).get("versione") or __version__
-    risposta = QMessageBox.question(
-        None, "Disinstalla VESTA",
-        f"Disinstallare VESTA {versione} da {cartella}?\n\n"
-        "Verranno rimossi il programma, i collegamenti e l'avvio automatico.\n\n"
-        f"I dati restano in {cartella_dati()}: impostazioni, storico e immagini. "
-        "Per eliminarli, cancella manualmente quella cartella.",
-        QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-    if risposta != QMessageBox.Yes:
+    # prima della richiesta dei permessi: con VESTA aperta la disinstallazione si
+    # fermerebbe dopo aver già disattivato l'accesso automatico
+    if inst.processi_nella_cartella(cartella):
+        QMessageBox.warning(None, "VESTA", "VESTA è in esecuzione: chiudila e riprova.")
         return 1
+    versione = inst.leggi_installazione(cartella).get("versione") or __version__
+    finestra, casella = finestra_disinstallazione(versione, cartella,
+                                                  domanda_accesso_automatico(aa.stato_corrente()))
+    if finestra.exec() != QMessageBox.Yes:
+        return 1
+    avvisi_accesso = []
+    if casella is not None and casella.isChecked():
+        errore = disattiva_accesso_automatico()
+        if errore:
+            from .widget.domanda import chiedi
+            if not chiedi(None, "Disinstalla VESTA",
+                          f"L'accesso automatico a Windows non è stato disattivato: {errore}.\n\n"
+                          "Dopo la disinstallazione si potrà togliere solo a mano, con "
+                          "netplwiz. Disinstallare comunque VESTA?", "Disinstalla comunque"):
+                return 1
+            avvisi_accesso.append(ACCESSO_ANCORA_ATTIVO)
     try:
-        avvisi = inst.disinstalla_programma(cartella)
+        avvisi = inst.disinstalla_programma(cartella) + avvisi_accesso
     except inst.ErroreInstallazione as errore:
         QMessageBox.warning(None, "VESTA", str(errore))
         return 1

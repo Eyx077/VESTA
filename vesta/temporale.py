@@ -7,7 +7,7 @@ import argparse
 import math
 import sys
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
 
@@ -35,7 +35,20 @@ APERTURA_MASCHERA = 3
 # un'immagine monocromatica (infrarosso, sensore in bianco e nero) la maschera
 # resta vuota per sempre
 SATURAZIONE_MINIMA_COLORE = 8.0
+# luminosità media sotto la quale una telecamera con allerte_sospese_al_buio non
+# genera allerte. Misurata su Montalbano il 22 e il 27/09/2026: di notte 16-30,
+# al pomeriggio 59-80. Su FIgLib, con la verifica disattivata, costa l'unico
+# incendio notturno e uno al crepuscolo (28 incendi su 30 diventano 26)
+LUMINOSITA_BUIO = 45.0
 AREA_MINIMA_FRAZIONE = 0.004
+# criterio della luminosità, in prova: registrato nello storico, non genera
+# allerte. Dove la verifica restituisce `statico`, un pennacchio chiaro contro la
+# foschia schiarisce comunque la zona rispetto ai dintorni. Misurato il 02/11/2026
+# su 30 sequenze FIgLib senza tasselli: 24 incendi invece di 22, nessuna allerta
+# prematura. È fragile: a 4 i due incendi in più spariscono, a 2 compaiono
+# allerte premature. Si adotta solo dopo averlo visto sulla telecamera reale
+SOGLIA_LUMINOSITA_LOCALE = 3.0
+CAMPIONI_LUMINOSITA_LOCALE = 6
 SOVRAPPOSIZIONE_IMMOBILE = 0.92
 VARIANZA_LAPLACIANO_RIFERIMENTO = 180.0
 PESI_VERIFICA = {
@@ -91,7 +104,7 @@ class EsitoPersistenza:
 @dataclass
 class EsitoVerifica:
     punteggio: float
-    metriche: Dict[str, float]
+    metriche: Dict[str, Any]
     motivo: str = ""
     area_frazione: float = 0.0
     statico: bool = False
@@ -101,7 +114,8 @@ class EsitoVerifica:
         return self.punteggio
 
     def riassunto(self) -> str:
-        parti = " ".join(f"{k}={v:.2f}" for k, v in self.metriche.items())
+        parti = " ".join(f"{k}={v:.2f}" for k, v in self.metriche.items()
+                         if not isinstance(v, bool))
         return f"punteggio={self.punteggio:.3f} [{parti}]"
 
 
@@ -443,6 +457,31 @@ def _espandi_roi(roi, w: int, h: int, fattore: float = 1.5) -> Tuple[int, int, i
     )
 
 
+def variazione_luminosita_locale(attuale: "np.ndarray", riferimento: "np.ndarray",
+                                  roi) -> Optional[float]:
+    h, w = attuale.shape[:2]
+    zona = _espandi_roi(roi, w, h, fattore=1.6)
+    x1, y1, x2, y2 = zona
+    if x2 - x1 < 8 or y2 - y1 < 8:
+        return None
+    lw, lh = x2 - x1, y2 - y1
+    ex1, ey1, ex2, ey2 = max(0, x1 - lw), max(0, y1 - lh), min(w, x2 + lw), min(h, y2 + lh)
+    anello = np.ones((ey2 - ey1, ex2 - ex1), bool)
+    anello[y1 - ey1:y2 - ey1, x1 - ex1:x2 - ex1] = False
+
+    def grigio(frame, x1, y1, x2, y2):
+        return cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY).astype(np.float32)
+
+    dentro = float(grigio(attuale, *zona).mean() - grigio(riferimento, *zona).mean())
+    a_fuori = grigio(attuale, ex1, ey1, ex2, ey2)[anello]
+    if not a_fuori.size:
+        return dentro
+    r_fuori = grigio(riferimento, ex1, ey1, ex2, ey2)[anello]
+    # la differenza con i dintorni toglie una nuvola o il sole che cambiano
+    # l'intera scena
+    return dentro - float(a_fuori.mean() - r_fuori.mean())
+
+
 def _componente_principale(maschera: "np.ndarray", roi) -> Tuple[Optional[Tuple[int, int, int, int]], float]:
     x1, y1, x2, y2 = roi
     sotto = maschera[y1:y2, x1:x2]
@@ -568,6 +607,8 @@ class PipelineTemporale:
         finestra_minuti: int = FINESTRA_MINUTI,
         larghezza_analisi: int = 960,
         scadenza_verifica: int = SCADENZA_VERIFICA,
+        modo_verifica: str = "richiesta",
+        sospendi_al_buio: bool = False,
     ) -> None:
         self.buffer = BufferTemporale(capacita=finestra_minuti, larghezza_analisi=larghezza_analisi)
         self.campo_visivo_gradi = campo_visivo_gradi
@@ -577,31 +618,65 @@ class PipelineTemporale:
         self.soglia_rilevamento = soglia_rilevamento
         self.soglia_verifica = soglia_verifica
         self.scadenza_verifica = scadenza_verifica
+        self.modo_verifica = modo_verifica
         self._conferme_consecutive = 0
+        self._conferme_criterio_luminosita = 0
+        self._allerta_criterio_precedente = False
         self.zone_escluse = zone_escluse or ZoneEscluse()
         self.monocromatica = False
+        self.sospendi_al_buio = sospendi_al_buio
+        self.al_buio = False
 
     def elabora(self, istante: datetime, frame: "np.ndarray", risultato_rilevatore: Any = None) -> Dict[str, Any]:
         campione = self.buffer.aggiungi(istante, frame, risultato_rilevatore, self.soglia_rilevamento)
+        self.al_buio = float(np.mean(campione.frame)) < LUMINOSITA_BUIO
+        esito = self._decidi(campione, frame)
+        metriche = esito["metriche_verifica"]
+        criterio = bool(metriche.get("allerta_criterio_luminosita"))
+        if criterio:
+            # gli episodi e non i minuti: senza la pausa dopo l'allerta, il
+            # criterio resta vero per tutti i minuti seguenti
+            metriche["inizio_allerta_criterio_luminosita"] = not self._allerta_criterio_precedente
+        self._allerta_criterio_precedente = criterio
+        # l'analisi prosegue e lo storico registra la conferma: si sospende solo
+        # la notifica. Senza verifica temporale, di notte il rilevatore vede
+        # soprattutto luci ferme che _immobile() non riconosce sotto i 30 pixel
+        if esito["allerta"] and esito["allerte_sospese_al_buio"]:
+            esito["stato"] = "allerta_sospesa_buio"
+            esito["allerta"] = False
+        return esito
+
+    def _decidi(self, campione: Campione, frame: "np.ndarray") -> Dict[str, Any]:
         self.monocromatica = immagine_monocromatica(campione.frame)
         forma = frame.shape
 
         if campione.bbox and self.zone_escluse.contiene(campione.bbox, campione.frame.shape):
             campione.bbox, campione.cella = None, None
             self._conferme_consecutive = 0
+            self._conferme_criterio_luminosita = 0
             return self._esito("zona_esclusa", campione, forma_piena=forma)
 
         persistenza = self.filtro.valuta(self.buffer)
         if persistenza.immobile:
             self._conferme_consecutive = 0
+            self._conferme_criterio_luminosita = 0
             return self._esito("oggetto_fermo", campione, forma_piena=forma,
                                persistenza=persistenza)
         if not persistenza.confermato:
             self._conferme_consecutive = 0
+            self._conferme_criterio_luminosita = 0
             return self._esito("in_osservazione", campione, forma_piena=forma,
                                persistenza=persistenza)
 
         self._conferme_consecutive += 1
+        self._conferme_criterio_luminosita += 1
+        # senza verifica restano il filtro K di N e lo scarto dell'oggetto fermo:
+        # è la configurazione per una telecamera dove la verifica non misura
+        # niente, e chi la sceglie accetta i falsi allarmi che tratteneva
+        if self.modo_verifica == "disattivata":
+            return self._esito("allerta_senza_verifica", campione, forma_piena=forma,
+                               persistenza=persistenza, allerta=True)
+
         temporale = self.verificatore.verifica(self.buffer, roi=persistenza.bbox_unione)
         if temporale.punteggio >= self.soglia_verifica:
             return self._esito("allerta", campione, forma_piena=forma,
@@ -612,10 +687,14 @@ class PipelineTemporale:
         # indecisione: è un no, ed è l'unica difesa contro un falso positivo
         # fermo. La scadenza vale solo quando la verifica ha misurato e non ha
         # confermato
-        if temporale.statico:
+        if temporale.statico and self.modo_verifica != "scadenza_anche_statico":
             self._conferme_consecutive = 0
+            variazione = self._variazione_luminosita(persistenza.bbox_unione or campione.bbox)
+            if variazione is None or abs(variazione) < SOGLIA_LUMINOSITA_LOCALE:
+                self._conferme_criterio_luminosita = 0
             return self._esito("scartato_verifica", campione, forma_piena=forma,
-                               persistenza=persistenza, temporale=temporale)
+                               persistenza=persistenza,
+                               temporale=self._con_criterio_luminosita(temporale, variazione))
 
         # il fumo non deve attendere la conferma della verifica: dopo tanti cicli
         # di persistenza confermata di fila, la verifica può solo aver ritardato
@@ -625,7 +704,26 @@ class PipelineTemporale:
                                persistenza=persistenza, temporale=temporale, allerta=True)
 
         return self._esito("scartato_verifica", campione, forma_piena=forma,
-                           persistenza=persistenza, temporale=temporale)
+                           persistenza=persistenza,
+                           temporale=self._con_criterio_luminosita(temporale, None))
+
+    def _variazione_luminosita(self, roi) -> Optional[float]:
+        campioni = self.buffer.campioni()
+        if (not roi or len(campioni) < CAMPIONI_LUMINOSITA_LOCALE
+                or self.monocromatica or self.al_buio):
+            return None
+        variazione = variazione_luminosita_locale(campioni[-1].frame, campioni[0].frame, roi)
+        return None if variazione is None else round(variazione, 2)
+
+    def _con_criterio_luminosita(self, temporale: EsitoVerifica,
+                                 variazione: Optional[float]) -> EsitoVerifica:
+        metriche = dict(temporale.metriche)
+        if variazione is not None:
+            metriche["variazione_luminosita"] = variazione
+        metriche["allerta_criterio_luminosita"] = bool(
+            self.scadenza_verifica
+            and self._conferme_criterio_luminosita >= self.scadenza_verifica)
+        return replace(temporale, metriche=metriche)
 
     def _esito(self, stato, campione, *, forma_piena, persistenza=None,
                temporale=None, allerta=False, verifica_concorde=False) -> Dict[str, Any]:
@@ -657,6 +755,7 @@ class PipelineTemporale:
             "verifica_concorde": verifica_concorde,
             "conferme_consecutive": self._conferme_consecutive,
             "monocromatica": self.monocromatica,
+            "allerte_sospese_al_buio": self.sospendi_al_buio and self.al_buio,
             "minuti_persistenza": persistenza.minuti_dal_primo if persistenza else 0.0,
             "forma": tuple(forma_piena[:2]),
         }

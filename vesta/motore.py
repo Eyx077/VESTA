@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import shutil
 import sqlite3
 import sys
 import threading
@@ -22,7 +24,9 @@ from . import config as cfgmod
 from .config import (Config, Telecamera, CARTELLA_IMMAGINI, FILE_DB, FILE_LOG,
                      percorso_immagine, percorso_pesi_configurati,
                      maschera_credenziali, maschera_credenziali_nel_testo,
-                     memoria_processo_mb)
+                     memoria_processo_mb, avvio_sistema, da_configurare,
+                     descrivi_modifica, leggi_modifiche)
+from .accesso_automatico import stato_corrente as stato_accesso_automatico
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
@@ -43,6 +47,16 @@ COLONNE_RINOMINATE = {
     "punteggio_b": "punteggio_verifica",
     "evidenza": "immagine",
 }
+# il servizio esterno va configurato con un periodo di 5 minuti e un margine di
+# almeno 10: un ciclo FireWeb lento non deve bastare a dichiarare VESTA ferma
+CONTROLLO_ESTERNO_SECONDI = 300
+
+# oltre questo intervallo dall'avvio di Windows l'avvio di VESTA è manuale,
+# non una ripartenza dopo un'interruzione
+RIPARTENZA_ENTRO = timedelta(minutes=15)
+COPIE_CONSERVATE = 7
+_NOME_COPIA = re.compile(r"\d{4}-\d{2}-\d{2}")
+
 STATI_RINOMINATI = {
     "scartato_da_B": "scartato_verifica",
     "mascherato": "zona_esclusa",
@@ -148,6 +162,18 @@ class Storico:
         except ValueError:
             return None
 
+    def ultimo_istante_prima(self, limite: datetime) -> Optional[datetime]:
+        with self._lock, self._connetti() as c:
+            riga = c.execute(
+                "SELECT istante FROM eventi WHERE istante < ? "
+                "ORDER BY istante DESC LIMIT 1", (limite.isoformat(),)).fetchone()
+        if not riga:
+            return None
+        try:
+            return datetime.fromisoformat(str(riga["istante"]))
+        except ValueError:
+            return None
+
     def per_id(self, evento_id: int) -> Optional[Dict[str, Any]]:
         with self._lock, self._connetti() as c:
             riga = c.execute(
@@ -213,6 +239,17 @@ class Storico:
                               "WHERE telecamera IS NOT NULL ORDER BY telecamera")
             return [str(r["telecamera"]) for r in righe]
 
+    def copia_coerente(self, destinazione: Path) -> None:
+        # copiare il file mentre un motore scrive può dare un database incoerente:
+        # l'API di backup di SQLite ne copia una fotografia valida
+        sorgente = self._connetti()
+        copia = sqlite3.connect(str(destinazione))
+        try:
+            sorgente.backup(copia)
+        finally:
+            copia.close()
+            sorgente.close()
+
     def riepilogo(self, giorni: int = 7) -> Dict[str, Any]:
         cache = self._riepilogo_cache
         if cache and cache[0] == giorni and (time.monotonic() - cache[1]) < 60.0:
@@ -224,10 +261,15 @@ class Storico:
                 "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND allerta = 1", (da,)).fetchone()["n"]
             scartati = c.execute(
                 "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND stato = 'scartato_verifica'", (da,)).fetchone()["n"]
+            # LIKE e non json_extract: JSON1 non è garantito in ogni sqlite3
+            criterio = c.execute(
+                "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND metriche LIKE ?",
+                (da, '%"inizio_allerta_criterio_luminosita": true%')).fetchone()["n"]
             totale_storico = c.execute("SELECT COUNT(*) n FROM eventi").fetchone()["n"]
         riepilogo = {
             "giorni": giorni, "cicli": tot, "allerte": allerte,
             "scartati_verifica": scartati, "totale_storico": totale_storico,
+            "allerte_criterio_luminosita": criterio,
             "allerte_al_giorno": round(allerte / max(1, giorni), 2),
         }
         self._riepilogo_cache = (giorni, time.monotonic(), riepilogo)
@@ -313,7 +355,7 @@ class MotoreTelecamera:
         cfgmod.crea_cartelle()
 
         quale = self._sorgente_dimostrazione or self.telecamera.sorgente
-        self.sorgente = costruisci_sorgente(quale, self.config.intervallo_secondi)
+        self.sorgente = costruisci_sorgente(quale, self.config.intervallo_di(self.telecamera))
         try:
             self.sorgente.apri()
         except Exception as exc:
@@ -330,12 +372,14 @@ class MotoreTelecamera:
             soglia_rilevamento=self.config.soglia_rilevamento,
             soglia_verifica=self.config.soglia_verifica,
             scadenza_verifica=self.config.scadenza_verifica,
+            modo_verifica=self.config.modo_verifica_di(self.telecamera),
             k=self.config.persistenza_k,
             n=self.config.persistenza_n,
             zone_escluse=ZoneEscluse(self.telecamera.zone_escluse),
             campo_visivo_gradi=self.telecamera.campo_visivo_gradi,
             azimut_centro=self.telecamera.azimut_centro,
             larghezza_analisi=self.config.larghezza_analisi_effettiva(),
+            sospendi_al_buio=self.telecamera.allerte_sospese_al_buio,
         )
         log.info("motore pronto [%s]: tasselli=%s analisi=%dpx sorgente=%s",
                  self.telecamera.nome, self.config.analisi_a_tasselli,
@@ -411,7 +455,7 @@ class MotoreTelecamera:
             self.memoria_mb = memoria_processo_mb()
 
             if simulato:
-                tempo_virtuale += timedelta(seconds=self.config.intervallo_secondi)
+                tempo_virtuale += timedelta(seconds=self.config.intervallo_di(self.telecamera))
                 self.prossimo_ciclo = tempo_virtuale
                 attesa = 0.35 if not self._evento_stop.is_set() else 0.0
             else:
@@ -422,7 +466,7 @@ class MotoreTelecamera:
             self._evento_ciclo_immediato.clear()
 
     def _secondi_al_prossimo_minuto(self) -> float:
-        intervallo = max(5, int(self.config.intervallo_secondi))
+        intervallo = max(5, int(self.config.intervallo_di(self.telecamera)))
         adesso = time.time()
         return max(1.0, intervallo - (adesso % intervallo))
 
@@ -463,8 +507,7 @@ class MotoreTelecamera:
             self.allerta_in_corso = False
 
         immagine = None
-        if (esito["stato"] in {"allerta", "allerta_per_scadenza", "in_pausa"}
-                or self._salva_foto_scarto_se_dovuta(esito, adesso)):
+        if self._immagine_dovuta(esito, adesso):
             immagine = self._salva_immagine(frame, esito, adesso)
             esito["immagine"] = immagine
 
@@ -545,6 +588,18 @@ class MotoreTelecamera:
             self.ultimo_evento = evento
             self.eventi_recenti.insert(0, _serializza(evento))
             del self.eventi_recenti[MAX_EVENTI_MEMORIA:]
+
+    def _immagine_dovuta(self, esito: Dict[str, Any], adesso: datetime) -> bool:
+        if esito["stato"] in {"allerta", "allerta_per_scadenza", "allerta_senza_verifica",
+                              "in_pausa", "allerta_sospesa_buio"}:
+            return True
+        # l'immagine serve a giudicare il criterio prima di adottarlo: si salva
+        # anche dentro il limite delle foto degli scarti
+        if (esito.get("metriche_verifica") or {}).get("inizio_allerta_criterio_luminosita"):
+            esito["dettaglio"] = ("il criterio della luminosità, in prova, avrebbe dato "
+                                  "un'allerta: nessuna notifica")
+            return True
+        return self._salva_foto_scarto_se_dovuta(esito, adesso)
 
     def _salva_foto_scarto_se_dovuta(self, esito: Dict[str, Any], adesso: datetime) -> bool:
         if esito["stato"] not in ("scartato_verifica", "oggetto_fermo"):
@@ -662,7 +717,7 @@ class MotoreTelecamera:
             "postazione": self.config.postazione,
             "telecamera": self.telecamera.nome,
             "analisi_a_tasselli": self.config.analisi_a_tasselli,
-            "intervallo_secondi": self.config.intervallo_secondi,
+            "intervallo_secondi": self.config.intervallo_di(self.telecamera),
             "larghezza_analisi": self.config.larghezza_analisi_effettiva(),
             "modello": getattr(self.rilevatore, "nome", "?"),
             "simulato": bool(getattr(self.rilevatore, "simulato", False)),
@@ -693,6 +748,7 @@ class MotoreTelecamera:
             "soglie": {
                 "rilevamento": self.config.soglia_rilevamento,
                 "verifica": self.config.soglia_verifica,
+                "modo_verifica": self.config.modo_verifica_di(self.telecamera),
                 "k": self.config.persistenza_k,
                 "n": self.config.persistenza_n,
                 "pausa_allerte": self.config.pausa_allerte_minuti,
@@ -713,6 +769,7 @@ class MotoreTelecamera:
             self.pipeline.soglia_rilevamento = config.soglia_rilevamento
             self.pipeline.soglia_verifica = config.soglia_verifica
             self.pipeline.scadenza_verifica = config.scadenza_verifica
+            self.pipeline.modo_verifica = config.modo_verifica_di(self.telecamera)
             self.pipeline.filtro.k = config.persistenza_k
             self.pipeline.filtro.n = config.persistenza_n
             self.pipeline.zone_escluse = ZoneEscluse(self.telecamera.zone_escluse)
@@ -722,6 +779,14 @@ class MotoreTelecamera:
 
 
 class Supervisore:
+    # attributi di classe e non di istanza: le prove sostituiscono le due
+    # letture del sistema operativo senza dover passare da __init__
+    avvio_sistema = staticmethod(avvio_sistema)
+    stato_accesso_automatico = staticmethod(stato_accesso_automatico)
+    leggi_modifiche = staticmethod(leggi_modifiche)
+    esito_copia: Optional[str] = None
+    _giorno_copia: Optional[date] = None
+
     def __init__(self, config: Config) -> None:
         self._config = config
         self.storico = Storico()
@@ -744,6 +809,9 @@ class Supervisore:
         self._ultima_pulizia: Optional[float] = None
         self._evento_stop = threading.Event()
         self._thread_manutenzione: Optional[threading.Thread] = None
+        self._ripartenza_controllata = False
+        self._ultimo_controllo_esterno: Optional[float] = None
+        self.esito_controllo_esterno: Optional[str] = None
 
     @property
     def config(self) -> Config:
@@ -817,6 +885,13 @@ class Supervisore:
                               telecamera.nome)
         if self._telecamera_selezionata not in self.motori:
             self._telecamera_selezionata = next(iter(self.motori), None)
+        # una volta per processo, non a ogni riavvio dei motori dalle impostazioni
+        if not self._ripartenza_controllata:
+            self._ripartenza_controllata = True
+            try:
+                self._segnala_ripartenza_se_dovuta(self.avviato_il)
+            except Exception:
+                log.exception("controllo della ripartenza dopo un riavvio non riuscito")
         if self._thread_manutenzione is None or not self._thread_manutenzione.is_alive():
             self._thread_manutenzione = threading.Thread(target=self._ciclo_manutenzione,
                                                          name="vesta-manutenzione", daemon=True)
@@ -845,8 +920,10 @@ class Supervisore:
                            for m in self.motori.values())
             try:
                 self._pulizia_se_dovuta()
+                self._copia_se_dovuta(adesso)
                 self._controllo_memoria_se_dovuto()
                 self._rapporto_giornaliero_se_dovuto(adesso, simulato)
+                self._controllo_esterno_se_dovuto(simulato)
             except Exception:
                 log.exception("manutenzione: operazione non riuscita")
             self._evento_stop.wait(timeout=30.0)
@@ -933,6 +1010,7 @@ class Supervisore:
             for nome, st in istantanee.items()]
         base["memoria_mb"] = round(self.memoria_mb) or base.get("memoria_mb")
         base["avviato_il"] = self.avviato_il.isoformat() if self.avviato_il else None
+        base["da_configurare"] = da_configurare(self._config)
         return base
 
     def _pulizia_se_dovuta(self) -> None:
@@ -950,6 +1028,42 @@ class Supervisore:
                      "%d giorni (%.1f MB liberati); le allerte sono conservate",
                      eliminati["righe"], eliminati["file"], self._config.giorni_conservazione,
                      eliminati["byte"] / 1_048_576)
+
+    def _copia_se_dovuta(self, adesso: datetime, cartella: Optional[Path] = None) -> None:
+        # un tentativo al giorno: riprovare a ogni passaggio della manutenzione
+        # riempirebbe il registro, e il rapporto giornaliero dice che è fallita
+        if self._giorno_copia == adesso.date():
+            return
+        self._giorno_copia = adesso.date()
+        cartella = Path(cartella or cfgmod.CARTELLA_COPIE)
+        destinazione = cartella / adesso.strftime("%Y-%m-%d")
+        if destinazione.exists():
+            self.esito_copia = None
+            return
+        # scritta a parte e rinominata alla fine: una cartella con la data ma
+        # senza lo storico sembrerebbe una copia riuscita
+        parziale = cartella / (destinazione.name + ".parziale")
+        try:
+            shutil.rmtree(parziale, ignore_errors=True)
+            parziale.mkdir(parents=True)
+            self.storico.copia_coerente(parziale / self.storico.percorso.name)
+            if cfgmod.FILE_CONFIG.exists():
+                shutil.copy2(cfgmod.FILE_CONFIG, parziale / cfgmod.FILE_CONFIG.name)
+            os.replace(parziale, destinazione)
+        except Exception as exc:
+            self.esito_copia = f"{type(exc).__name__}: {exc}"
+            log.error("copia di sicurezza non riuscita: %s", exc)
+            return
+        self.esito_copia = None
+        # solo le cartelle con il nome di una copia: chi ci lascia altro non lo perde
+        complete, interrotte = [], []
+        for c in cartella.iterdir():
+            if c.is_dir() and _NOME_COPIA.fullmatch(c.name):
+                complete.append(c)
+            elif c.is_dir() and c.suffix == ".parziale" and _NOME_COPIA.fullmatch(c.stem):
+                interrotte.append(c)
+        for vecchia in sorted(complete)[:-COPIE_CONSERVATE] + interrotte:
+            shutil.rmtree(vecchia, ignore_errors=True)
 
     def _controllo_memoria_se_dovuto(self) -> None:
         oggi = date.today()
@@ -975,6 +1089,71 @@ class Supervisore:
         cicli = sum(m.cicli for m in self.motori.values())
         log.info("memoria: %.0f MB (riferimento %.0f MB, in esecuzione da %.1f giorni, "
                  "%d cicli)", self.memoria_mb, self._memoria_riferimento, giorni, cicli)
+
+    def stato_controllo_esterno(self) -> Tuple[bool, str]:
+        from .nativa.stato import stato_postazione
+        op = stato_postazione(self.istantanea())
+        if op.classe in ("guasto", "fermo"):
+            return False, f"{op.titolo}: {op.descrizione}"
+        if not self._config.invio_attivo:
+            return False, "invio delle allerte disattivato: VESTA registra ma non avvisa"
+        return True, f"{op.titolo}: {op.descrizione}"
+
+    def _controllo_esterno_se_dovuto(self, simulato: bool = False) -> None:
+        url = (self._config.url_controllo_esterno or "").strip().rstrip("/")
+        if not url or simulato:
+            return
+        adesso = time.monotonic()
+        if (self._ultimo_controllo_esterno is not None
+                and adesso - self._ultimo_controllo_esterno < CONTROLLO_ESTERNO_SECONDI):
+            return
+        self._ultimo_controllo_esterno = adesso
+        sano, descrizione = self.stato_controllo_esterno()
+        # /fail fa scattare subito l'avviso del servizio: una sorveglianza
+        # degradata (simulata, invio spento, telecamera guasta) si vede da fuori
+        # come un PC spento, senza aspettare il rapporto del giorno dopo
+        destinazione = url if sano else f"{url}/fail"
+        corpo = maschera_credenziali_nel_testo(descrizione)[:1000]
+        try:
+            import requests
+            risposta = requests.post(destinazione, data=corpo.encode("utf-8"), timeout=(5, 10))
+            risposta.raise_for_status()
+            self.esito_controllo_esterno = "inviato" if sano else "segnalato guasto"
+        except Exception as exc:
+            # l'URL contiene la chiave del controllo: non deve finire nel registro
+            testo = str(exc).replace(url, "***")
+            self.esito_controllo_esterno = f"non inviato: {type(exc).__name__}"
+            log.warning("controllo esterno non inviato: %s",
+                        maschera_credenziali_nel_testo(testo))
+
+    def _segnala_ripartenza_se_dovuta(self, adesso: datetime) -> None:
+        if any(getattr(m.sorgente, "tempo_simulato", False) for m in self.motori.values()):
+            return
+        avvio_windows = self.avvio_sistema()
+        if avvio_windows is None or adesso - avvio_windows > RIPARTENZA_ENTRO:
+            return
+        # chi riapre VESTA a mano poco dopo il riavvio non deve ricevere un
+        # secondo messaggio per la stessa interruzione
+        gia = self.storico.ultimo_istante("ripartenza_dopo_riavvio")
+        if gia and gia >= avvio_windows:
+            return
+        righe = [f"Windows riavviato alle {avvio_windows:%H:%M} del {avvio_windows:%d/%m}.",
+                 f"VESTA ripartita alle {adesso:%H:%M}."]
+        prima = self.storico.ultimo_istante_prima(avvio_windows)
+        if prima:
+            minuti = (adesso - prima).total_seconds() / 60.0
+            righe += [f"Ultima registrazione prima del riavvio: {prima:%d/%m %H:%M}.",
+                      f"Sorveglianza ferma per circa {minuti:.0f} minuti."]
+        else:
+            righe.append("Lo storico non ha registrazioni precedenti: la durata del "
+                         "fermo non è nota.")
+        self.storico.registra({"istante": adesso, "stato": "ripartenza_dopo_riavvio",
+                               "allerta": False, "dettaglio": " ".join(righe)})
+        if self._config.notifiche_sospese:
+            return
+        self.coda.accoda({"istante": adesso, "azimut": None, "conteggio": 0,
+                          "minuti_persistenza": 0, "confidenza_rilevatore": 0.0,
+                          "punteggio_verifica": 0.0, "ripartenza": "\n".join(righe)})
 
     def _rapporto_giornaliero_se_dovuto(self, adesso: datetime, simulato: bool) -> None:
         if not self._config.rapporto_giornaliero or simulato:
@@ -1008,6 +1187,21 @@ class Supervisore:
         if giorno["cicli"] == 0:
             righe.append("⚠️ Nessun fotogramma analizzato: controllare le sorgenti.")
             regolare = False
+        if self.esito_copia:
+            righe.append(f"⚠️ Copia di sicurezza dello storico non riuscita ({self.esito_copia}).")
+            regolare = False
+        accesso = self.stato_accesso_automatico()
+        if accesso is not None and not accesso.funziona:
+            righe.append("⚠️ Accesso automatico a Windows non pronto: dopo "
+                         "un'interruzione di corrente VESTA non riparte da sola "
+                         "(" + accesso.descrizione() + "). Si configura in "
+                         "Impostazioni, Avvio con Windows.")
+            regolare = False
+        riga_modifiche, anomale = _riga_modifiche(
+            self.leggi_modifiche(dal=ultimo or adesso - timedelta(hours=24), al=adesso))
+        if riga_modifiche:
+            righe.append(riga_modifiche)
+            regolare = regolare and not anomale
 
         evento = {"istante": adesso, "stato": "rapporto_giornaliero", "allerta": False,
                   "confidenza_rilevatore": 0.0, "punteggio_verifica": 0.0, "conteggio": 0,
@@ -1023,6 +1217,28 @@ class Supervisore:
             "minuti_persistenza": 0, "confidenza_rilevatore": 0.0, "punteggio_verifica": 0.0,
             "rapporto_giornaliero": "\n".join(righe), "rapporto_regolare": regolare,
         })
+
+
+MODIFICHE_NEL_RAPPORTO = 3
+
+
+# su un PC che resta acceso da solo, il rapporto è l'unico posto dove la squadra
+# vede che qualcuno ha cambiato una soglia misurata o ha spento le allerte
+def _riga_modifiche(voci: List[Dict[str, Any]]) -> Tuple[str, bool]:
+    modifiche = [m for v in voci for m in v.get("modifiche") or []]
+    if not modifiche:
+        return "", False
+    anomale = any(m.get("avanzata")
+                  or (m.get("chiave") == "invio_attivo" and m.get("dopo") is False)
+                  or (m.get("chiave") == "notifiche_sospese" and m.get("dopo") is True)
+                  for m in modifiche)
+    chi = ", ".join(sorted({str(v.get("utente") or "?") for v in voci}))
+    testo = "; ".join(descrivi_modifica(m) for m in modifiche[:MODIFICHE_NEL_RAPPORTO])
+    altre = len(modifiche) - MODIFICHE_NEL_RAPPORTO
+    if altre > 0:
+        testo += f" e altre {altre}"
+    return (("⚠️ " if anomale else "") + f"Impostazioni cambiate dall'ultimo rapporto "
+            f"(utente {chi}): {testo}."), anomale
 
 
 _CARATTERI_NON_AMMESSI = re.compile(r"[^A-Za-z0-9]+")

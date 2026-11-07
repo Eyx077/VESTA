@@ -1,17 +1,32 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 VESTA rileva il fumo degli incendi boschivi da telecamere fisse (fino a sei per
-postazione). Python + PySide6, Windows, CPU (ONNX). Il `README.md` descrive il
-progetto; questo file raccoglie comandi e problemi noti.
+postazione). Python + PySide6, Windows, CPU (ONNX). Il `README.md` la descrive
+per chi la installa e la usa.
 
-**Le attività correnti sono in [`docs/ROADMAP.md`](docs/ROADMAP.md)**, primo
-paragrafo. L'obiettivo è una postazione operativa per l'estate 2027.
+**Si comincia da [`docs/STATO.md`](docs/STATO.md)**: cosa funziona, cosa si fa
+adesso, dove sta ogni documento. Le attività sono in
+[`docs/ROADMAP.md`](docs/ROADMAP.md); l'obiettivo è una postazione operativa per
+l'estate 2027.
+
+Si lavora su rami brevi che diventano PR in bozza verso `master`, in una sessione
+cloud (Linux, Python 3.11) o sul PC (Windows, Python 3.12, `docs/SVILUPPO.md`).
+Il programma di installazione lo compila e lo pubblica la CI (skill `rilascio`).
+
+I documenti sono divisi per lettore, e un numero si scrive in un posto solo:
+- `README.md`: chi installa e usa VESTA, in parole semplici;
+- `docs/MISURE.md`: ogni misura, con i file di `misure/`;
+- `docs/TECNICA.md`: funzionamento, programma compilato, licenze.
+
+Le regole che valgono per una parte sola del codice stanno in `.claude/rules/`,
+ciascuna con i percorsi a cui si applica, e si caricano quando si legge o si
+modifica uno di quei file. Una regola nuova va lì, se non vale per tutto il
+progetto.
 
 ## Comandi
 
 ```
+python vesta.py sviluppo                     prepara il PC: .venv, librerie del lock, pesi, prove
 python vesta.py prove                        prove automatiche: l'unica verifica del progetto
 python vesta.py prove --estese               aggiunge la catena su un incendio reale (richiede --figlib)
 python vesta.py diagnostica                  dipendenze presenti e mancanti sul computer
@@ -21,18 +36,22 @@ python vesta.py avvia --sorgente sintetica   interfaccia senza telecamera
 python vesta.py compila                      compila programma e programma di installazione, e li verifica
 ```
 
-**Niente pytest, lint o typecheck.** `prove/test_vesta.py` non usa framework di test: il
-decoratore `@prova` **esegue la funzione al momento dell'import**, e `main()`
-stampa solo il conteggio. Conseguenze:
+Tre procedure ricorrenti sono skill di progetto in `.claude/skills/`:
+`misura-benchmark` (misura sulle 30 sequenze FIgLib), `raccolta-dal-vivo` (prova
+contro una telecamera FireWeb, con lo script di raccolta) e `rilascio`, che parte
+solo con `/rilascio` perché pubblica una versione.
 
-- non esiste selezione per nome: importare il modulo esegue tutte le prove;
-- una `SyntaxError` in fondo al file fa fallire anche le prove iniziali;
-- riferimento attuale: `76 superate, 0 fallite, 1 saltate`.
-
-La prova saltata è `catena su un incendio reale`, che richiede sia `--estese`
-sia una sequenza FIgLib già scaricata.
-
+Sul PC `vesta.py` passa da solo al Python della `.venv` creata da `sviluppo`.
 `vesta.py avvia` apre una finestra Qt: va eseguito con la sandbox disattivata.
+
+**Niente pytest, lint o typecheck.** Il decoratore `@prova` di
+`prove/test_vesta.py` esegue la funzione al momento dell'import: non esiste
+selezione per nome. Conta il **codice di uscita 0**, non il conteggio. Le prove
+lavorano sempre in una cartella temporanea nuova.
+
+**Un hook blocca i commit con dati o credenziali** (`.claude/hooks/`). Blocca
+l'intero comando: con `git add` e `git commit` nella stessa riga non viene
+eseguito nemmeno `git add`.
 
 ## Architettura
 
@@ -43,7 +62,7 @@ senza dipendenze: non spostarli in cima al file.
 Il percorso di una decisione, un fotogramma al minuto:
 
 ```
-sorgenti.py    RTSP / USB / cartella / video / sintetica
+sorgenti.py    RTSP / USB / cartella / video / sintetica / preset FireWeb
    |
 rilevatori.py  rilevatore: YOLO11s Pyronear su ONNX, soglia bassa per scelta
    |
@@ -66,254 +85,30 @@ L'interfaccia (`vesta/nativa/`) non chiama il motore direttamente: legge
 `istantanea()`, un dizionario. I comandi lenti passano da `EsecutoreComando`
 (`nativa/esecutore.py`).
 
-`vesta/nativa/` usa solo PySide6: `app.py` (avvio, mutex di istanza singola,
-QSS), `finestra.py` (barra laterale e pila di pagine), `pagine/`, `widget/`,
-`stile.py` (palette, tipografia, foglio QSS generato).
+## Regole valide ovunque
 
-## Problemi noti
-
-**I dati non stanno nel repository.** Si trovano in `~/VESTA-dati` (variabile
-`VESTA_DATI`): `config.json` con **token Telegram e password RTSP**, `vesta.db`,
-`immagini/`, i pesi. Non committare la cartella e non stamparne il contenuto.
+**I dati non stanno nel repository.** Il programma installato li tiene in
+`~/VESTA-dati`, VESTA avviata da sorgente in `~/VESTA-sviluppo`
+(`percorsi.cartella_dati()`), e `VESTA_DATI` le sostituisce entrambe: lo sviluppo
+non tocca mai la VESTA che sorveglia sullo stesso PC. Contengono `config.json` con
+**token Telegram e password RTSP**, `vesta.db`, `immagini/`, i pesi. Non
+committarle e non stamparne il contenuto: `.claude/settings.json` vieta anche di
+leggere `config.json`.
 
 **Credenziali nei log.** `maschera_credenziali_nel_testo()` (`vesta/config.py`)
 impedisce che una password RTSP finisca nel log: il messaggio di errore di
 OpenCV contiene l'URL completo. Ogni nuovo punto che stampa una sorgente o una
 risposta deve passare da questa funzione. Due prove lo verificano.
 
-**Lo stato mostrato deve corrispondere al motore.** Se il ciclo si blocca, la
-barra di stato non può restare su NORMALE: `stato_operativo()`
-(`nativa/stato.py`) controlla `secondi_senza_ciclo`, e controlla anche
-`anteprima_ora`, perché il ciclo può proseguire mentre l'anteprima non si
-aggiorna. Per questo `ultimo_jpeg_ora` si assegna in un solo punto, dentro
-`_aggiorna_anteprima`, e solo dopo una codifica riuscita: assegnarla dal
-chiamante la farebbe avanzare anche quando l'immagine non cambia. Una prova lo
-verifica leggendo il sorgente. La stessa regola vale per ogni nuovo indicatore.
+**Lo stato mostrato deve corrispondere al motore.** Se il ciclo si blocca o
+l'anteprima non si aggiorna, la barra di stato non può restare su NORMALE. Ogni
+nuovo indicatore si aggiorna solo dove il dato cambia davvero
+(`.claude/rules/stato.md`).
 
-**La barra di stato ha altezza fissa.** Le descrizioni occupano da una a tre
-righe e l'errore della telecamera non ha lunghezza massima: senza l'altezza
-fissa di `RIGHE_DESCRIZIONE` righe (`nativa/widget/barra_stato.py`) l'immagine
-sottostante si sposterebbe durante la lettura. Il testo in eccesso viene
-troncato e compare per intero nel tooltip.
-
-**`VESTA.bat` richiede CRLF e solo caratteri ASCII.** Con fine riga LF `cmd`
-spezza i blocchi fra parentesi ed esegue frammenti di riga; con caratteri
-accentati il parser tronca le righe. `.gitattributes` lo protegge con
-`*.bat -text`.
-
-**`opencv-python` e `opencv-python-headless` non possono coesistere**: forniscono
-lo stesso modulo `cv2`. Il requisito è la variante headless, e
-`vesta.py installa` disinstalla l'altra.
-
-**`EsecutoreComando` va mantenuto referenziato.** `QThreadPool` possiede il
-`QRunnable` e lo distrugge al termine di `run()`: senza un riferimento viene
-distrutto anche l'oggetto dei segnali, e il segnale `finito`/`fallito` già in
-coda verso il thread grafico si perde, lasciando il pulsante disabilitato.
-`nativa/esecutore.py` registra gli esecutori in `_in_esecuzione` e li rimuove al
-ciclo di eventi successivo. Una prova lo verifica.
-
-**Qt: `setStyle("Fusion")` prima del QSS**, altrimenti su Windows parte del
-foglio di stile viene ignorata (`nativa/app.py`).
-
-**Il benchmark scrive il CSV riga per riga.** Un'esecuzione sulle 30 sequenze
-dura ore, e la vecchia scrittura a fine esecuzione ha già fatto perdere due ore
-di calcolo per una sessione interrotta. `ScrittoreCsvIncrementale` apre il file
-all'avvio e chiama `flush()` dopo ogni sequenza. Le colonne `scartati_fermo` e
-`scartati_verifica` indicano quale filtro ha causato un peggioramento,
-`_immobile` o la verifica temporale, senza dover riprodurre la sequenza.
-
-**Una misura senza i suoi parametri non è confrontabile.** Il benchmark usa la
-`config.json` del computer, non i valori predefiniti: due CSV con ritardi
-diversi possono venire dallo stesso codice con una K diversa. Per questo
-`ScrittoreCsvIncrementale` salva accanto al CSV un `<nome>.parametri.json`, e
-`--confronta` avvisa quando la baseline usava parametri diversi. Chi rigenera
-`misure/baseline_30.csv` deve usare `--predefinita`, altrimenti i valori in
-apertura del README descrivono una configurazione diversa da quella
-predefinita.
-
-**Aumentare K fa perdere incendi.** Misura del 12/09/2026, stesso codice, quattro
-sequenze (`misure/persistenza_k_4.csv`): K=3 le rileva tutte (2, 3, 4, 38 min),
-K=6 ne rileva **due**. Un pennacchio che si sposta fra celle vicine accumula tre
-rilevamenti in dieci minuti, non sei. Il valore predefinito è 3 ed è l'unico
-misurato: chi lo modifica deve ripetere la misura, e non deve affidarsi alla
-stima "(K-1) minuti di ritardo" che il README ha riportato per un anno. La
-stessa misura mostra che `_immobile` e la scadenza della verifica temporale non
-introducono regressioni: a K=3 i quattro ritardi coincidevano con la baseline
-della 2.0.9 (quella della 2.0.10 lavora a 2048 px e ne accorcia due).
-
-**L'analisi a tasselli è un compromesso misurato.** Su 18 sequenze FIgLib: +1
-incendio e -0,4 min di ritardo, contro 2,7 volte i falsi positivi su cielo
-sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048). L'impostazione
-predefinita resta attiva. Chi la cita nei documenti deve riportare questi
-numeri, non la vecchia frase "vede molto meglio il fumo lontano", che nessuno
-aveva misurato.
-
-**Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
-Lette da sole hanno portato a scrivere che "dieci incendi arrivano alla
-verifica e vengono tutti scartati", ed era falso: `20240908 rm-e` non ha scarti
-della verifica dopo l'ignizione, `20200202 hp-w` si ferma su `_immobile`. Per
-capire dove si ferma un incendio bisogna riprodurre la sequenza e leggere gli
-esiti dal minuto dell'ignizione.
-
-**I dodici incendi non rilevati dalla 2.0.9 non dipendono dal punteggio della
-verifica temporale.** Riprodotti fotogramma per fotogramma il 13/09/2026: dopo
-l'ignizione la verifica ha sempre restituito `statico` (maschera di variazione
-vuota), in nessun caso un punteggio. Le cause, dalle immagini: fumo chiaro
-contro una foschia che non perde saturazione (6), telecamera in bianco e nero
-(2), rilevatore che non vede il fumo o resta sotto 0,3 (3), notte (1).
-**Abbassare `soglia_verifica` non ne recupera nessuno**, e nella baseline la
-scadenza della verifica non ha mai generato un'allerta: `statico` è il veto che
-protegge dai cespugli e la scadenza, per costruzione, non lo supera. Il veto non
-distingue un cespuglio da un fumo che la verifica non vede: il margine di
-miglioramento è lì, non nella soglia.
-
-**La larghezza di analisi determina quanti incendi conferma la verifica
-temporale.** La verifica lavora sul buffer ridotto, dove un pennacchio
-all'orizzonte è largo pochi pixel: 17 incendi su 30 a 640 px, 18 a 960, 19 a
-2048 (apertura 3x3, stesse 30 sequenze). `larghezza_analisi_consigliata()`
-sceglie in base alla RAM, quindi `--predefinita` produce misure diverse su
-computer diversi: `parametri()` del benchmark registra la larghezza effettiva,
-e una prova lo verifica. Chi riporta `APERTURA_MASCHERA` a 5 deve ripetere la
-misura: a 640 px costa tre incendi. Le varianti che recuperano più incendi
-(soglie dimezzate, "o" invece di "e") generano 5-7 falsi allarmi sulle 19,7 ore
-di immagini negative: non sono state adottate, la scelta richiede i dati della
-telecamera reale.
-
-**Su un'immagine in bianco e nero la verifica temporale non rileva niente.** La
-maschera richiede un calo di saturazione, che senza colore non esiste
-(infrarosso, telecamere monocromatiche). `immagine_monocromatica()`
-(`temporale.py`) riconosce il caso e la barra di stato mostra BIANCO E NERO
-invece di NORMALE. La prova fallirà quando la verifica rileverà una variazione
-su un'immagine grigia: a quel punto l'avviso va rimosso. Usare la sola
-luminosità sulle immagini grigie recupera `om-n` ma su `rm-s` (notte, luci
-urbane) genera due falsi allarmi: non adottato.
-
-**Il riferimento della memoria si misura a buffer pieni.** Il rapporto
-giornaliero segnala un problema se la memoria raddoppia e cresce di 300 MB.
-Dodici fotogrammi a 2048 px occupano fino a 100 MB per telecamera: con il
-riferimento preso all'avvio, sei telecamere bastavano a segnalare una crescita
-su un sistema sano. `_controllo_memoria_se_dovuto` attende `FINESTRA_MINUTI`
-cicli su ogni telecamera, o mezz'ora se una telecamera è bloccata.
-
-**La persistenza conferma i falsi positivi fermi.** Il filtro K-di-N serve
-contro il rumore transitorio; un sasso o un cespuglio cadono sempre nella
-stessa cella. Le due difese sono in `temporale.py`: `_immobile()` scarta un
-gruppo di riquadri che dopo K minuti si sovrappone ancora al 92% (il fumo
-cambia forma a ogni fotogramma), e la scadenza della verifica temporale **non
-interviene quando la verifica restituisce `statico`**: un punteggio nullo per
-"variazione troppo piccola" è un esito negativo, non un'incertezza. Chi
-modifica la scadenza deve mantenere separati i due casi, altrimenti le allerte
-sui cespugli tornano. Due prove lo verificano; la prova precedente della
-scadenza usava un riquadro immobile, ed era quello il difetto.
-
-**Una sorgente sconosciuta non può sollevare `SystemExit`.** `SystemExit` è una
-`BaseException`: sfugge agli `except Exception` del supervisore, e una sola
-telecamera con una cartella rinominata impediva l'avvio delle altre e del
-thread di manutenzione (niente rapporto giornaliero, niente pulizia).
-`costruisci_sorgente` solleva `SorgenteSconosciuta`; il `SystemExit` sta in
-`avvia.py`, dove l'esecuzione è davvero da riga di comando. Una prova lo
-verifica.
-
-**La telecamera non è un campo di `Config`.** `Config` contiene
-`telecamere: List[Telecamera]` (nome, sorgente, attiva, campo visivo, azimut,
-zone escluse); `_da_file` migra un `config.json` precedente con i campi piatti.
-Il nome della telecamera finisce in un nome di file (`_nome_file_sicuro`) e in
-una colonna dello storico aggiunta con `ALTER TABLE`. La barra di stato mostra
-la telecamera **peggiore** (`stato_postazione`), non quella selezionata.
-
-**L'allerta non indica la posizione dell'incendio.** `Telecamera` ha
-`latitudine`/`longitudine` (`Optional`, mai 0.0: (0, 0) è un punto reale
-nell'oceano) e il messaggio Telegram ne ricava il link al punto di
-osservazione, più il settore fra i bordi del riquadro. Un angolo misurato da un
-solo punto non è una posizione: qualsiasi coordinata lungo la direzione
-implicherebbe una distanza stimata, che su una mappa sembrerebbe la posizione
-dell'incendio. Una prova lo impedisce.
-
-**`Config.carica()` modifica il file.** Se `config.json` è danneggiato ed esiste
-un `.bak`, lo ripristina. Da riga di comando va bene, da una pagina
-dell'interfaccia che deve solo leggere no: per questo `diagnostica(config=None)`
-accetta una `Config` esistente, e la pagina Storico le passa quella del
-`Supervisore`. La stessa pagina legge il **rilevatore in esecuzione**
-(`motore.rilevatore`), non quello che la configurazione caricherebbe: se i pesi
-vengono rimossi dopo l'avvio, il motore passa al rilevatore simulato, e un
-pannello che mostrasse un `.onnx` indicherebbe una sorveglianza inesistente.
-
-**`Config` è un dataclass** (`vesta/config.py`). `_da_file` scarta le chiavi
-sconosciute e migra quelle rinominate (`CHIAVI_RINOMINATE`); il salvataggio è
-atomico con `.bak`. `applica_config` restituisce le chiavi che richiedono il
-riavvio del motore (`CHIAVI_RIAVVIO`): un nuovo campo che riguarda sorgente,
-pesi o analisi va aggiunto lì.
-
-**Il programma compilato non ha `.git` né l'albero del repository.** Ogni
-accesso a un file accanto al sorgente passa da `vesta/percorsi.py`:
-`compilato()` distingue i due casi, `risorsa()` legge `sys._MEIPASS`,
-`pesi_inclusi()` trova il modello nel pacchetto, `cartella_eseguibile()` tiene
-conto che nel programma compilato `sys.executable` **è VESTA.exe, non
-l'interprete**. La build scrive la revisione in `vesta/_revisione_build.py`
-(ignorato da git), e `revisione()` la preferisce alla `.git`: senza, la
-revisione di un evento prodotto dal programma compilato resterebbe
-sconosciuta. Ogni nuovo percorso o comando va provato nel programma compilato,
-perché l'eseguibile non ha **console** e un errore all'avvio non stampa niente.
-Per questo `diagnostica` scrive anche `VESTA-dati/diagnostica.json`, `compila`
-avvia il pacchetto con una cartella dati vuota prima di terminare, e un secondo
-job di CI ripete il controllo a ogni push.
-
-**`vesta/_revisione_build.py` va eliminato al termine della build.** È in
-`.gitignore` e `revisione()` lo preferisce alla `.git`: se resta nell'albero,
-VESTA avviata da sorgente riporterà per sempre la revisione di quella build, e
-`git status` non lo mostra. `compila` lo elimina in un `finally`, e una prova
-richiede che da sorgente **non esista**: controllarne il valore non basta,
-perché un file scritto da una build pulita è corretto oggi e diventa sbagliato
-al commit successivo. Per lo stesso motivo la revisione riporta `-dirty` quando
-l'albero ha modifiche **tracciate** non committate (`--untracked-files=no`:
-altrimenti un CSV di misura temporaneo segnerebbe come modificata una build
-pulita). `VESTA.spec` rifiuta di partire senza `VESTA_RADICE` e `VESTA_PESI`:
-compilato manualmente produrrebbe un pacchetto senza modello e senza controlli.
-
-**I pesi inclusi nel pacchetto hanno la priorità più bassa.**
-`percorso_pesi_configurati()` sta in `config.py` e non nel motore perché
-`diagnostica()` deve indicare quale modello verrà caricato anche su un computer
-senza cv2, e la chiave `pesi` serve a tutti e tre i chiamanti. L'ordine è: pesi
-personalizzati, pesi in `VESTA-dati/pesi`, infine `percorsi.pesi_inclusi()`.
-Invertirlo renderebbe inutile riaddestrare il modello fino alla ricompilazione.
-Una prova lo verifica. Se i pesi mancano del tutto il rilevatore diventa
-simulato e `stato_operativo()` mostra **GUASTO**, perché l'avviso del
-rilevatore simulato è un `print` e il programma compilato non ha una console.
-
-**Il pacchetto non include `huggingface_hub`** (né pyarrow, pydantic, PIL: 110 MB
-mai usati), che serve solo a *scaricare* i pesi, già inclusi nel pacchetto.
-`requests` invece serve, e `diagnostica()` lo controlla: senza, le allerte
-Telegram non partono. Chi aggiunge al programma compilato un comando che scarica
-dati deve togliere l'esclusione da `VESTA.spec`.
-
-**Il programma di installazione è un eseguibile a file unico che avvia un altro
-programma PyInstaller.** Il suo bootloader lascia nell'ambiente le variabili
-della propria cartella di estrazione, e `VESTA.exe` avviata da lì cercherebbe i
-suoi file nella cartella temporanea del programma di installazione. Ogni
-processo figlio passa da `ambiente_figlio()` (`vesta/installatore.py`), che
-imposta `PYINSTALLER_RESET_ENVIRONMENT=1`. Per lo stesso motivo l'avvio
-automatico lo registra la VESTA appena installata
-(`VESTA.exe avvio-automatico --installa`), non il programma di installazione:
-l'attività pianificata prende il comando da `sys.executable`, che nel programma
-di installazione è un file nella cartella Download. `compila` lo verifica:
-installa senza interfaccia in una cartella temporanea, fa eseguire
-`diagnostica` e disinstalla. Il file unico riguarda solo il programma di
-installazione: il programma installato resta una cartella, per i motivi di
-quarantena antivirus descritti in `VESTA.spec`.
-
-**Il programma di installazione elimina solo ciò che ha installato.** Un
-aggiornamento sposta la cartella precedente e la elimina, la disinstallazione
-elimina l'intera cartella: entrambe richiedono `installazione.json` accanto a
-`VESTA.exe`, e `motivo_rifiuto_cartella()` rifiuta una cartella non vuota che ne
-è priva. Chi modifica questi controlli deve considerare l'utente che sceglie
-`Documenti` per errore. Se VESTA è aperta da quella cartella, l'operazione si
-interrompe con un messaggio; i processi si cercano per percorso, perché il
-mutex indica che VESTA è aperta ma non da quale cartella. Tre prove lo
-verificano.
-
-**La CI gira solo su `windows-latest`** (`schtasks`, `pythonw`, `kernel32`,
-`os.replace`). In `setup-python` serve `cache-dependency-path: requisiti.txt`:
-senza, l'azione cerca `requirements.txt` e il job fallisce.
+**Il programma compilato non ha console né l'albero del repository.** Ogni
+accesso a un file accanto al sorgente passa da `vesta/percorsi.py`, ogni nuovo
+comando va provato nel programma compilato, e la Guida e gli avvisi della
+finestra non citano comandi (`.claude/rules/pacchetto.md`).
 
 **Nomi di dati persistenti rinominati.** Chiavi di `config.json`
 (`CHIAVI_RINOMINATE`, `CHIAVI_TELECAMERA_RINOMINATE`), colonne e stati dello
@@ -321,6 +116,18 @@ storico (`COLONNE_RINOMINATE`, `STATI_RINOMINATI` in `motore.py`) e la cartella
 `evidenze/` diventata `immagini/` hanno una migrazione. Chi rinomina un altro
 dato persistente deve aggiungerla, o le postazioni esistenti perdono
 configurazione e storico.
+
+## Misure
+
+I numeri e la loro storia sono in `docs/MISURE.md`: leggerla prima di cambiare un
+valore predefinito, una soglia, K, la verifica temporale, la larghezza di analisi
+o i pesi, poi rimisurare con la skill `misura-benchmark`.
+
+**K=3 è l'unico valore misurato.** K=6 perde metà degli incendi; la stima
+"(K-1) minuti di ritardo" è falsa.
+
+**Nei documenti si riportano i numeri misurati**, con il loro intervallo, non
+frasi qualitative: 30 sequenze non distinguono differenze di 1-3 incendi.
 
 ## Stile
 

@@ -15,12 +15,15 @@ from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from strumenti.statistica import (intervallo_wilson, limite_superiore_poisson,
+                                  mcnemar_esatto)
 from vesta import config as cfgmod
 
 COLONNE = [
     "sequenza", "fotogrammi", "ignizione", "rilevato", "ritardo_minuti",
     "allerte_premature", "scartati_fermo", "scartati_verifica", "confermati",
     "minuti_negativi", "minuti_allerta", "secondi_calcolo",
+    "ritardo_criterio_luminosita", "premature_criterio_luminosita",
 ]
 
 # una misura senza i parametri che l'hanno prodotta non è confrontabile con
@@ -28,12 +31,16 @@ COLONNE = [
 # una K diversa. Sono le chiavi che cambiano l'esito, non tutta la Config
 PARAMETRI_MISURA = (
     "soglia_rilevamento", "persistenza_k", "persistenza_n", "soglia_verifica",
-    "scadenza_verifica", "analisi_a_tasselli", "lato_tassello", "risoluzione_inferenza", "soglia_inferenza",
+    "scadenza_verifica", "modo_verifica",
+    "analisi_a_tasselli", "lato_tassello", "risoluzione_inferenza", "soglia_inferenza",
     "soglia_iou", "intervallo_secondi", "pesi", "pesi_personalizzati",
 )
 
 _RILEVATORE = None
 _CONFIG = None
+_CACHE_CARTELLA = None
+_CACHE_SCRITTURA = False
+_IMPRONTA = None
 
 
 def parametri(config) -> dict:
@@ -42,6 +49,11 @@ def parametri(config) -> dict:
     # larghezza cambia quanti incendi conferma la verifica temporale: va registrato
     # il valore effettivo, non lo 0 della config
     fuori["larghezza_analisi"] = config.larghezza_analisi_effettiva()
+    fuori["allerte_sospese_al_buio"] = config.telecamere[0].allerte_sospese_al_buio
+    # la riproduzione usa la prima telecamera: se ha valori propri, il file dei
+    # parametri deve dire quelli e non i valori generali
+    fuori["modo_verifica"] = config.modo_verifica_di(config.telecamere[0])
+    fuori["intervallo_secondi"] = config.intervallo_di(config.telecamere[0])
     return fuori
 
 
@@ -63,8 +75,10 @@ def costruisci_config(predefinita: bool, imposta=()):
     return config
 
 
-def _inizializza_processo(thread: int, predefinita: bool = False, imposta=()) -> None:
-    global _RILEVATORE, _CONFIG
+def _inizializza_processo(thread: int, predefinita: bool = False, imposta=(),
+                          cache_cartella=None, cache_scrittura: bool = False) -> None:
+    global _RILEVATORE, _CONFIG, _CACHE_CARTELLA, _CACHE_SCRITTURA, _IMPRONTA
+    from strumenti.cache_rilevatore import impronta
     from vesta.motore import percorso_pesi_configurati
     from vesta.rilevatori import RilevatoreONNX, costruisci_rilevatore
     from vesta.temporale import RilevatoreATasselli
@@ -72,6 +86,16 @@ def _inizializza_processo(thread: int, predefinita: bool = False, imposta=()) ->
     cfgmod.crea_cartelle()
     _CONFIG = costruisci_config(predefinita, imposta)
     percorso = percorso_pesi_configurati(_CONFIG)
+    _CACHE_CARTELLA = Path(cache_cartella) if cache_cartella else None
+    _CACHE_SCRITTURA = cache_scrittura
+    _IMPRONTA = impronta(_CONFIG, percorso) if _CACHE_CARTELLA else None
+
+    # riproducendo dalla registrazione la sessione ONNX non serve: è il caricamento
+    # dei pesi piu' l'inferenza, cioe' quasi tutto il tempo di un benchmark
+    if _CACHE_CARTELLA is not None and not cache_scrittura:
+        _RILEVATORE = None
+        return
+
     base = costruisci_rilevatore(_CONFIG, percorso)
     if isinstance(base, RilevatoreONNX):
         # thread ONNX fissi per processo, altrimenti i pool si contendono i core
@@ -85,10 +109,18 @@ def _elabora_sequenza(cartella: str) -> dict:
 
     percorso = Path(cartella)
     inizio = time.monotonic()
+    cache = None
     try:
+        if _CACHE_CARTELLA is not None:
+            from strumenti.cache_rilevatore import apri
+            cache = apri(_CACHE_CARTELLA, percorso.name, _IMPRONTA, _CACHE_SCRITTURA)
         ignizione = ignizione_dal_nome(percorso)
-        esiti = riproduci(percorso, _RILEVATORE, _CONFIG)
+        esiti = riproduci(percorso, _RILEVATORE, _CONFIG, cache=cache)
         m = misura(esiti, ignizione)
+        # solo dopo una sequenza completa: una registrazione parziale verrebbe
+        # riletta come valida e la misura successiva si fermerebbe a meta'
+        if cache is not None:
+            cache.chiudi()
     except Exception as errore:
         return {"sequenza": percorso.name, "errore": f"{type(errore).__name__}: {errore}"}
 
@@ -101,6 +133,9 @@ def _elabora_sequenza(cartella: str) -> dict:
         "ignizione": ignizione if ignizione is not None else "",
         "secondi_calcolo": round(time.monotonic() - inizio, 1),
         "minuti_allerta": " ".join(str(x) for x in m["minuti_allerta"][:12]),
+        "premature_criterio_luminosita": m["premature_criterio_luminosita"],
+        "ritardo_criterio_luminosita": "" if m.get("ritardo_criterio_luminosita") is None
+                                       else m["ritardo_criterio_luminosita"],
     }
     if ignizione is None:
         riga.update(rilevato="", ritardo_minuti="", allerte_premature=m["allerte"],
@@ -123,7 +158,7 @@ def sequenze_disponibili(cartella: Path) -> List[Path]:
 
 def esegui(cartelle: List[Path], processi: int, thread: int,
            predefinita: bool = False, imposta=(),
-           alla_riga=None) -> List[dict]:
+           alla_riga=None, cache_cartella=None, cache_scrittura: bool = False) -> List[dict]:
     from concurrent.futures import ProcessPoolExecutor
 
     righe: List[dict] = []
@@ -135,14 +170,17 @@ def esegui(cartelle: List[Path], processi: int, thread: int,
         if alla_riga is not None:
             alla_riga(r)
 
+    argomenti = (thread, predefinita, imposta,
+                 str(cache_cartella) if cache_cartella else None, cache_scrittura)
+
     if processi <= 1:
-        _inizializza_processo(thread, predefinita, imposta)
+        _inizializza_processo(*argomenti)
         for i, c in enumerate(cartelle, 1):
             _registra_riga(i, _elabora_sequenza(str(c)))
         return righe
 
     with ProcessPoolExecutor(max_workers=processi, initializer=_inizializza_processo,
-                             initargs=(thread, predefinita, imposta)) as pool:
+                             initargs=argomenti) as pool:
         for i, r in enumerate(pool.map(_elabora_sequenza, [str(c) for c in cartelle]), 1):
             _registra_riga(i, r)
     return righe
@@ -192,6 +230,12 @@ def _stampa_riga(i: int, totale: int, r: dict) -> None:
           f"   ({r['secondi_calcolo']}s)")
 
 
+# una sequenza FIgLib arriva a circa 40 minuti dopo l'ignizione: un incendio
+# mancato vale almeno quanto, e la media dei soli rilevati premia una variante
+# che ne perde di più ma rileva prima quelli facili
+RITARDO_CENSURATO_MINUTI = 40
+
+
 def riassumi(righe: List[dict]) -> dict:
     buone = [r for r in righe if not r.get("errore")]
     con_ignizione = [r for r in buone if r["ignizione"] != ""]
@@ -212,7 +256,28 @@ def riassumi(righe: List[dict]) -> dict:
         "ore_negativo": round(minuti_negativi / 60.0, 1),
         "allerte_premature": premature,
         "falsi_al_giorno": round(premature / giorni, 2) if giorni else None,
+        "rilevati_ic95": (lambda ic: [round(100 * ic[0], 1), round(100 * ic[1], 1)] if ic else None)(
+            intervallo_wilson(len(ritardi), len(con_ignizione))),
+        "falsi_al_giorno_massimo_95": (lambda v: round(v, 2) if v is not None else None)(
+            limite_superiore_poisson(premature, giorni)),
+        "ritardo_censurato_medio": round(statistics.mean(
+            ritardi + [RITARDO_CENSURATO_MINUTI] * (len(con_ignizione) - len(ritardi))), 2)
+            if con_ignizione else None,
         "secondi_calcolo": round(sum(float(r["secondi_calcolo"]) for r in buone), 1),
+        **_riassumi_criterio(buone, con_ignizione),
+    }
+
+
+# un CSV precedente al criterio della luminosità non ha le sue colonne: il
+# riepilogo lo tace invece di riportare zero incendi rilevati
+def _riassumi_criterio(buone: List[dict], con_ignizione: List[dict]) -> dict:
+    if not buone or any(r.get("premature_criterio_luminosita") in (None, "") for r in buone):
+        return {}
+    return {
+        "rilevati_criterio_luminosita": sum(
+            1 for r in con_ignizione if r.get("ritardo_criterio_luminosita") not in (None, "")),
+        "premature_criterio_luminosita": sum(
+            int(r["premature_criterio_luminosita"]) for r in buone),
     }
 
 
@@ -226,13 +291,28 @@ def stampa_riassunto(s: dict) -> None:
     if s["ritardo_medio"] is not None:
         print(f"    ritardo medio           {s['ritardo_medio']} min"
               f"   (mediano {s['ritardo_mediano']}, da {s['ritardo_min']} a {s['ritardo_max']})")
-        print(f"                            riferimento SmokeyNet su FIgLib: 3,12 min")
+        print(f"                            riferimento SmokeyNet su FIgLib: 3,12 min,"
+              f" su sequenze diverse")
+    if s.get("rilevati_ic95"):
+        basso, alto = s["rilevati_ic95"]
+        print(f"    intervallo al 95%       {basso}-{alto}% degli incendi"
+              f"   (con {s['con_ignizione']} sequenze)")
+    if s.get("ritardo_censurato_medio") is not None:
+        print(f"    ritardo censurato       {s['ritardo_censurato_medio']} min"
+              f"   (ogni incendio mancato conta {RITARDO_CENSURATO_MINUTI} min)")
     print(f"    ore di negativo         {s['ore_negativo']} h"
           f"   (i 40 minuti prima dell'ignizione di ogni sequenza)")
     print(f"    allerte premature       {s['allerte_premature']}")
     if s["falsi_al_giorno"] is not None:
         print(f"    falsi per telecamera-giorno   {s['falsi_al_giorno']}"
               f"   (obiettivo: sotto 1)")
+    if s.get("falsi_al_giorno_massimo_95") is not None:
+        print(f"    compatibili al 95% con   fino a {s['falsi_al_giorno_massimo_95']}"
+              f" falsi per telecamera-giorno   (servono più ore di negativo per abbassarlo)")
+    if "rilevati_criterio_luminosita" in s:
+        print(f"    con il criterio della luminosità, in prova:"
+              f" rilevati {s['rilevati_criterio_luminosita']} su {s['con_ignizione']},"
+              f" premature {s['premature_criterio_luminosita']}")
     print(f"\n    tempo di calcolo        {s['secondi_calcolo']} s sommati sui processi")
 
 
@@ -245,14 +325,21 @@ def leggi_csv(percorso: Path) -> Dict[str, dict]:
         return {r["sequenza"]: r for r in csv.DictReader(f)}
 
 
+# parametri nati dopo una misura: un file che non li nomina è stato misurato con
+# il comportamento di prima, che è il valore indicato qui. Senza, ogni confronto
+# con misure/baseline_30.csv avvisava di parametri diversi che non lo erano
+PARAMETRI_AGGIUNTI = {"modo_verifica": "richiesta", "allerte_sospese_al_buio": False}
+
+
 def leggi_parametri(csv_: Path) -> Optional[dict]:
     f = percorso_parametri(csv_)
     if not f.exists():
         return None
     try:
-        return json.loads(f.read_text(encoding="utf-8"))
+        letti = json.loads(f.read_text(encoding="utf-8"))
     except (ValueError, OSError):
         return None
+    return {**PARAMETRI_AGGIUNTI, **letti}
 
 
 def avvisa_parametri_diversi(baseline_csv: Path, adesso: dict) -> None:
@@ -282,9 +369,12 @@ def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
         return None if v in ("", None) else int(v)
 
     peggiorate, migliorate = [], []
+    solo_baseline = solo_adesso = 0
     for r in comuni:
         b = baseline[r["sequenza"]]
         prima, dopo = _intero(b.get("ritardo_minuti")), _intero(r.get("ritardo_minuti"))
+        solo_baseline += prima is not None and dopo is None
+        solo_adesso += prima is None and dopo is not None
         if prima is not None and dopo is None:
             peggiorate.append((r["sequenza"], f"{prima} min -> MAI RILEVATO"))
         elif prima is None and dopo is not None:
@@ -303,6 +393,13 @@ def confronta(righe: List[dict], baseline: Dict[str, dict]) -> int:
         print(f"    PEGGIORATA   {nome:<34} {dettaglio}")
     if not migliorate and not peggiorate:
         print("    nessuna differenza su nessuna sequenza")
+    if solo_baseline or solo_adesso:
+        p = mcnemar_esatto(solo_baseline, solo_adesso)
+        print(f"\n    incendi persi {solo_baseline}, recuperati {solo_adesso}: "
+              f"p = {p:.3f} (McNemar esatto)")
+        if p >= 0.05:
+            print("    con queste sequenze la differenza nel numero di incendi non è "
+                  "statisticamente distinguibile: indica una direzione, non la prova")
     print()
     if peggiorate:
         print(f"  {len(peggiorate)} peggioramenti: secondo la regola del progetto "
@@ -328,7 +425,17 @@ def main(argv=None) -> int:
                    help="ignora config.json e misura con i valori predefiniti")
     p.add_argument("--imposta", metavar="CHIAVE=VALORE", action="append", default=[],
                    help="imposta un parametro solo per questa misura (ripetibile)")
+    p.add_argument("--registra-rilevatore", action="store_true",
+                   help="salva le uscite del rilevatore, per riprodurre senza inferenza; "
+                        "le sequenze già registrate si rileggono")
+    p.add_argument("--da-cache", action="store_true",
+                   help="riproduce la pipeline sulle uscite registrate, senza inferenza")
+    p.add_argument("--cache", metavar="CARTELLA",
+                   help="cartella della registrazione (predefinita: VESTA-dati/cache-rilevatore)")
     args = p.parse_args(argv)
+    if args.registra_rilevatore and args.da_cache:
+        print("\n  --registra-rilevatore e --da-cache si escludono: o si registra o si riproduce\n")
+        return 1
     imposta = tuple(tuple(v.split("=", 1)) for v in args.imposta)
     for coppia in imposta:
         if len(coppia) != 2:
@@ -358,11 +465,31 @@ def main(argv=None) -> int:
         print(f"    {chiave:<22} {valore}")
     print()
 
+    cache_cartella = None
+    if args.registra_rilevatore or args.da_cache:
+        from strumenti.cache_rilevatore import (CacheIncompatibile, cartella_predefinita,
+                                                controlla_impronta)
+        from vesta.motore import percorso_pesi_configurati
+        cache_cartella = Path(args.cache) if args.cache else cartella_predefinita()
+        # controllata qui e non nel processo figlio: altrimenti l'impronta
+        # sbagliata diventa trenta righe di errore dopo trenta avvii inutili
+        config = costruisci_config(args.predefinita, imposta)
+        try:
+            controlla_impronta(cache_cartella, config,
+                               percorso_pesi_configurati(config), args.da_cache)
+        except CacheIncompatibile as errore:
+            print(f"\n  {errore}\n")
+            return 1
+        print(f"  uscite del rilevatore: "
+              f"{'registrate in' if args.registra_rilevatore else 'riprodotte da'} "
+              f"{cache_cartella}\n")
+
     scrittore = ScrittoreCsvIncrementale(Path(args.csv), valori_parametri) if args.csv else None
     inizio = time.monotonic()
     try:
         righe = esegui(cartelle, processi, args.thread, args.predefinita, imposta,
-                       alla_riga=scrittore)
+                       alla_riga=scrittore, cache_cartella=cache_cartella,
+                       cache_scrittura=args.registra_rilevatore)
     finally:
         if scrittore is not None:
             scrittore.chiudi()

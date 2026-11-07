@@ -33,6 +33,17 @@ def _immagini(cartella: Path) -> List[Path]:
     return file
 
 
+def _istanti(file: List[Path]) -> List[datetime]:
+    # una raccolta dal vivo si interrompe a ogni riavvio: contando un minuto per
+    # file, la persistenza unirebbe fotogrammi lontani mezz'ora. I nomi FIgLib non
+    # hanno l'orario e restano a un minuto per file, come nella baseline
+    try:
+        return [datetime.strptime(p.stem, "%Y%m%d_%H%M%S") for p in file]
+    except ValueError:
+        t0 = datetime(2026, 1, 1, 0, 0, 0)
+        return [t0 + timedelta(minutes=i) for i in range(len(file))]
+
+
 def ignizione_dal_nome(cartella: Path) -> Optional[int]:
     import re
     file = _immagini(cartella)
@@ -47,25 +58,37 @@ def ignizione_dal_nome(cartella: Path) -> Optional[int]:
     return migliore
 
 
-def riproduci(cartella: Path, rilevatore, config: Config) -> List[dict]:
+def riproduci(cartella: Path, rilevatore, config: Config, cache=None) -> List[dict]:
     pipeline = PipelineTemporale(
         soglia_rilevamento=config.soglia_rilevamento,
         soglia_verifica=config.soglia_verifica,
         k=config.persistenza_k, n=config.persistenza_n,
+        # senza questi due la riproduzione usava i valori predefiniti del
+        # modulo, e i parametri salvati accanto al CSV dichiaravano una misura
+        # che non era stata fatta
+        scadenza_verifica=config.scadenza_verifica,
+        modo_verifica=config.modo_verifica_di(config.telecamere[0]),
         zone_escluse=ZoneEscluse(config.telecamere[0].zone_escluse),
         campo_visivo_gradi=config.telecamere[0].campo_visivo_gradi,
         azimut_centro=config.telecamere[0].azimut_centro,
         larghezza_analisi=config.larghezza_analisi_effettiva(),
+        sospendi_al_buio=config.telecamere[0].allerte_sospese_al_buio,
     )
-    t0 = datetime(2026, 1, 1, 0, 0, 0)
+    file = _immagini(cartella)
     esiti = []
     pausa_allerte_fino: Optional[datetime] = None
-    for minuto, percorso in enumerate(_immagini(cartella)):
+    for minuto, (percorso, adesso) in enumerate(zip(file, _istanti(file))):
         frame = cv2.imread(str(percorso))
         if frame is None:
             continue
-        adesso = t0 + timedelta(minutes=minuto)
-        risultato = rilevatore.analizza(frame)
+        # la cache sostituisce solo l'inferenza: i pixel servono ancora alla
+        # verifica temporale, quindi il fotogramma si legge comunque dal disco
+        if cache is not None and not cache.scrittura:
+            risultato = cache.leggi(percorso.name)
+        else:
+            risultato = rilevatore.analizza(frame)
+            if cache is not None:
+                cache.scrivi(percorso.name, risultato)
         e = pipeline.elabora(adesso, frame, risultato)
         e["minuto"] = minuto
         e["file"] = percorso.name
@@ -78,8 +101,16 @@ def riproduci(cartella: Path, rilevatore, config: Config) -> List[dict]:
     return esiti
 
 
+def _criterio(e: dict, chiave: str) -> bool:
+    return bool((e.get("metriche_verifica") or {}).get(chiave))
+
+
 def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
     allerte = [e for e in esiti if e["allerta"]]
+    # il criterio della luminosità è in prova: le sue allerte non partono, e qui
+    # si misura cosa sarebbe successo se partissero
+    con_criterio = [e for e in esiti if e["allerta"] or _criterio(e, "allerta_criterio_luminosita")]
+    episodi_criterio = [e for e in esiti if _criterio(e, "inizio_allerta_criterio_luminosita")]
     minuti = len(esiti)
     fuori = {
         "fotogrammi": minuti,
@@ -93,6 +124,7 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
     if ignizione is None:
         giorni = minuti / 1440.0
         fuori["falsi_allarmi_al_giorno"] = round(len(allerte) / giorni, 2) if giorni else None
+        fuori["premature_criterio_luminosita"] = len(allerte) + len(episodi_criterio)
         fuori["verdetto"] = _verdetto_negativo(fuori["falsi_allarmi_al_giorno"])
     else:
         dopo = [e for e in allerte if e["minuto"] >= ignizione]
@@ -101,6 +133,11 @@ def misura(esiti: List[dict], ignizione: Optional[int]) -> dict:
         fuori["ritardo_minuti"] = (dopo[0]["minuto"] - ignizione) if dopo else None
         fuori["allerte_premature"] = len(prima)
         fuori["rilevato"] = bool(dopo)
+        dopo_criterio = [e for e in con_criterio if e["minuto"] >= ignizione]
+        fuori["ritardo_criterio_luminosita"] = (
+            dopo_criterio[0]["minuto"] - ignizione) if dopo_criterio else None
+        fuori["premature_criterio_luminosita"] = len(prima) + sum(
+            1 for e in episodi_criterio if e["minuto"] < ignizione)
         fuori["verdetto"] = _verdetto_incendio(fuori["ritardo_minuti"])
     return fuori
 

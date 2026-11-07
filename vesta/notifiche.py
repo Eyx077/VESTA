@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import queue
+import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from .config import maschera_credenziali_nel_testo
 
 API = "https://api.telegram.org/bot{token}/{metodo}"
 TIMEOUT = 20
@@ -74,6 +77,18 @@ class NotificatoreTelegram:
                 str(evento["rapporto_giornaliero"]),
                 "",
                 "_Rapporto giornaliero. Se non arriva, VESTA non è in funzione._",
+            ])
+
+        if evento.get("ripartenza"):
+            return "\n".join([
+                "\U0001F504 *VESTA: RIPARTITA DOPO UN RIAVVIO*",
+                f"*Postazione:* {self.postazione}",
+                f"*Ora:* {istante}",
+                "",
+                str(evento["ripartenza"]),
+                "",
+                "_Windows si è riavviato, per esempio per un'interruzione di corrente "
+                "o un aggiornamento. Nessun incendio rilevato._",
             ])
 
         if evento.get("avviso_tecnico"):
@@ -178,7 +193,8 @@ class NotificatoreTelegram:
                     return EsitoInvio(True, "consegnato")
                 dettaglio = f"HTTP {risposta.status_code}: {risposta.text[:180]}"
             except Exception as exc:
-                dettaglio = f"{type(exc).__name__}: {exc}"
+                # l'eccezione di requests contiene l'URL, e l'URL il token
+                dettaglio = maschera_credenziali_nel_testo(f"{type(exc).__name__}: {exc}")
             if tentativo < TENTATIVI:
                 time.sleep(2 * tentativo)
         return EsitoInvio(False, dettaglio)
@@ -249,7 +265,8 @@ class CodaInvio:
             try:
                 esito = self._consegna(evento, immagine)
             except Exception as exc:
-                esito = EsitoInvio(False, f"{type(exc).__name__}: {exc}")
+                esito = EsitoInvio(False, maschera_credenziali_nel_testo(
+                    f"{type(exc).__name__}: {exc}"))
             self.ultimo_esito = esito
             if self.al_termine_consegna:
                 try:
@@ -268,6 +285,170 @@ class CodaInvio:
                 return esito
             if self._evento_stop.wait(30.0):
                 return esito
+
+
+FORMA_TOKEN = re.compile(r"\d+:[A-Za-z0-9_-]+")
+TIPI_CHAT = {"supergroup": 0, "group": 0, "channel": 1, "private": 2}
+
+
+@dataclass
+class GruppoTelegram:
+    id: str
+    titolo: str
+    tipo: str
+
+
+@dataclass
+class EsitoTelegram:
+    riuscito: bool
+    dettaglio: str = ""
+    nome_bot: str = ""
+    gruppi: List[GruppoTelegram] = field(default_factory=list)
+
+
+def _chiama(token: str, metodo: str, parametri: Optional[Dict[str, Any]] = None,
+            http: Optional[Callable[..., Any]] = None) -> Tuple[Optional[Dict[str, Any]], int, str]:
+    if http is None:
+        try:
+            import requests
+        except ImportError:
+            return None, 0, "modulo requests mancante"
+        http = requests.post
+    try:
+        risposta = http(API.format(token=token, metodo=metodo), json=parametri or {},
+                        timeout=TIMEOUT)
+        codice = int(getattr(risposta, "status_code", 0) or 0)
+        dati = risposta.json()
+    except ValueError:
+        return None, 0, "Telegram ha risposto in un formato inatteso"
+    except Exception as exc:
+        return None, 0, maschera_credenziali_nel_testo(f"{type(exc).__name__}: {exc}")
+    if not isinstance(dati, dict):
+        return None, codice, "Telegram ha risposto in un formato inatteso"
+    if dati.get("ok"):
+        return dati, codice, ""
+    codice = int(dati.get("error_code") or codice)
+    return dati, codice, maschera_credenziali_nel_testo(str(dati.get("description") or f"HTTP {codice}"))
+
+
+def _senza_rete(dettaglio: str) -> str:
+    return ("Telegram non risponde: controlla che il PC sia collegato a internet "
+            f"({dettaglio}).")
+
+
+def verifica_token(token: str, http: Optional[Callable[..., Any]] = None) -> EsitoTelegram:
+    token = (token or "").strip()
+    if not FORMA_TOKEN.fullmatch(token):
+        return EsitoTelegram(False, "Il token non ha la forma giusta: è la riga che "
+                                    "BotFather manda dopo /newbot, un numero, i due punti "
+                                    "e una lunga serie di lettere, per esempio "
+                                    "123456789:AAH4…")
+    dati, codice, errore = _chiama(token, "getMe", http=http)
+    if dati is None:
+        return EsitoTelegram(False, _senza_rete(errore))
+    if codice in (401, 404):
+        return EsitoTelegram(False, "Telegram non riconosce questo token: copialo di nuovo "
+                                    "da BotFather (comando /mybots, poi il bot, poi API "
+                                    "Token).")
+    if errore:
+        return EsitoTelegram(False, f"Telegram ha rifiutato il controllo: {errore}")
+    bot = dati.get("result") or {}
+    nome = str(bot.get("username") or "")
+    return EsitoTelegram(True, f"Bot trovato: @{nome}" if nome else "Bot trovato", nome_bot=nome)
+
+
+def gruppi_da_aggiornamenti(dati: Dict[str, Any]) -> List[GruppoTelegram]:
+    trovati: Dict[str, GruppoTelegram] = {}
+    ultimo_visto: Dict[str, int] = {}
+    for indice, aggiornamento in enumerate(dati.get("result") or []):
+        if not isinstance(aggiornamento, dict):
+            continue
+        for chiave in ("my_chat_member", "message", "edited_message", "channel_post"):
+            voce = aggiornamento.get(chiave)
+            if not isinstance(voce, dict) or not isinstance(voce.get("chat"), dict):
+                continue
+            chat = voce["chat"]
+            if chat.get("id") is None:
+                continue
+            identificativo = str(chat["id"])
+            tipo = str(chat.get("type") or "")
+            titolo = str(chat.get("title") or " ".join(
+                str(chat.get(c)) for c in ("first_name", "last_name") if chat.get(c))
+                or chat.get("username") or identificativo)
+            # un gruppo diventa supergruppo quando si cambiano certe impostazioni,
+            # e cambia identificativo: quello vecchio darebbe "chat not found"
+            if voce.get("migrate_to_chat_id") is not None:
+                trovati.pop(identificativo, None)
+                identificativo, tipo = str(voce["migrate_to_chat_id"]), "supergroup"
+            if chiave == "my_chat_member":
+                stato = (voce.get("new_chat_member") or {}).get("status")
+                if stato in ("left", "kicked"):
+                    trovati.pop(identificativo, None)
+                    continue
+            if tipo not in TIPI_CHAT:
+                continue
+            trovati[identificativo] = GruppoTelegram(identificativo, titolo, tipo)
+            ultimo_visto[identificativo] = indice
+    return sorted(trovati.values(),
+                  key=lambda g: (TIPI_CHAT[g.tipo], -ultimo_visto[g.id]))
+
+
+def trova_gruppi(token: str, http: Optional[Callable[..., Any]] = None) -> EsitoTelegram:
+    # senza offset: gli aggiornamenti non vengono consumati e restano 24 ore,
+    # quindi premere di nuovo il pulsante ritrova lo stesso gruppo
+    dati, codice, errore = _chiama(
+        (token or "").strip(), "getUpdates",
+        {"timeout": 0, "allowed_updates": ["message", "my_chat_member", "channel_post"]},
+        http=http)
+    if dati is None:
+        return EsitoTelegram(False, _senza_rete(errore))
+    if codice == 409:
+        return EsitoTelegram(False, "Un altro programma sta già leggendo i messaggi di "
+                                    "questo bot, per esempio un'altra copia di VESTA o un "
+                                    "servizio collegato: il gruppo non si può cercare. "
+                                    "Crea un bot nuovo solo per VESTA, oppure scrivi il "
+                                    "Chat ID a mano.")
+    if codice in (401, 404):
+        return EsitoTelegram(False, "Telegram non riconosce questo token: copialo di nuovo "
+                                    "da BotFather.")
+    if errore:
+        return EsitoTelegram(False, f"Telegram ha rifiutato la ricerca: {errore}")
+    gruppi = gruppi_da_aggiornamenti(dati)
+    if not gruppi:
+        return EsitoTelegram(False, "Nessun gruppo trovato. Togli il bot dal gruppo e "
+                                    "aggiungilo di nuovo, oppure scrivi nel gruppo il "
+                                    "comando /start@nome_del_bot, poi premi di nuovo "
+                                    "Trova il gruppo.")
+    return EsitoTelegram(True, f"{len(gruppi)} chat trovate" if len(gruppi) > 1
+                         else "Gruppo trovato", gruppi=gruppi)
+
+
+def invia_messaggio_di_prova(token: str, chat_id: str, postazione: str) -> EsitoInvio:
+    # un notificatore a parte: quello del motore resta con la configurazione
+    # salvata finché chi configura non conferma
+    return NotificatoreTelegram(token=token, chat_id=chat_id, invio_attivo=True,
+                                postazione=postazione).invia_prova()
+
+
+def spiega_errore_telegram(dettaglio: str) -> str:
+    testo = maschera_credenziali_nel_testo(dettaglio or "")
+    minuscolo = testo.lower()
+    if "chat not found" in minuscolo:
+        return ("Telegram non trova questa chat: il Chat ID è sbagliato, oppure il bot "
+                "non è mai stato aggiunto al gruppo.")
+    if "kicked" in minuscolo or "not a member" in minuscolo:
+        return "Il bot non fa più parte del gruppo: aggiungilo di nuovo e riprova."
+    if "upgraded to a supergroup" in minuscolo:
+        return ("Il gruppo è diventato un supergruppo e ha cambiato Chat ID: premi di "
+                "nuovo Trova il gruppo.")
+    if "not enough rights" in minuscolo or "have no rights" in minuscolo:
+        return ("Il bot non ha il permesso di scrivere in questa chat: nelle impostazioni "
+                "del gruppo lascia scrivere i membri, o rendi il bot amministratore.")
+    if "unauthorized" in minuscolo:
+        return "Telegram non riconosce il token: copialo di nuovo da BotFather."
+    if "connection" in minuscolo or "timeout" in minuscolo or "timed out" in minuscolo:
+        return _senza_rete(testo)
+    return testo
 
 
 def _punto_cardinale(gradi: float) -> str:

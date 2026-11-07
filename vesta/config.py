@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import re
@@ -11,27 +12,39 @@ import shutil
 import socket
 import sys
 from dataclasses import dataclass, field, asdict
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import percorsi
 
-CARTELLA_DATI = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
+CARTELLA_DATI = percorsi.cartella_dati()
 FILE_CONFIG = CARTELLA_DATI / "config.json"
 CARTELLA_PESI = CARTELLA_DATI / "pesi"
 CARTELLA_IMMAGINI = CARTELLA_DATI / "immagini"
 FILE_DB = CARTELLA_DATI / "vesta.db"
+CARTELLA_COPIE = CARTELLA_DATI / "copie"
 FILE_LOG = CARTELLA_DATI / "vesta.log"
+FILE_MODIFICHE = CARTELLA_DATI / "modifiche.jsonl"
+DIMENSIONE_MASSIMA_MODIFICHE = 1_000_000
 
+# revisione e sha256 fissano il file misurato: un repository Hugging Face si
+# aggiorna sul posto, e il 27/10/2026 Pyronear ha cambiato la licenza di questi
+# pesi con un nuovo commit. Senza revisione VESTA scaricherebbe pesi diversi da
+# quelli delle misure senza dirlo
 PESI_DISPONIBILI = {
     "rapid-raccoon": {
         "repo": "pyronear/yolo11s_rapid-raccoon_v8.1.0",
+        "revisione": "ca8bc8e730387e131f8ff246f4ed2985831f4ce5",
+        "sha256": "77bb91413277893ff70c2e57df3aad5e6d2cf40d989bea689f6b7b252b705976",
         "onnx": "onnx_cpu.tar.gz",
         "risoluzione_inferenza": 1024,
         "nota": "rilascio stabile più recente, buon equilibrio",
     },
     "sensitive": {
         "repo": "pyronear/yolo11s_sensitive-detector",
+        "revisione": "3df695158beed0a34e2f5a48245773fd9855ddd6",
+        "sha256": "4c9f243705a301abf76ef62803e158c8c47bf932f0c7f942816bef72660a6b40",
         "onnx": "onnx_cpu.tar.gz",
         "risoluzione_inferenza": 1024,
         "nota": "più sensibile, con più falsi positivi: adatto solo con la conferma temporale attiva",
@@ -40,7 +53,7 @@ PESI_DISPONIBILI = {
         "repo": "pyronear/yolo11s_nimble-narwhal_v6.0.0",
         "onnx": "onnx_cpu.tar.gz",
         "risoluzione_inferenza": 1024,
-        "nota": "rilascio precedente, usato come riferimento",
+        "nota": "rilascio precedente; dal 01/11/2026 il repository non è più accessibile",
     },
 }
 PESI_PREDEFINITI = "rapid-raccoon"
@@ -71,9 +84,15 @@ def maschera_credenziali(url: str) -> str:
 _URL_CON_CREDENZIALI = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)([^\s:/@]+):([^\s/@]+)@")
 
 
+# l'errore di rete di requests riporta l'URL intero, e l'URL delle API di
+# Telegram contiene il token del bot: /bot123456:AA.../sendMessage
+_TOKEN_TELEGRAM = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+
+
 # ogni percorso che stampa una sorgente o una risposta passa di qui
 def maschera_credenziali_nel_testo(testo: str) -> str:
-    return _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
+    testo = _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
+    return _TOKEN_TELEGRAM.sub("bot***", testo)
 
 
 def ram_totale_gb() -> float:
@@ -127,11 +146,25 @@ def memoria_processo_mb() -> float:
         return 0.0
 
 
+def avvio_sistema() -> Optional[datetime]:
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32                                  # type: ignore
+        k32.GetTickCount64.restype = ctypes.c_uint64
+        return datetime.now() - timedelta(milliseconds=k32.GetTickCount64())
+    except Exception:
+        pass
+    try:
+        with open("/proc/uptime", encoding="ascii") as f:
+            return datetime.now() - timedelta(seconds=float(f.read().split()[0]))
+    except Exception:
+        return None
+
+
 def larghezza_analisi_consigliata() -> int:
     # la larghezza decide quanti incendi conferma la verifica temporale, oltre alla RAM:
-    # 30 sequenze FIgLib il 13/09/2026, 17 a 640 px, 18 a 960, 19 a 2048 con
-    # due minuti di ritardo in meno. Dodici fotogrammi a 2048 px sono fino a
-    # 100 MB per telecamera
+    # 30 sequenze FIgLib senza tasselli il 02/11/2026, 18 a 640 px, 19 a 960, 22
+    # a 2048. Dodici fotogrammi a 2048 px sono fino a 100 MB per telecamera
     ram = ram_totale_gb()
     if not ram:
         return 960
@@ -186,6 +219,12 @@ def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
     return percorsi.pesi_inclusi()
 
 
+def rimedio_pesi_mancanti() -> str:
+    if percorsi.compilato():
+        return "Reinstallare VESTA: i pesi sono inclusi nel programma di installazione."
+    return "Scaricare i pesi con <code>vesta.py scarica --pesi</code>."
+
+
 def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
     from . import __version__
     def _versione(modulo: str) -> Optional[str]:
@@ -218,7 +257,19 @@ def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
         # pacchetto compilato i pesi non stanno in VESTA-dati, e chi guarda una
         # lista di file non sa comunque quale di quelli vince
         "pesi": str(_pesi_in_uso(config) or ""),
+        "accesso_automatico": _accesso_automatico(),
     }
+
+
+def _accesso_automatico() -> Optional[str]:
+    # su Windows senza accesso automatico l'avvio automatico non basta: dopo
+    # un'interruzione di corrente il PC resta alla password e VESTA non parte
+    from .accesso_automatico import stato_corrente
+    try:
+        stato = stato_corrente()
+    except Exception as exc:
+        return f"non leggibile: {type(exc).__name__}"
+    return stato.descrizione() if stato is not None else None
 
 
 def _pesi_in_uso(config: Optional["Config"]) -> Optional[Path]:
@@ -253,6 +304,17 @@ LIMITI: Dict[str, Tuple[float, float]] = {
     "ora_rapporto_giornaliero": (0, 23),
 }
 
+# la verifica temporale non è solo attiva o spenta: su una telecamera dove non
+# rileva variazioni (bianco e nero, pennacchio chiaro nella foschia) il veto
+# 'statico' non scade mai, e sono i due modi non predefiniti a scavalcarlo
+MODI_VERIFICA: Dict[str, str] = {
+    "richiesta": "richiesta: l'allerta parte solo se la verifica conferma, "
+                 "o se scade dopo aver misurato una variazione",
+    "scadenza_anche_statico": "la scadenza vale anche quando la verifica non "
+                              "rileva variazioni",
+    "disattivata": "disattivata: basta la persistenza",
+}
+
 LIMITI_TELECAMERA: Dict[str, Tuple[float, float]] = {
     "campo_visivo_gradi": (1.0, 180.0),
     "azimut_centro":      (0.0, 360.0),
@@ -270,6 +332,7 @@ ETICHETTE: Dict[str, str] = {
     "soglia_rilevamento":       "Soglia di rilevamento",
     "soglia_verifica":          "Soglia della verifica temporale",
     "scadenza_verifica":        "Scadenza della verifica temporale (minuti)",
+    "modo_verifica":            "Verifica temporale",
     "pausa_allerte_minuti":     "Pausa dopo un'allerta (minuti)",
     "campo_visivo_gradi":       "Campo visivo (gradi)",
     "azimut_centro":            "Azimut del centro dell'inquadratura (gradi)",
@@ -279,6 +342,37 @@ ETICHETTE: Dict[str, str] = {
     "giorni_conservazione":     "Giorni di conservazione",
     "ora_rapporto_giornaliero": "Ora del rapporto giornaliero",
     "rapporto_giornaliero":     "Rapporto giornaliero",
+}
+
+
+# misurate su 30 incendi FIgLib (docs/MISURE.md): l'interfaccia le tiene chiuse
+# sotto Avanzate, chiede conferma prima di salvarle e il rapporto giornaliero ne
+# segnala ogni modifica. Un parametro nuovo che cambia il rilevamento va qui
+CHIAVI_AVANZATE = (
+    "intervallo_secondi", "analisi_a_tasselli", "lato_tassello", "risoluzione_inferenza",
+    "soglia_inferenza", "soglia_iou", "persistenza_k", "persistenza_n",
+    "soglia_rilevamento", "soglia_verifica", "scadenza_verifica", "modo_verifica",
+    "pausa_allerte_minuti", "larghezza_analisi", "pesi", "pesi_personalizzati",
+)
+CHIAVI_AVANZATE_TELECAMERA = ("modo_verifica", "intervallo_secondi", "allerte_sospese_al_buio")
+CHIAVI_SEGRETE = ("telegram_token", "url_controllo_esterno")
+
+NOMI_LEGGIBILI: Dict[str, str] = {
+    **ETICHETTE,
+    "postazione": "Nome della postazione",
+    "telegram_token": "Token del bot Telegram",
+    "telegram_chat_id": "Chat ID Telegram",
+    "invio_attivo": "Invio delle allerte su Telegram",
+    "notifiche_sospese": "Notifiche sospese",
+    "url_controllo_esterno": "Indirizzo del controllo esterno",
+    "pesi": "Pesi del modello",
+    "pesi_personalizzati": "Pesi personalizzati",
+    "nome": "Nome",
+    "sorgente": "Sorgente",
+    "attiva": "Attiva",
+    "zone_escluse": "Zone escluse",
+    "allerte_sospese_al_buio": "Allerte sospese con il buio",
+    "telecamera": "Telecamera",
 }
 
 
@@ -338,6 +432,12 @@ class Telecamera:
     latitudine: Optional[float] = None
     longitudine: Optional[float] = None
     zone_escluse: List[List[List[float]]] = field(default_factory=list)
+    allerte_sospese_al_buio: bool = False
+    # None vale "come l'impostazione generale": un config.json scritto prima
+    # resta identico, e su una postazione con due telecamere spegnere la verifica
+    # su un preset FireWeb non la spegne anche sulla telecamera della sede
+    modo_verifica: Optional[str] = None
+    intervallo_secondi: Optional[int] = None
 
     def posizione(self) -> Optional[Tuple[float, float]]:
         if self.latitudine is None or self.longitudine is None:
@@ -373,7 +473,7 @@ class Config:
     risoluzione_inferenza: int = 1024
     soglia_inferenza: float = 0.20
     soglia_iou: float = 0.01
-    analisi_a_tasselli: bool = True
+    analisi_a_tasselli: bool = False
     lato_tassello: int = 640
     larghezza_analisi: int = 0
 
@@ -382,6 +482,7 @@ class Config:
     soglia_rilevamento: float = 0.30
     soglia_verifica: float = 0.55
     scadenza_verifica: int = 5
+    modo_verifica: str = "richiesta"
     pausa_allerte_minuti: int = 15
 
     telegram_token: str = ""
@@ -391,8 +492,15 @@ class Config:
 
     rapporto_giornaliero: bool = True
     ora_rapporto_giornaliero: int = 8
+    # indirizzo di controllo di un servizio esterno (Healthchecks.io): chi lo
+    # conosce può far risultare VESTA viva o guasta, quindi si tratta come il token
+    url_controllo_esterno: str = ""
 
     giorni_conservazione: int = 60
+
+    # la scrive la configurazione guidata. Da sola non basta: un config.json di
+    # prima non la contiene e ha già una telecamera, vedi da_configurare()
+    configurazione_completata: bool = False
 
 
     def __post_init__(self) -> None:
@@ -452,7 +560,8 @@ class Config:
             return config
         return cls()
 
-    def salva(self, percorso: Path = FILE_CONFIG) -> None:
+    def salva(self, percorso: Path = FILE_CONFIG, origine: str = "") -> None:
+        modifiche = self._modifiche_rispetto_al_file(percorso)
         percorso.parent.mkdir(parents=True, exist_ok=True)
         testo = json.dumps(asdict(self), indent=2, ensure_ascii=False)
         temporaneo = percorso.with_name(percorso.name + ".tmp")
@@ -467,6 +576,20 @@ class Config:
                 pass
         # rinomina atomica: un blackout a metà non lascia un config.json mozzo
         os.replace(temporaneo, percorso)
+        if modifiche:
+            registra_modifiche(percorso.with_name(FILE_MODIFICHE.name), modifiche, origine)
+
+    def _modifiche_rispetto_al_file(self, percorso: Path) -> List[Dict[str, Any]]:
+        # il confronto è con il file e non con la Config in memoria: così il
+        # registro vale per ogni punto che salva, anche quelli che modificano la
+        # Config sul posto, come Sospendi notifiche
+        if not percorso.exists():
+            return []
+        try:
+            return differenze(Config._da_file(percorso), self)
+        except Exception as exc:
+            print(f"[config] modifiche non confrontabili con {percorso.name}: {exc}")
+            return []
 
 
     def errori(self) -> List[str]:
@@ -483,13 +606,36 @@ class Config:
             e.append(f"Richiesti {self.persistenza_k} rilevamenti entro "
                      f"{self.persistenza_n} minuti: la finestra è più corta del "
                      f"numero di conferme e nessuna allerta può scattare.")
-        minuti_necessari = (self.persistenza_k - 1) * self.intervallo_secondi / 60.0
-        if minuti_necessari > self.persistenza_n:
-            e.append(f"Con un fotogramma ogni {self.intervallo_secondi} secondi servono "
-                     f"{minuti_necessari:.0f} minuti per raccogliere "
-                     f"{self.persistenza_k} rilevamenti, ma la finestra è di "
-                     f"{self.persistenza_n}: nessuna allerta può scattare. "
-                     f"Allungare la finestra o ridurre l'intervallo.")
+        for t in self.telecamere:
+            v = t.intervallo_secondi
+            minimo, massimo = LIMITI["intervallo_secondi"]
+            if v is not None and not (minimo <= v <= massimo):
+                e.append(f"{t.nome}: {ETICHETTE['intervallo_secondi'].lower()} {v} è "
+                         f"fuori dall'intervallo {minimo}-{massimo}.")
+        for intervallo in sorted({self.intervallo_di(t) for t in self.telecamere}
+                                 | {self.intervallo_secondi}):
+            minuti_necessari = (self.persistenza_k - 1) * intervallo / 60.0
+            if minuti_necessari > self.persistenza_n:
+                e.append(f"Con un fotogramma ogni {intervallo} secondi servono "
+                         f"{minuti_necessari:.0f} minuti per raccogliere "
+                         f"{self.persistenza_k} rilevamenti, ma la finestra è di "
+                         f"{self.persistenza_n}: nessuna allerta può scattare. "
+                         f"Allungare la finestra o ridurre l'intervallo.")
+        modi = [("", self.modo_verifica)] + [(f"{t.nome}: ", t.modo_verifica)
+                                             for t in self.telecamere if t.modo_verifica]
+        for prefisso, modo in modi:
+            if modo not in MODI_VERIFICA:
+                e.append(f"{prefisso}{ETICHETTE['modo_verifica']}: '{modo}' non è un "
+                         f"valore valido ({', '.join(MODI_VERIFICA)}).")
+            # senza la verifica temporale l'unica difesa dal cespuglio è lo scarto
+            # dell'oggetto fermo, che valuta da tre riquadri in su: a K=2 la
+            # persistenza conferma prima, e un riquadro immobile genera un'allerta
+            elif modo != "richiesta" and self.persistenza_k < 3:
+                e.append(f"{prefisso}{ETICHETTE['modo_verifica']} '{modo}' con "
+                         f"{ETICHETTE['persistenza_k'].lower()} a {self.persistenza_k}: "
+                         f"servono almeno 3 rilevamenti, altrimenti lo scarto degli "
+                         f"oggetti fermi non fa in tempo a intervenire e un cespuglio "
+                         f"genera un'allerta.")
         e += self._errori_telecamere()
         return e
 
@@ -553,11 +699,29 @@ class Config:
         if self.pausa_allerte_minuti == 0:
             a.append("Pausa dopo l'allerta a zero: lo stesso incendio genera una "
                      "notifica al minuto finché resta visibile.")
-        if not self.analisi_a_tasselli:
-            a.append("Analisi a tasselli disattivata: su 18 incendi FIgLib ne rileva "
-                     "uno in meno, con mezzo minuto di ritardo in più, ma riduce di "
-                     "oltre la metà i falsi allarmi su cielo sereno e costa da tre a "
-                     "tredici volte meno. Può essere la scelta corretta.")
+        def dove(modo: str) -> str:
+            nomi = [t.nome for t in self.telecamere if self.modo_verifica_di(t) == modo]
+            if len(nomi) == len(self.telecamere):
+                return ""
+            return f" (telecamere: {', '.join(nomi)})"
+        modi = {self.modo_verifica_di(t) for t in self.telecamere} or {self.modo_verifica}
+        if "disattivata" in modi:
+            a.append(f"Verifica temporale disattivata{dove('disattivata')}: l'allerta parte appena la "
+                     "persistenza conferma. Restano il filtro K di N e lo scarto "
+                     "degli oggetti fermi, non il controllo che la regione cresca "
+                     "e salga. Da usare solo dove la verifica non può funzionare, "
+                     "e con i falsi allarmi misurati sulle immagini della "
+                     "postazione.")
+        if "scadenza_anche_statico" in modi:
+            a.append(f"La scadenza della verifica temporale{dove('scadenza_anche_statico')} "
+                     "vale anche quando la verifica non rileva variazioni: un cespuglio o un tetto "
+                     "confermati dalla persistenza generano un'allerta dopo "
+                     f"{self.scadenza_verifica} cicli.")
+        if self.analisi_a_tasselli:
+            a.append("Analisi a tasselli attiva: alla soglia predefinita, su 30 incendi "
+                     "FIgLib ne rileva 19 invece di 22, con 2,7 volte i falsi positivi "
+                     "del rilevatore su cielo sereno e 13 volte il calcolo. Dal "
+                     "02/11/2026 è spenta per impostazione predefinita.")
         return a
 
     def correggi_fuori_scala(self) -> List[str]:
@@ -621,16 +785,144 @@ class Config:
             setattr(self, chiave, valore)
         return sorted(nuovi)
 
+    def modo_verifica_di(self, telecamera: Optional["Telecamera"]) -> str:
+        if telecamera is not None and telecamera.modo_verifica:
+            return telecamera.modo_verifica
+        return self.modo_verifica
+
+    def intervallo_di(self, telecamera: Optional["Telecamera"]) -> int:
+        if telecamera is not None and telecamera.intervallo_secondi:
+            return int(telecamera.intervallo_secondi)
+        return self.intervallo_secondi
+
     def larghezza_analisi_effettiva(self) -> int:
         return self.larghezza_analisi or larghezza_analisi_consigliata()
 
     def dati_mascherati(self) -> Dict[str, Any]:
         d = asdict(self)
         d["telegram_token"] = "***" if self.telegram_token else ""
+        d["url_controllo_esterno"] = "***" if self.url_controllo_esterno else ""
         d["telecamere"] = [t.dati_mascherati() for t in self.telecamere]
         d["avvertenze"] = self.avvertenze()
         d["limiti"] = {k: list(v) for k, v in {**LIMITI, **LIMITI_TELECAMERA}.items()}
         return d
+
+
+def _valore_registrato(chiave: str, valore: Any) -> Any:
+    if chiave == "sorgente":
+        return maschera_credenziali(str(valore))
+    if chiave == "zone_escluse":
+        return len(valore or [])
+    return valore
+
+
+def differenze(prima: Config, dopo: Config) -> List[Dict[str, Any]]:
+    voci: List[Dict[str, Any]] = []
+    for chiave in dopo.__dataclass_fields__:
+        if chiave in ("telecamere", "configurazione_completata"):
+            continue
+        a, b = getattr(prima, chiave), getattr(dopo, chiave)
+        if a == b:
+            continue
+        if chiave in CHIAVI_SEGRETE:
+            a, b = ("impostato" if a else "vuoto"), ("cambiato" if a and b else
+                                                     "impostato" if b else "cancellato")
+        voci.append({"chiave": chiave, "prima": a, "dopo": b,
+                     "avanzata": chiave in CHIAVI_AVANZATE})
+    vecchie = {t.nome: t for t in prima.telecamere}
+    nuove = {t.nome: t for t in dopo.telecamere}
+    for nome in vecchie.keys() - nuove.keys():
+        voci.append({"chiave": "telecamera", "telecamera": nome, "prima": "presente",
+                     "dopo": "rimossa", "avanzata": False})
+    for nome, t in nuove.items():
+        if nome not in vecchie:
+            voci.append({"chiave": "telecamera", "telecamera": nome, "prima": "assente",
+                         "dopo": f"aggiunta ({maschera_credenziali(t.sorgente)})",
+                         "avanzata": False})
+            continue
+        a, b = asdict(vecchie[nome]), asdict(t)
+        for campo in b:
+            if campo != "nome" and a.get(campo) != b[campo]:
+                voci.append({"chiave": campo, "telecamera": nome,
+                             "prima": _valore_registrato(campo, a.get(campo)),
+                             "dopo": _valore_registrato(campo, b[campo]),
+                             "avanzata": campo in CHIAVI_AVANZATE_TELECAMERA})
+    return voci
+
+
+def registra_modifiche(percorso: Path, modifiche: List[Dict[str, Any]], origine: str = "") -> None:
+    # un registro che non si scrive non deve impedire di salvare le impostazioni:
+    # la configurazione è già sul disco quando si arriva qui
+    try:
+        try:
+            utente = getpass.getuser()
+        except Exception:
+            utente = ""
+        voce = {"istante": datetime.now().isoformat(timespec="seconds"), "utente": utente,
+                "computer": socket.gethostname(), "origine": origine,
+                "modifiche": modifiche}
+        with open(percorso, "a", encoding="utf-8") as f:
+            f.write(json.dumps(voce, ensure_ascii=False, default=str) + "\n")
+        if percorso.stat().st_size > DIMENSIONE_MASSIMA_MODIFICHE:
+            righe = percorso.read_text(encoding="utf-8").splitlines()
+            temporaneo = percorso.with_name(percorso.name + ".tmp")
+            temporaneo.write_text("\n".join(righe[len(righe) // 2:]) + "\n", encoding="utf-8")
+            os.replace(temporaneo, percorso)
+    except Exception as exc:
+        print(f"[config] registro delle modifiche non scritto: {exc}")
+
+
+def leggi_modifiche(dal: Optional[datetime] = None, al: Optional[datetime] = None,
+                    percorso: Optional[Path] = None) -> List[Dict[str, Any]]:
+    percorso = percorso or FILE_MODIFICHE
+    try:
+        righe = percorso.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    voci = []
+    for riga in righe:
+        try:
+            voce = json.loads(riga)
+            istante = datetime.fromisoformat(voce["istante"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if (dal is None or istante >= dal) and (al is None or istante < al):
+            voci.append(voce)
+    return voci
+
+
+def _valore_leggibile(valore: Any) -> str:
+    if isinstance(valore, bool):
+        return "sì" if valore else "no"
+    if valore is None:
+        return "come l'impostazione generale"
+    if valore == "":
+        return "vuoto"
+    return _formatta_numero(valore)
+
+
+def descrivi_modifica(modifica: Dict[str, Any]) -> str:
+    chiave = str(modifica.get("chiave"))
+    telecamera = modifica.get("telecamera")
+    prima, dopo = modifica.get("prima"), modifica.get("dopo")
+    if chiave == "telecamera":
+        return f"{telecamera}: {dopo}"
+    nome = NOMI_LEGGIBILI.get(chiave, chiave.replace("_", " "))
+    if chiave in CHIAVI_SEGRETE:
+        testo = f"{nome} {dopo}"
+    elif chiave == "zone_escluse":
+        testo = f"{nome}: {prima} → {dopo}"
+    else:
+        testo = f"{nome}: {_valore_leggibile(prima)} → {_valore_leggibile(dopo)}"
+    return f"{telecamera}, {testo[0].lower()}{testo[1:]}" if telecamera else testo
+
+
+# la telecamera predefinita è la webcam "0": al primo avvio VESTA sorvegliava
+# quella del portatile, o andava in GUASTO dove non c'è. Chi ha scelto davvero
+# la webcam nella configurazione guidata ha la stessa telecamera, per questo
+# serve anche configurazione_completata
+def da_configurare(config: Config) -> bool:
+    return not config.configurazione_completata and config.telecamere == [Telecamera()]
 
 
 def _errori_posizione(t: "Telecamera") -> List[str]:

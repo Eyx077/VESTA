@@ -7,6 +7,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -43,6 +44,8 @@ def stampa_ambiente() -> dict:
     # il rilevatore è reale
     print(f"\n  MODELLO IN USO\n    "
           f"{d.get('pesi') or 'nessuno: verrebbe usato il rilevatore simulato'}")
+    if d.get("accesso_automatico"):
+        print(f"\n  ACCESSO AUTOMATICO A WINDOWS\n    {d['accesso_automatico']}")
 
     pesi = pesi_scaricati()
     print(f"\n  PESI SCARICATI IN {CARTELLA_PESI}")
@@ -69,6 +72,20 @@ def pesi_scaricati() -> list:
             if p.is_file() and (p.suffix in {".pt", ".onnx"} or p.name.endswith(".tar.gz"))]
 
 
+def verifica_sha256(percorso: Path, atteso: Optional[str]) -> Optional[str]:
+    if not atteso:
+        return None
+    import hashlib
+    digest = hashlib.sha256()
+    with open(percorso, "rb") as f:
+        for blocco in iter(lambda: f.read(1 << 20), b""):
+            digest.update(blocco)
+    if digest.hexdigest() != atteso:
+        return (f"il file scaricato non è quello atteso (sha256 {digest.hexdigest()[:12]}…, "
+                f"atteso {atteso[:12]}…): eliminato")
+    return None
+
+
 def scarica_pesi(nome_pesi: str = PESI_PREDEFINITI) -> list:
     try:
         from huggingface_hub import hf_hub_download
@@ -91,8 +108,13 @@ def scarica_pesi(nome_pesi: str = PESI_PREDEFINITI) -> list:
     try:
         print(f"    {nome_file} …", end="", flush=True)
         percorso = hf_hub_download(
-            repo_id=voce["repo"], filename=nome_file, local_dir=str(destinazione)
+            repo_id=voce["repo"], filename=nome_file, local_dir=str(destinazione),
+            revision=voce.get("revisione"),
         )
+        errore = verifica_sha256(Path(percorso), voce.get("sha256"))
+        if errore:
+            Path(percorso).unlink(missing_ok=True)
+            raise ValueError(errore)
         dimensione = Path(percorso).stat().st_size / 1e6
         print(f" completato ({dimensione:.1f} MB)")
         scaricati.append(Path(percorso))
@@ -302,8 +324,10 @@ def main(argv=None) -> int:
 
     stampa_ambiente()
     if args.pesi:
-        scarica_pesi(args.pesi)
+        scaricati = scarica_pesi(args.pesi)
         stampa_ambiente()
+        if not scaricati:
+            return 1
     return 0
 
 

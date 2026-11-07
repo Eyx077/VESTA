@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Optional
 from xml.sax.saxutils import escape
 
 RADICE = Path(__file__).resolve().parent.parent
@@ -107,7 +108,7 @@ def _schtasks(*argomenti: str) -> subprocess.CompletedProcess:
                           text=True, encoding="cp850", errors="replace")
 
 
-def installa() -> int:
+def installa_attivita() -> Optional[str]:
     # XML in UTF-16 con BOM: schtasks rifiuta l'UTF-8 lamentandosi d'altro
     with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False,
                                      encoding="utf-16") as f:
@@ -117,11 +118,34 @@ def installa() -> int:
         esito = _schtasks("/create", "/tn", NOME_ATTIVITA, "/xml", percorso, "/f")
     finally:
         os.unlink(percorso)
-
     if esito.returncode != 0:
+        return (esito.stderr or esito.stdout).strip() or f"schtasks: codice {esito.returncode}"
+    return None
+
+
+def rimuovi_attivita() -> Optional[str]:
+    esito = _schtasks("/delete", "/tn", NOME_ATTIVITA, "/f")
+    if esito.returncode != 0:
+        return (esito.stderr or esito.stdout).strip() or f"schtasks: codice {esito.returncode}"
+    return None
+
+
+# "altra copia": l'attività esiste ma avvia un'altra VESTA, per esempio una
+# cartella spostata o una copia di sviluppo, e al prossimo accesso partirebbe quella
+def stato_attivita() -> str:
+    esito = _schtasks("/query", "/tn", NOME_ATTIVITA, "/xml")
+    if esito.returncode != 0:
+        return "assente"
+    eseguibile = escape(str(comando_attivita()[0])).lower()
+    return "attiva" if eseguibile in (esito.stdout or "").lower() else "altra copia"
+
+
+def installa() -> int:
+    errore = installa_attivita()
+    if errore:
         print()
         print("  [!] Impossibile installare l'avvio automatico.")
-        print(f"      {(esito.stderr or esito.stdout).strip()}")
+        print(f"      {errore}")
         print()
         return 1
 
@@ -132,21 +156,32 @@ def installa() -> int:
     print("    riavvio      ogni minuto se il processo si chiude, fino a 999 volte")
     print("    finestra     visibile, come in un avvio manuale")
     print()
-    print("  Dopo un blackout l'avvio avviene solo se il PC della sede esegue")
-    print("  l'accesso automatico a Windows: altrimenti l'attivita' pianificata")
-    print("  attende l'inserimento della password e la sorveglianza resta ferma.")
-    print()
+    _stampa_accesso_automatico()
     print("  Per rimuoverlo:  vesta.py avvio-automatico --rimuovi")
     print()
     return 0
 
 
+def _stampa_accesso_automatico() -> None:
+    from vesta.accesso_automatico import stato_corrente
+    stato = stato_corrente()
+    if stato is not None and stato.funziona:
+        print(f"  Accesso automatico a Windows: attivo per {stato.utente_configurato}.")
+        print("  Dopo un'interruzione di corrente VESTA riparte senza nessuno presente.")
+    else:
+        print("  Accesso automatico a Windows: NON pronto. Dopo un'interruzione di")
+        print("  corrente Windows si ferma alla password e la sorveglianza resta ferma.")
+        for problema in (stato.problemi if stato else []):
+            print(f"    - {problema}")
+        print("  Per configurarlo:  vesta.py accesso-automatico --configura")
+    print()
+
+
 def rimuovi() -> int:
-    esito = _schtasks("/delete", "/tn", NOME_ATTIVITA, "/f")
-    if esito.returncode != 0:
-        testo = (esito.stderr or esito.stdout).strip()
+    errore = rimuovi_attivita()
+    if errore:
         print()
-        print(f"  Nessuna attività pianificata da rimuovere: {testo}")
+        print(f"  Nessuna attività pianificata da rimuovere: {errore}")
         print()
         return 1
     print(f"\n  Avvio automatico rimosso: VESTA va avviata manualmente.\n")
@@ -176,6 +211,7 @@ def mostra_stato() -> int:
         if any(riga.strip().startswith(p) for p in interessanti):
             print(f"    {riga.strip()}")
     print()
+    _stampa_accesso_automatico()
     print("  Per rimuoverlo:  vesta.py avvio-automatico --rimuovi")
     print()
     return 0

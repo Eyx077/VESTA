@@ -4,6 +4,7 @@
 VESTA - rilevamento precoce di incendi boschivi.
 
     python vesta.py                              avvia la sorveglianza
+    python vesta.py sviluppo                     prepara questo PC per lo sviluppo
     python vesta.py installa                     installa o aggiorna le dipendenze
     python vesta.py scarica --pesi               scarica i pesi Pyronear
     python vesta.py scarica --figlib             scarica sequenze FIgLib di incendi reali
@@ -11,7 +12,7 @@ VESTA - rilevamento precoce di incendi boschivi.
     python vesta.py collauda ...                 misura ritardo di rilevamento e falsi allarmi
     python vesta.py benchmark                    riproduce tutte le sequenze e confronta i risultati
     python vesta.py avvio-automatico --installa  avvia VESTA all'accesso a Windows
-    python vesta.py cronologia                   genera la cronologia dello sviluppo
+    python vesta.py accesso-automatico --configura  Windows entra da solo dopo un riavvio
     python vesta.py prove                        esegue le prove automatiche
     python vesta.py diagnostica                  verifica dipendenze e ambiente
     python vesta.py compila                      compila VESTA e il programma di installazione
@@ -25,6 +26,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 RADICE = Path(__file__).resolve().parent
 sys.path.insert(0, str(RADICE))
@@ -123,9 +125,9 @@ def _avvio_automatico(resto: list) -> int:
     return avvio_automatico_main(resto)
 
 
-def _cronologia(resto: list) -> int:
-    from strumenti.cronologia import main as cronologia_main
-    return cronologia_main(resto)
+def _accesso_automatico(resto: list) -> int:
+    from strumenti.accesso_automatico import main as accesso_automatico_main
+    return accesso_automatico_main(resto)
 
 
 def _disinstalla(resto: list) -> int:
@@ -136,6 +138,11 @@ def _disinstalla(resto: list) -> int:
 def _compila(resto: list) -> int:
     from strumenti.compila import main as compila_main
     return compila_main(resto)
+
+
+def _sviluppo(resto: list) -> int:
+    from strumenti.sviluppo import main as sviluppo_main
+    return sviluppo_main(resto)
 
 
 def _installa(resto: list) -> int:
@@ -186,13 +193,14 @@ def _installa(resto: list) -> int:
 
 COMANDI = {
     "avvia": (_avvia, "avvia la sorveglianza e apre l'interfaccia"),
+    "sviluppo": (_sviluppo, "prepara questo PC per lo sviluppo: .venv, librerie, pesi, prove"),
     "installa": (_installa, "installa o aggiorna le dipendenze e i pesi"),
     "scarica": (_scarica, "scarica i pesi Pyronear e le sequenze FIgLib"),
     "collauda": (_collauda, "misura ritardo di rilevamento e falsi allarmi"),
     "benchmark": (_benchmark, "riproduce tutte le sequenze e confronta con la baseline"),
     "dimostra": (_dimostra, "riproduce un incendio reale nell'interfaccia"),
     "avvio-automatico": (_avvio_automatico, "avvia VESTA all'accesso a Windows"),
-    "cronologia": (_cronologia, "genera la cronologia dello sviluppo"),
+    "accesso-automatico": (_accesso_automatico, "fa entrare Windows da solo dopo un riavvio"),
     "prove": (_prove, "esegue le prove automatiche"),
     "diagnostica": (_diagnostica, "verifica dipendenze e ambiente"),
     "compila": (_compila, "compila VESTA e il programma di installazione"),
@@ -203,12 +211,25 @@ COMANDI = {
 # gli altri servono a chi sviluppa e non funzionano dentro l'exe: "installa"
 # chiamerebbe "python -m pip", che nell'eseguibile non esiste, e "prove" cerca
 # una cartella prove/ che nel pacchetto non c'è
-COMANDI_ESEGUIBILE = ("avvia", "avvio-automatico", "diagnostica", "disinstalla")
+COMANDI_ESEGUIBILE = ("avvia", "avvio-automatico", "accesso-automatico", "diagnostica",
+                      "disinstalla")
 
 
 def _compilato() -> bool:
     from vesta.percorsi import compilato
     return compilato()
+
+
+def python_ambiente(radice: Path = RADICE, prefisso: str = sys.prefix) -> Optional[Path]:
+    # sul PC le librerie stanno nella .venv di 'vesta.py sviluppo': chi scrive
+    # 'python vesta.py', persona o Claude, userebbe il Python di sistema senza librerie
+    if os.environ.get("VESTA_AMBIENTE_ATTIVO") == "1":
+        return None
+    cartella = radice / ".venv"
+    python = cartella / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not python.exists() or Path(prefisso).resolve() == cartella.resolve():
+        return None
+    return python
 
 
 def _disponibili() -> dict:
@@ -260,6 +281,11 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     try:
+        ambiente = None if _compilato() else python_ambiente()
+        if ambiente:
+            os.environ["VESTA_AMBIENTE_ATTIVO"] = "1"
+            sys.exit(subprocess.call([str(ambiente), str(Path(__file__).resolve()),
+                                      *sys.argv[1:]]))
         sys.exit(main())
     except KeyboardInterrupt:
         print("\nchiuso.")

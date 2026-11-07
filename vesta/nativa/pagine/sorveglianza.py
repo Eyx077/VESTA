@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QThreadPool, Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -16,8 +16,9 @@ from .. import stato as statomod
 from ..esecutore import EsecutoreComando
 from ..stile import S1, S2, S3, S4, S5, Palette, applica_ombra, imposta_spaziatura
 from ..widget.colonna import Colonna
+from ..widget.domanda import chiedi
 from ..widget.vista_fotogramma import VistaFotogramma, ContenitoreProporzionato
-from ...config import CARTELLA_DATI
+from ...config import CARTELLA_DATI, da_configurare, rimedio_pesi_mancanti
 from ...motore import Supervisore
 
 
@@ -86,6 +87,7 @@ def _crea_avviso(testo: str, grave: bool = False) -> QFrame:
 
 class PaginaSorveglianza(QWidget):
     comandoEseguito = Signal()
+    configurazioneGuidataRichiesta = Signal()
 
     def __init__(self, motore: Supervisore, palette: Palette, parent=None) -> None:
         super().__init__(parent)
@@ -230,7 +232,7 @@ class PaginaSorveglianza(QWidget):
         for pulsante, aiuto in (
             (self._btn_sorveglianza, "Avvia o ferma il ciclo di analisi dei fotogrammi"),
             (self._btn_ciclo, "Analizza subito un fotogramma senza attendere il ciclo successivo"),
-            (self._btn_pausa, "I rilevamenti proseguono ma nessuna notifica viene inviata"),
+            (self._btn_pausa, "I rilevamenti proseguono, ma VESTA non invia notifiche"),
             (self._btn_telegram, "Invia un messaggio di prova per verificare Telegram"),
             (self._btn_dimostrazione, "Riproduce un incendio registrato al posto della telecamera"),
             (self._btn_segnalazione, "Invia un'allerta manuale indicando la zona sull'immagine"),
@@ -299,6 +301,9 @@ class PaginaSorveglianza(QWidget):
     def _alterna_sorveglianza(self) -> None:
         if self._sorveglianza_attiva:
             self._comando("ferma", self._motore.ferma)
+        elif da_configurare(self._motore.config):
+            # avviare adesso vorrebbe dire sorvegliare la webcam del PC
+            self.configurazioneGuidataRichiesta.emit()
         else:
             self._comando("avvia", self._motore.avvia)
 
@@ -307,7 +312,7 @@ class PaginaSorveglianza(QWidget):
 
         def _applica() -> str:
             self._motore.config.notifiche_sospese = sospendi
-            self._motore.config.salva()
+            self._motore.config.salva(origine="pagina Sorveglianza")
             return "notifiche sospese" if sospendi else "notifiche riattivate"
 
         self._comando("pausa", _applica)
@@ -334,16 +339,13 @@ class PaginaSorveglianza(QWidget):
         if not jpeg:
             self._esito.setText("nessun fotogramma disponibile per la segnalazione")
             return
-        righe = ["Verra' inviata un'allerta reale su Telegram, con l'immagine e la zona indicata.",
+        righe = ["Stai per inviare un'allerta reale su Telegram, con l'immagine e la zona indicata.",
                  "", "Dopo la conferma, trascina il rettangolo sulla zona del fumo "
                     "(oppure usa le frecce della tastiera)."]
         if self._motore.config.notifiche_sospese:
-            righe.insert(1, "Le notifiche sono sospese, ma la segnalazione manuale "
-                            "viene inviata comunque.")
-        if QMessageBox.question(self, "Inviare una segnalazione manuale?",
-                                "\n".join(righe),
-                                QMessageBox.Yes | QMessageBox.No,
-                                QMessageBox.No) != QMessageBox.Yes:
+            righe.insert(1, "Le notifiche sono sospese, ma la segnalazione "
+                            "manuale parte lo stesso.")
+        if not chiedi(self, "Inviare una segnalazione manuale?", "\n".join(righe), "Invia"):
             return
         self._jpeg_segnalazione = jpeg
         self._btn_invia_segnalazione.setEnabled(False)
@@ -402,11 +404,9 @@ class PaginaSorveglianza(QWidget):
             titolo = "Avviare la dimostrazione?"
             domanda = (f"Riprodurre l'incendio registrato {nome}?" + "\n\n"
                        "La sorveglianza della telecamera resta sospesa fino alla "
-                       "chiusura della dimostrazione, e le allerte vengono inviate "
+                       "chiusura della dimostrazione, e le allerte arrivano "
                        "davvero su Telegram.")
-        if QMessageBox.question(self, titolo, domanda,
-                                QMessageBox.Yes | QMessageBox.No,
-                                QMessageBox.No) != QMessageBox.Yes:
+        if not chiedi(self, titolo, domanda, "Riproduci"):
             return
         radice = (CARTELLA_DATI / "figlib").resolve()
         cartella = str((radice / nome).resolve())
@@ -431,7 +431,16 @@ class PaginaSorveglianza(QWidget):
         avvisi: List[Tuple[str, bool]] = []
         if s.get("simulato"):
             avvisi.append(("<b>Rilevatore simulato attivo.</b> Non rileva incendi reali. "
-                           "Scaricare i pesi con <code>vesta.py scarica --pesi</code>.", False))
+                           + rimedio_pesi_mancanti(), False))
+        modo = (s.get("soglie") or {}).get("modo_verifica")
+        if modo == "disattivata":
+            avvisi.append(("<b>Verifica temporale disattivata.</b> L'allerta parte "
+                           "appena la persistenza conferma: restano il filtro K di N "
+                           "e lo scarto degli oggetti fermi.", True))
+        elif modo == "scadenza_anche_statico":
+            avvisi.append(("<b>La scadenza della verifica temporale vale anche senza "
+                           "variazioni.</b> Un oggetto fermo confermato dalla "
+                           "persistenza può generare un'allerta.", True))
         if s.get("notifiche_sospese"):
             avvisi.append(("<b>Notifiche sospese.</b> I rilevamenti proseguono ma "
                            "nessuna notifica viene inviata.", False))
@@ -451,7 +460,7 @@ class PaginaSorveglianza(QWidget):
                                f"{html.escape(str(voce.get('ultimo_errore') or '?'))}",
                                True))
         if s.get("dimostrazione"):
-            avvisi.insert(0, (f"<b>DIMOSTRAZIONE in corso &mdash; {s['dimostrazione']}.</b> "
+            avvisi.insert(0, (f"<b>DIMOSTRAZIONE in corso: {s['dimostrazione']}.</b> "
                               "Riproduzione di un incendio registrato: la sorveglianza "
                               "della telecamera è sospesa fino alla chiusura della "
                               "dimostrazione.", True))

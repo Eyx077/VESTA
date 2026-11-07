@@ -10,8 +10,17 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
-os.environ.setdefault("VESTA_DATI", tempfile.mkdtemp(prefix="vesta-prove-"))
-Path(os.environ["VESTA_DATI"]).mkdir(parents=True, exist_ok=True)
+# sempre una cartella nuova: la VESTA_DATI di sviluppo è persistente, e i residui
+# di un'esecuzione facevano fallire cinque prove alla successiva. Quella indicata
+# dall'utente si legge soltanto, per FIgLib e i pesi della prova estesa
+from vesta.percorsi import cartella_dati  # noqa: E402
+DATI_ORIGINE = cartella_dati()
+os.environ["VESTA_DATI"] = tempfile.mkdtemp(prefix="vesta-prove-")
+if "vesta.config" in sys.modules:
+    # 'vesta.py prove' importa vesta.config prima delle prove, per forza_utf8:
+    # i percorsi sarebbero già fissati sulla cartella dell'utente
+    import importlib
+    importlib.reload(sys.modules["vesta.config"])
 
 import numpy as np
 
@@ -28,6 +37,18 @@ def salta(nome, perche):
     print(f"  --   {nome}")
     print(f"         saltata: {perche}")
     saltate += 1
+
+
+def solo_windows(nome):
+    # schtasks, pythonw e percorsi con la lettera del disco: su Linux queste
+    # prove fallirebbero sempre, e un fallimento atteso nasconde quello vero
+    if os.name == "nt":
+        return prova(nome)
+
+    def decoratore(funzione):
+        salta(nome, "richiede Windows")
+        return funzione
+    return decoratore
 
 
 def prova(nome):
@@ -173,10 +194,15 @@ def _catena():
     assert m.ultimo_jpeg, "nessuna anteprima prodotta"
 
 
+def _pesi_origine() -> str:
+    from vesta.config import PESI_DISPONIBILI, PESI_PREDEFINITI
+    percorso = DATI_ORIGINE / "pesi" / PESI_PREDEFINITI / PESI_DISPONIBILI[PESI_PREDEFINITI]["onnx"]
+    return str(percorso) if percorso.exists() else ""
+
+
 def _finestra_figlib():
-    from vesta.config import CARTELLA_DATI
     from strumenti.collauda import ignizione_dal_nome
-    radice = CARTELLA_DATI / "figlib"
+    radice = DATI_ORIGINE / "figlib"
     if not radice.is_dir():
         return None
     for c in sorted(radice.glob("*")):
@@ -192,6 +218,8 @@ if not ESTESE:
     salta(_NOME_ESTESA, "prova estesa, richiede 'vesta.py prove --estese'")
 elif _finestra_figlib() is None:
     salta(_NOME_ESTESA, "nessun incendio FIgLib scaricato ('vesta.py scarica --figlib')")
+elif not _pesi_origine():
+    salta(_NOME_ESTESA, "pesi non scaricati ('vesta.py scarica --pesi')")
 else:
     @prova(_NOME_ESTESA)
     def _catena_incendio_reale():
@@ -212,7 +240,8 @@ else:
             shutil.copy2(f, temporanea / f"{i:03d}.jpg")
 
         c = Config(telecamere=[Telecamera(sorgente=str(temporanea))],
-                   invio_attivo=False, persistenza_k=3, persistenza_n=10)
+                   invio_attivo=False, persistenza_k=3, persistenza_n=10,
+                   pesi_personalizzati=_pesi_origine())
         m = MotoreTelecamera(c)
         m.avvia()
         try:
@@ -385,6 +414,267 @@ def _sorgenti():
         "una sorgente 'remota' obsoleta non deve bloccare l'avvio"
 
 
+@prova("benchmark: la riproduzione usa tutti i parametri che dichiara di usare")
+def _riproduzione_usa_i_parametri():
+    import inspect
+    from strumenti import collauda
+    from strumenti.benchmark import parametri
+    from vesta.config import Config
+
+    sorgente = inspect.getsource(collauda.riproduci)
+    for chiave in parametri(Config()):
+        if chiave in ("pesi", "pesi_personalizzati", "intervallo_secondi",
+                      "risoluzione_inferenza", "soglia_inferenza", "soglia_iou",
+                      "analisi_a_tasselli", "lato_tassello", "larghezza_analisi"):
+            continue  # riguardano il rilevatore, costruito fuori da riproduci()
+        # le opzioni della telecamera stanno in config.telecamere[0], non in config
+        assert f"config.{chiave}" in sorgente or f"config.telecamere[0].{chiave}" in sorgente, (
+            f"'{chiave}' finisce nel file dei parametri accanto al CSV ma "
+            f"riproduci() non lo applica: la misura dichiara qualcosa che non ha fatto")
+
+
+@prova("FireWeb: un preset diventa una sorgente, un URL resta una telecamera")
+def _fireweb_instradamento():
+    from vesta.sorgenti import (SorgenteFireWeb, SorgenteSconosciuta,
+                                SorgenteTelecamera, costruisci_sorgente)
+
+    sorgente = costruisci_sorgente("fireweb://29@-109.6")
+    assert isinstance(sorgente, SorgenteFireWeb), type(sorgente).__name__
+    assert sorgente.identificativo == "29" and sorgente.preset_gradi == -109.6
+
+    # il ramo http/https viene dopo: se l'ordine si inverte, il preset finisce
+    # su SorgenteTelecamera e VESTA riprende un panorama diverso a ogni ciclo
+    assert isinstance(costruisci_sorgente("https://esempio/x.jpg"), SorgenteTelecamera)
+
+    for cattiva in ("fireweb://29", "fireweb://abc@10", "fireweb://29@nord",
+                    "fireweb://29@"):
+        try:
+            costruisci_sorgente(cattiva)
+        except SorgenteSconosciuta:
+            continue
+        raise AssertionError(f"'{cattiva}' accettata: la telecamera partirebbe sul preset sbagliato")
+
+
+@prova("FireWeb: il ritaglio toglie le sovrimpressioni e il preset a 180° non sbaglia giro")
+def _fireweb_ritaglio_e_angoli():
+    import numpy as np
+    from vesta.sorgenti import SorgenteFireWeb
+
+    sorgente = SorgenteFireWeb("29", -170.8)
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    # il logo CSN finisce alla riga 135, misurata sui fotogrammi veri
+    frame[:136] = 255
+    ritagliato = sorgente.ritaglia(frame)
+    assert ritagliato.shape[0] == 940, ritagliato.shape
+    assert int(ritagliato.max()) == 0, (
+        "la banda con pan, tilt e orologio è rimasta: cambia a ogni fotogramma "
+        "e la verifica temporale la conta come variazione")
+
+    # -170,8 e +189,2 sono lo stesso angolo: senza il giro corretto il preset
+    # più a ovest non verrebbe mai riconosciuto
+    assert sorgente._differenza_angolare(179.0, -179.0) == 2.0
+    assert sorgente._differenza_angolare(-170.75, -170.8) < 0.1
+
+
+@prova("FireWeb: la lettura aspetta il ritorno del preset invece di interrogare di continuo")
+def _fireweb_previsione_giro():
+    import cv2
+    import numpy as np
+    from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb
+
+    jpeg = cv2.imencode(".jpg", np.zeros((1080, 1920, 3), np.uint8))[1].tobytes()
+
+    class Orologio:
+        t = 0.0
+        spostata_dopo = None
+        parcheggiata = False
+
+        def __call__(self):
+            return self.t
+
+        def dormi(self, secondi):
+            self.t += max(0.0, secondi)
+
+        def get(self, url, **k):
+            # giro di 105 s, il preset pubblicato 15 s a partire da 15 s; dopo
+            # spostata_dopo un operatore sposta la telecamera e il giro slitta
+            fase = 15.0 + (40.0 if self.spostata_dopo and self.t > self.spostata_dopo else 0.0)
+            visibile = self.parcheggiata or (self.t - fase) % 105.0 < 15.0
+            giro = int(self.t // 15.0) if self.parcheggiata else int((self.t - fase) // 105.0)
+
+            class Risposta:
+                def raise_for_status(self):
+                    pass
+            r = Risposta()
+            if "GetCamPan" in url:
+                r.text = "-109.6\n" if visibile else "-50.8\n"
+            else:
+                r.content, r.headers = jpeg, {"Last-Modified": f"{giro}-{visibile}"}
+            return r
+
+    def cicli(n, spostata_dopo=None, parcheggiata=False, intervallo=120.0):
+        o = Orologio()
+        o.spostata_dopo, o.parcheggiata = spostata_dopo, parcheggiata
+        s = SorgenteFireWeb("29", -109.6)
+        s._sessione, s._orologio, s._attendi = (lambda: o), o, o.dormi
+        letti = mancati = 0
+        attesa = eta_anteprima = ultimo = 0.0
+        for _ in range(n):
+            inizio = o.t
+            try:
+                s.leggi()
+                letti += 1
+                eta_anteprima, ultimo = max(eta_anteprima, o.t - ultimo), o.t
+            except FrameNonDisponibile:
+                mancati += 1
+            attesa = max(attesa, o.t - inizio)
+            o.t = max(o.t + 3.0, inizio + intervallo)
+        cicli.eta_anteprima = eta_anteprima
+        return letti, mancati, s.interrogazioni / n, attesa
+
+    # senza previsione erano 11 interrogazioni per fotogramma in media e 20 al
+    # massimo, su un sito che non è nostro
+    letti, mancati, media, _ = cicli(100)
+    assert (letti, mancati) == (100, 0), f"fotogrammi persi: {mancati} su 100"
+    assert media <= 7, f"{media:.1f} interrogazioni del pan per fotogramma: la previsione non lavora"
+
+    # il 22/09 la telecamera era parcheggiata sul preset: la previsione del giro
+    # non deve farla aspettare, altrimenti a 60 s si legge un fotogramma ogni 105
+    letti, mancati, media, attesa = cicli(100, parcheggiata=True, intervallo=60.0)
+    assert (letti, mancati) == (100, 0), f"telecamera ferma: persi {mancati} fotogrammi"
+    assert attesa == 0.0, f"telecamera ferma sul preset e la lettura aspetta {attesa:.0f} s"
+    assert media <= 2, f"telecamera ferma: {media:.1f} interrogazioni per fotogramma"
+
+    # a 60 s con il giro regolare l'anteprima invecchia al massimo di un giro e
+    # poco più: l'attesa di 210 s vale solo quando il giro slitta, non per ogni
+    # lettura. Se l'attesa del preset crescesse oltre 3 x intervallo + 60, la
+    # barra mostrerebbe GUASTO su una telecamera che funziona
+    cicli(100, intervallo=60.0)
+    assert cicli.eta_anteprima < 3 * 60 + 60, (
+        f"a 60 s l'anteprima invecchia fino a {cicli.eta_anteprima:.0f} s: la barra "
+        f"mostrerebbe GUASTO su una telecamera che funziona")
+
+    # un operatore che sposta la telecamera costa un fotogramma, non la sorgente
+    letti, mancati, _, _ = cicli(100, spostata_dopo=1800)
+    assert mancati <= 1 and letti >= 99, (
+        f"dopo uno spostamento del giro persi {mancati} fotogrammi: la previsione "
+        f"sbagliata non viene buttata")
+
+
+@prova("FireWeb: un'immagine scaricata a metà non arriva alla pipeline")
+def _fireweb_immagine_troncata():
+    import cv2
+    import numpy as np
+    from vesta.sorgenti import SorgenteFireWeb
+
+    caso = np.random.default_rng(3)
+    scena = caso.integers(0, 255, (1080, 1920, 3), dtype=np.uint8)
+    completa = cv2.imencode(".jpg", scena)[1].tobytes()
+    # come il 26/09: la lunghezza è giusta, ma l'ultimo terzo è ancora da scrivere
+    # e manca il marcatore di fine. Un file solo accorciato non basterebbe:
+    # imdecode restituirebbe None, mentre così restituisce un'immagine
+    parte = len(completa) * 2 // 3
+    troncata = completa[:parte] + bytes(caso.integers(0, 254, len(completa) - parte, dtype=np.uint8))
+    risposte = [troncata, completa]
+    assert cv2.imdecode(np.frombuffer(risposte[0], np.uint8), cv2.IMREAD_COLOR) is not None
+
+    class Sito:
+        immagini = 0
+
+        def get(self, url, **k):
+            class Risposta:
+                def raise_for_status(self):
+                    pass
+            r = Risposta()
+            if "GetCamPan" in url:
+                r.text = "-153.21\n"
+            else:
+                r.content = risposte[min(Sito.immagini, 1)]
+                r.headers = {"Last-Modified": f"scatto {Sito.immagini}"}
+                Sito.immagini += 1
+            return r
+
+    sorgente = SorgenteFireWeb("29", -153.21)
+    sorgente._sessione, sorgente._attendi = (lambda: Sito()), (lambda secondi: None)
+    frame = sorgente.leggi()
+    attesa = sorgente.ritaglia(cv2.imdecode(np.frombuffer(completa, np.uint8), cv2.IMREAD_COLOR))
+    assert np.array_equal(frame, attesa), "la pipeline ha ricevuto l'immagine troncata"
+    assert Sito.immagini == 2, "l'immagine troncata non è stata scartata e riscaricata"
+
+
+@prova("FireWeb: uno scaricamento interrotto si riprova, un sito irraggiungibile resta un errore")
+def _fireweb_scaricamento_interrotto():
+    import cv2
+    import numpy as np
+    from requests.exceptions import ChunkedEncodingError
+    from vesta.sorgenti import FIREWEB_TENTATIVI_SCARICAMENTO, FrameNonDisponibile, SorgenteFireWeb
+
+    jpeg = cv2.imencode(".jpg", np.full((1080, 1920, 3), 90, np.uint8))[1].tobytes()
+
+    def sito(interrotti):
+        class Sito:
+            immagini = 0
+
+            def get(self, url, **k):
+                class Risposta:
+                    def raise_for_status(self):
+                        pass
+                r = Risposta()
+                if "GetCamPan" in url:
+                    r.text = "147.07\n"
+                    return r
+                Sito.immagini += 1
+                if Sito.immagini <= interrotti:
+                    # il messaggio vero del 27/09
+                    raise ChunkedEncodingError("Connection broken: IncompleteRead"
+                                               "(307360 bytes read, 793 more expected)")
+                r.content, r.headers = jpeg, {"Last-Modified": f"scatto {Sito.immagini}"}
+                return r
+        return Sito
+
+    Sito = sito(interrotti=1)
+    sorgente = SorgenteFireWeb("29", 147.07)
+    sorgente._sessione, sorgente._attendi = (lambda: Sito()), (lambda secondi: None)
+    sorgente.leggi()
+    assert Sito.immagini == 2, "uno scaricamento interrotto ha fatto perdere il minuto"
+
+    Sito = sito(interrotti=1000)
+    sorgente = SorgenteFireWeb("29", 147.07)
+    sorgente._sessione, sorgente._attendi = (lambda: Sito()), (lambda secondi: None)
+    try:
+        sorgente.leggi()
+    except FrameNonDisponibile as exc:
+        assert "IncompleteRead" in str(exc), f"l'errore non dice perché: {exc}"
+    else:
+        raise AssertionError("un sito che interrompe ogni scaricamento consegna un fotogramma")
+    assert Sito.immagini == FIREWEB_TENTATIVI_SCARICAMENTO, (
+        f"{Sito.immagini} tentativi: con il sito irraggiungibile la lettura deve "
+        f"arrendersi presto, o la barra resta su NORMALE per minuti")
+
+
+@prova("FireWeb: un errore di rete non stampa la password della telecamera")
+def _fireweb_errore_mascherato():
+    from vesta.sorgenti import FrameNonDisponibile, SorgenteFireWeb
+
+    class _RichiesteRotte:
+        @staticmethod
+        def get(*a, **k):
+            raise OSError("connessione rifiutata da rtsp://vab:CorriereDelFuoco9@10.0.0.9/main")
+        head = get
+
+    sorgente = SorgenteFireWeb("29", -109.6)
+    sorgente._sessione = lambda: _RichiesteRotte
+    try:
+        sorgente.leggi()
+    except FrameNonDisponibile as exc:
+        messaggio = str(exc)
+    else:
+        raise AssertionError("un errore di rete deve diventare FrameNonDisponibile")
+    assert "CorriereDelFuoco9" not in messaggio, f"password in chiaro: {messaggio}"
+    assert "CorriereDelFuoco9" not in (sorgente.ultimo_errore or ""), sorgente.ultimo_errore
+    assert sorgente.catture_fallite == 1
+
+
 @prova("interfaccia: i limiti dei campi vengono dalla configurazione, non dalla pagina")
 def _limiti_una_tabella_sola():
     import re
@@ -492,10 +782,12 @@ def _intestazioni_distinte():
         "rapporto": n.componi_messaggio({**base, "rapporto_giornaliero": "tutto regolare"}).splitlines()[0],
         "rapporto_con_anomalie": n.componi_messaggio({**base, "rapporto_giornaliero": "anomalie",
                                             "rapporto_regolare": False}).splitlines()[0],
+        "ripartenza": n.componi_messaggio({**base, "ripartenza": "Windows riavviato"}).splitlines()[0],
     }
     assert len(set(prime.values())) == len(prime), f"intestazioni ripetute: {prime}"
     assert "ALLERTA FUMO" in prime["allerta"]
     assert "ALLERTA" not in prime["tecnico"] and "ALLERTA" not in prime["rapporto"], prime
+    assert "ALLERTA" not in prime["ripartenza"], prime
 
 
 @prova("notifiche: l'invio non blocca il motore e l'esito torna all'evento")
@@ -552,6 +844,7 @@ def _rapporto_giornaliero():
     m.motori = {"Telecamera 1": _motore_simulato()}
     m.memoria_mb = 0.0
     m._memoria_riferimento = 0.0
+    m.stato_accesso_automatico = lambda: None
     partiti = []
     m.coda.accoda = lambda ev, immagine=None: partiti.append(ev) or True
 
@@ -574,6 +867,379 @@ def _rapporto_giornaliero():
     assert "47" in partiti[-1]["rapporto_giornaliero"], partiti[-1]["rapporto_giornaliero"]
 
 
+@prova("dipendenze: il lock con gli hash rispetta gli intervalli dei requisiti")
+def _lock_dipendenze():
+    import re
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    radice = Path(__file__).resolve().parent.parent
+    testo = (radice / "requisiti-windows.lock.txt").read_text(encoding="utf-8")
+    bloccate = {}
+    for blocco in re.split(r"\n(?=\S)", testo):
+        m = re.match(r"([A-Za-z0-9_.-]+)==(\S+)", blocco)
+        if m:
+            assert "--hash=sha256:" in blocco, f"{m.group(1)} nel lock senza hash"
+            bloccate[canonicalize_name(m.group(1))] = m.group(2)
+    # Dependabot aggiorna gli intervalli e non il lock: un lock rimasto indietro
+    # installerebbe in CI versioni che requisiti.txt non ammette piu'
+    for nome in ("requisiti.txt", "requisiti-compilazione.txt"):
+        for riga in (radice / nome).read_text(encoding="utf-8").splitlines():
+            riga = riga.split("#", 1)[0].strip()
+            if not riga or riga.startswith("-r"):
+                continue
+            requisito = Requirement(riga)
+            versione = bloccate.get(canonicalize_name(requisito.name))
+            assert versione, f"{requisito.name} di {nome} manca nel lock: va rigenerato"
+            assert requisito.specifier.contains(versione, prereleases=True), (
+                f"il lock installa {requisito.name} {versione}, che {nome} non ammette "
+                f"({requisito.specifier}): va rigenerato")
+
+
+@prova("pesi: lo scaricamento è fissato alla revisione misurata e ne controlla lo sha256")
+def _pesi_revisione_fissata():
+    import hashlib
+    from strumenti.scarica import verifica_sha256
+    from vesta.config import PESI_DISPONIBILI, PESI_PREDEFINITI
+
+    voce = PESI_DISPONIBILI[PESI_PREDEFINITI]
+    assert len(voce.get("revisione") or "") == 40 and len(voce.get("sha256") or "") == 64, (
+        "i pesi predefiniti non hanno revisione e sha256: un aggiornamento del repository "
+        "cambierebbe il modello senza che le misure lo sappiano")
+    file = Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"])) / "pesi.tar.gz"
+    file.write_bytes(b"contenuto di prova")
+    giusto = hashlib.sha256(b"contenuto di prova").hexdigest()
+    assert verifica_sha256(file, giusto) is None
+    assert verifica_sha256(file, "0" * 64), "un file diverso da quello atteso è stato accettato"
+
+
+@prova("accesso automatico: lo stato di Windows si legge senza ambiguità")
+def _accesso_automatico_valutazione():
+    from vesta.accesso_automatico import valuta
+
+    utente = "SEDE\\postazione"
+    assert not valuta({}, utente).funziona, "senza valori l'accesso automatico risulta attivo"
+    pronto = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                     "DefaultDomainName": "SEDE"}, utente)
+    assert pronto.funziona and not pronto.problemi, pronto
+    # account locale: Windows a volte non scrive il dominio
+    assert valuta({"AutoAdminLogon": "1", "DefaultUserName": "Postazione"}, utente).funziona
+
+    altro = valuta({"AutoAdminLogon": "1", "DefaultUserName": "mario"}, utente)
+    assert not altro.funziona and "mario" in altro.descrizione(), (
+        "attivo per un altro utente: VESTA, che parte all'accesso di 'postazione', non ripartirebbe")
+    limitato = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                       "AutoLogonCount": 1}, utente)
+    assert not limitato.funziona, "un accesso automatico che si spegne da solo non è pronto"
+    hello = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                    "DevicePasswordLessBuildVersion": 2}, utente)
+    assert not hello.funziona, "con 'solo Windows Hello' l'accesso automatico non funziona"
+    in_chiaro = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                        "password_in_chiaro": True}, utente)
+    assert in_chiaro.funziona and any("chiaro" in p for p in in_chiaro.problemi), (
+        "una password in chiaro nel registro funziona, ma va segnalata")
+
+
+@prova("accesso automatico: la password si verifica prima di salvarla e non finisce mai nei testi")
+def _accesso_automatico_configurazione():
+    import logging
+    from vesta.accesso_automatico import (SENZA_PASSWORD, WINLOGON, ErroreAccesso,
+                                          configura)
+
+    segreta = "Cavallo-Batteria-77"
+
+    class Registro:
+        def __init__(self):
+            self.valori = {(WINLOGON, "DefaultPassword"): "vecchia in chiaro",
+                           (WINLOGON, "AutoLogonCount"): 2,
+                           (SENZA_PASSWORD, "DevicePasswordLessBuildVersion"): 2}
+
+        def leggi_valori(self):
+            v = {nome: valore for (_, nome), valore in self.valori.items()}
+            v["password_in_chiaro"] = (WINLOGON, "DefaultPassword") in self.valori
+            v.pop("DefaultPassword", None)
+            return v
+
+        def scrivi(self, percorso, nome, valore):
+            self.valori[(percorso, nome)] = valore
+
+        def elimina(self, percorso, nome):
+            self.valori.pop((percorso, nome), None)
+
+    segreti = []
+    righe_log = []
+
+    class Raccogli(logging.Handler):
+        def emit(self, record):
+            righe_log.append(record.getMessage())
+    raccoglitore = Raccogli()
+    logging.getLogger().addHandler(raccoglitore)
+    try:
+        def password_sbagliata(nome, dominio, password):
+            raise ErroreAccesso(f"la password non è corretta per {dominio}\\{nome}")
+        registro = Registro()
+        try:
+            configura("SEDE\\postazione", segreta, registro=registro,
+                      segreto=segreti.append, verifica=password_sbagliata)
+        except ErroreAccesso as errore:
+            assert segreta not in str(errore)
+        else:
+            raise AssertionError("una password sbagliata è stata accettata")
+        assert not segreti and (WINLOGON, "AutoAdminLogon") not in registro.valori, (
+            "con la password sbagliata qualcosa è stato scritto: dopo un riavvio Windows "
+            "si fermerebbe alla schermata di accesso")
+
+        stato, avvisi = configura("SEDE\\postazione", segreta, registro=registro,
+                                  segreto=segreti.append, verifica=lambda *a: None)
+    finally:
+        logging.getLogger().removeHandler(raccoglitore)
+
+    assert segreti == [segreta], "la password non è finita nel segreto cifrato"
+    assert stato.funziona, stato
+    assert (WINLOGON, "DefaultPassword") not in registro.valori, (
+        "la vecchia password in chiaro è rimasta nel registro")
+    assert (WINLOGON, "AutoLogonCount") not in registro.valori
+    assert registro.valori[(SENZA_PASSWORD, "DevicePasswordLessBuildVersion")] == 0 and avvisi
+    testi = [stato.descrizione(), *stato.problemi, *avvisi, *righe_log]
+    assert not any(segreta in t for t in testi), "la password compare in un testo o nel registro"
+
+
+@prova("più telecamere: verifica temporale e intervallo si scelgono per telecamera")
+def _parametri_per_telecamera():
+    from vesta.config import Config, Telecamera
+    from vesta.motore import MotoreTelecamera
+
+    sede = Telecamera(nome="Sede", sorgente="sintetica")
+    montalbano = Telecamera(nome="Montalbano", sorgente="sintetica",
+                            modo_verifica="disattivata", intervallo_secondi=120)
+    c = Config(telecamere=[sede, montalbano], modo_verifica="richiesta", persistenza_k=3,
+               persistenza_n=14)
+    assert c.modo_verifica_di(sede) == "richiesta" and c.intervallo_di(sede) == 60
+    assert c.modo_verifica_di(montalbano) == "disattivata" and c.intervallo_di(montalbano) == 120
+    assert not c.errori(), c.errori()
+
+    rilevatore = type("R", (), {"nome": "finto", "simulato": True,
+                                "analizza": lambda self, frame: None})()
+    pipeline = {}
+    for t in (sede, montalbano):
+        m = MotoreTelecamera(c, t, rilevatore=rilevatore)
+        m.prepara()
+        pipeline[t.nome] = (m.pipeline.modo_verifica, m.istantanea()["intervallo_secondi"])
+    assert pipeline == {"Sede": ("richiesta", 60), "Montalbano": ("disattivata", 120)}, (
+        f"{pipeline}: spegnere la verifica su Montalbano l'ha cambiata anche sulla sede")
+
+    # un config.json scritto prima resta identico: nessun valore proprio
+    vecchia = Telecamera.da_dizionario({"nome": "x", "sorgente": "0"})
+    assert vecchia.modo_verifica is None and vecchia.intervallo_secondi is None
+    # il vincolo K>=3 vale anche quando la verifica è spenta su una sola telecamera
+    fragile = Config(telecamere=[sede, montalbano], persistenza_k=2)
+    assert any("Montalbano" in e and "3 rilevamenti" in e for e in fragile.errori()), (
+        fragile.errori())
+    sbagliata = Config(telecamere=[Telecamera(nome="y", modo_verifica="spenta")])
+    assert any("non è un valore valido" in e for e in sbagliata.errori()), sbagliata.errori()
+    avvisi = " ".join(c.avvertenze())
+    assert "Montalbano" in avvisi and "Sede" not in avvisi, avvisi
+
+
+@prova("benchmark: il riepilogo dice quanto sono incerti i numeri")
+def _statistica_benchmark():
+    from strumenti.benchmark import riassumi
+    from strumenti.statistica import (intervallo_wilson, limite_superiore_poisson,
+                                      mcnemar_esatto)
+
+    # i valori della baseline: 19 incendi su 30 e zero falsi in 19,7 ore
+    basso, alto = intervallo_wilson(19, 30)
+    assert round(basso, 3) == 0.455 and round(alto, 3) == 0.781, (basso, alto)
+    assert round(limite_superiore_poisson(0, 19.67 / 24), 2) == 3.66, (
+        "zero falsi in 19,7 ore sono compatibili con fino a 3,66 falsi al giorno")
+    assert mcnemar_esatto(0, 5) > 0.05 > mcnemar_esatto(0, 6), (
+        "servono almeno sei sequenze discordanti tutte nello stesso verso per p<0,05")
+    assert mcnemar_esatto(2, 2) == 1.0
+
+    righe = [{"sequenza": f"s{i}", "ignizione": "40", "ritardo_minuti": "10",
+              "minuti_negativi": "40", "allerte_premature": "0", "secondi_calcolo": "1"}
+             for i in range(3)]
+    righe.append({"sequenza": "mancata", "ignizione": "40", "ritardo_minuti": "",
+                  "minuti_negativi": "40", "allerte_premature": "0", "secondi_calcolo": "1"})
+    s = riassumi(righe)
+    assert s["ritardo_medio"] == 10 and s["ritardo_censurato_medio"] == 17.5, (
+        f"{s}: la media dei soli rilevati nasconde l'incendio perso")
+    assert s["rilevati_ic95"][1] < 100 and s["falsi_al_giorno_massimo_95"] > 0
+
+
+@prova("controllo esterno: un segnale ogni 5 minuti, /fail se la sorveglianza è degradata")
+def _controllo_esterno():
+    import logging
+    import sys as _sys
+    from vesta.config import Config
+    from vesta.motore import CONTROLLO_ESTERNO_SECONDI, Supervisore
+
+    url = "https://hc-ping.com/1f2e3d4c-chiave-segreta"
+    chiamate = []
+
+    class Requests:
+        rotto = False
+
+        @staticmethod
+        def post(destinazione, data=b"", timeout=None):
+            if Requests.rotto:
+                raise OSError(f"connessione rifiutata da {destinazione}")
+            chiamate.append((destinazione, data.decode("utf-8")))
+            return type("R", (), {"raise_for_status": lambda self: None})()
+
+    m = Supervisore.__new__(Supervisore)
+    m._config = Config(url_controllo_esterno=url, invio_attivo=True)
+    m._ultimo_controllo_esterno = None
+    m.istantanea = lambda: {"attivo": True, "intervallo_secondi": 60,
+                            "secondi_senza_ciclo": 5, "soglie": {}}
+    originale = _sys.modules.get("requests")
+    _sys.modules["requests"] = Requests
+    righe_log = []
+
+    class Raccogli(logging.Handler):
+        def emit(self, record):
+            righe_log.append(record.getMessage())
+    raccoglitore = Raccogli()
+    logging.getLogger().addHandler(raccoglitore)
+    try:
+        m._controllo_esterno_se_dovuto()
+        m._controllo_esterno_se_dovuto()
+        assert [c[0] for c in chiamate] == [url], (
+            f"segnali inviati: {chiamate}. Uno solo atteso entro {CONTROLLO_ESTERNO_SECONDI} s")
+
+        m._ultimo_controllo_esterno -= CONTROLLO_ESTERNO_SECONDI
+        m._config.invio_attivo = False
+        m._controllo_esterno_se_dovuto()
+        assert chiamate[-1][0] == url + "/fail", (
+            "con l'invio delle allerte spento il servizio esterno non lo sa: chi "
+            "guarda da fuori crede che la postazione avvisi")
+
+        m._ultimo_controllo_esterno -= CONTROLLO_ESTERNO_SECONDI
+        Requests.rotto = True
+        m._controllo_esterno_se_dovuto()
+    finally:
+        logging.getLogger().removeHandler(raccoglitore)
+        if originale is not None:
+            _sys.modules["requests"] = originale
+        else:
+            _sys.modules.pop("requests", None)
+    assert righe_log and not any("chiave-segreta" in r for r in righe_log), (
+        f"l'indirizzo del controllo esterno è finito nel registro: {righe_log}")
+    assert Config(url_controllo_esterno=url).dati_mascherati()["url_controllo_esterno"] == "***"
+
+
+@prova("riavvio: alla ripartenza dopo un riavvio di Windows parte un solo messaggio")
+def _ripartenza_dopo_riavvio():
+    from datetime import datetime, timedelta
+    from vesta.config import Config
+    from vesta.motore import Storico, Supervisore
+
+    def supervisore(nome_db):
+        m = Supervisore.__new__(Supervisore)
+        m._config = Config()
+        m.storico = Storico(Path(os.environ["VESTA_DATI"]) / nome_db)
+        m.motori = {}
+        m.partiti = []
+        m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: m.partiti.append(ev)})()
+        return m
+
+    adesso = datetime(2026, 11, 2, 3, 12)
+    m = supervisore("prova-ripartenza.db")
+    m.storico.registra({"istante": datetime(2026, 11, 2, 2, 41), "stato": "in_osservazione"})
+    m.avvio_sistema = lambda: datetime(2026, 11, 2, 3, 10)
+    m._segnala_ripartenza_se_dovuta(adesso)
+    assert len(m.partiti) == 1, "dopo un riavvio di Windows nessun messaggio"
+    testo = m.partiti[0]["ripartenza"]
+    assert "03:10" in testo and "02:41" in testo and "31 minuti" in testo, testo
+    assert m.storico.ultimo_istante("ripartenza_dopo_riavvio") == adesso
+
+    # VESTA riaperta a mano poco dopo: la stessa interruzione non si segnala due volte
+    m._segnala_ripartenza_se_dovuta(adesso + timedelta(minutes=4))
+    assert len(m.partiti) == 1, "la stessa interruzione segnalata due volte"
+
+    lontano = supervisore("prova-ripartenza-lontana.db")
+    lontano.avvio_sistema = lambda: adesso - timedelta(hours=2)
+    lontano._segnala_ripartenza_se_dovuta(adesso)
+    assert not lontano.partiti, "un avvio manuale ore dopo il riavvio non è una ripartenza"
+
+
+@prova("riavvio: il rapporto giornaliero segnala l'accesso automatico non pronto")
+def _rapporto_accesso_automatico():
+    from datetime import datetime
+    from vesta.accesso_automatico import valuta
+    from vesta.config import Config
+    from vesta.motore import Storico, Supervisore
+
+    m = Supervisore.__new__(Supervisore)
+    m._config = Config(rapporto_giornaliero=True, ora_rapporto_giornaliero=8)
+    m.storico = Storico(Path(os.environ["VESTA_DATI"]) / "prova-rapporto-accesso.db")
+    m.motori = {"Telecamera 1": _motore_simulato()}
+    m.memoria_mb = m._memoria_riferimento = 0.0
+    partiti = []
+    m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: partiti.append(ev)})()
+    m.stato_accesso_automatico = lambda: valuta({}, "SEDE\\postazione")
+    m._rapporto_giornaliero_se_dovuto(datetime(2026, 11, 2, 9, 0), False)
+    assert partiti and partiti[-1]["rapporto_regolare"] is False, (
+        "rapporto 'tutto regolare' con un PC che dopo un blackout non riparte")
+    assert "Accesso automatico" in partiti[-1]["rapporto_giornaliero"], partiti[-1]
+
+
+@prova("copia di sicurezza: storico e config.json una volta al giorno, ultime copie conservate")
+def _copia_di_sicurezza():
+    import sqlite3
+    from datetime import datetime, timedelta
+    from vesta import config as cfgmod
+    from vesta.config import Config
+    from vesta.motore import COPIE_CONSERVATE, Storico, Supervisore
+
+    base = Path(tempfile.mkdtemp(prefix="copie-", dir=os.environ["VESTA_DATI"]))
+    copie = base / "copie"
+    m = Supervisore.__new__(Supervisore)
+    m._config = Config(rapporto_giornaliero=True, ora_rapporto_giornaliero=8)
+    m.storico = Storico(base / "vesta.db")
+    m.storico.registra({"istante": datetime(2026, 11, 1, 2, 41), "stato": "allerta",
+                        "allerta": True})
+    estranea = copie / "da-non-toccare"
+    estranea.mkdir(parents=True)
+    (copie / "2026-10-01.parziale").mkdir()
+
+    originale = cfgmod.FILE_CONFIG
+    cfgmod.FILE_CONFIG = base / "config.json"
+    try:
+        Config(postazione="Sede").salva(cfgmod.FILE_CONFIG)
+        giorno = datetime(2026, 11, 1, 0, 1)
+        for i in range(COPIE_CONSERVATE + 3):
+            m._copia_se_dovuta(giorno + timedelta(days=i), copie)
+            m._copia_se_dovuta(giorno + timedelta(days=i, hours=5), copie)
+    finally:
+        cfgmod.FILE_CONFIG = originale
+
+    datate = sorted(c.name for c in copie.iterdir() if c != estranea)
+    assert len(datate) == COPIE_CONSERVATE, f"copie conservate: {datate}"
+    assert datate[-1] == (giorno + timedelta(days=COPIE_CONSERVATE + 2)).strftime("%Y-%m-%d"), datate
+    assert estranea.exists(), "la rotazione ha eliminato una cartella che non è una copia"
+    ultima = copie / datate[-1]
+    with sqlite3.connect(str(ultima / "vesta.db")) as c:
+        allerte = c.execute("SELECT COUNT(*) FROM eventi WHERE stato = 'allerta'").fetchone()[0]
+    assert allerte == 1, "la copia dello storico non contiene l'allerta"
+    assert "Sede" in (ultima / "config.json").read_text(encoding="utf-8"), "config.json non copiato"
+
+    def guasta(destinazione):
+        raise OSError("disco pieno")
+    m.storico.copia_coerente = guasta
+    m._copia_se_dovuta(datetime(2026, 12, 1, 0, 1), copie)
+    assert not (copie / "2026-12-01").exists(), "una copia fallita ha lasciato una cartella datata"
+    m.motori = {"Telecamera 1": _motore_simulato()}
+    m.memoria_mb = m._memoria_riferimento = 0.0
+    partiti = []
+    m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: partiti.append(ev)})()
+    m.stato_accesso_automatico = lambda: None
+    m._rapporto_giornaliero_se_dovuto(datetime(2026, 12, 1, 9, 0), False)
+    assert partiti and partiti[-1]["rapporto_regolare"] is False, (
+        "rapporto 'tutto regolare' con la copia di sicurezza fallita")
+    assert "disco pieno" in partiti[-1]["rapporto_giornaliero"], partiti[-1]
+
+
 @prova("watchdog: l'avviso sulla telecamera non raggiungibile si ripete, non viene inviato una volta sola")
 def _watchdog_ripete():
     from vesta.motore import WATCHDOG_CICLI_PROMEMORIA, WATCHDOG_CICLI_AVVISO
@@ -594,75 +1260,7 @@ def _registro_maschera_credenziali():
     assert "mario:***@" in mascherata, "l'URL non è stato mascherato, è stato tolto"
 
 
-@prova("cronologia dello sviluppo: registra tutto e non contiene password")
-def _cronologia_sviluppo():
-    import json
-    from strumenti import cronologia as cr
-
-    atteso = "C--Users-Mario-Rossi-Desktop-VESTA"
-    trovato = cr.cartella_sessioni(Path(r"C:/Users/Mario Rossi/Desktop/VESTA")).name
-    assert trovato == atteso, trovato
-
-    segreti = ('rtsp://vab:CorriereDelFuoco9@192.168.1.9:554/main '
-               'e 8123456789:AAF-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx '
-               'con "telegram_token": "abcdefgh12345678"')
-    pulito = cr.maschera(segreti)
-    for perso in ("CorriereDelFuoco9", "AAF-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-                  "abcdefgh12345678"):
-        assert perso not in pulito, f"'{perso}' è uscito in chiaro: {pulito}"
-    assert "192.168.1.9" in pulito and "rtsp://vab:" in pulito, \
-        f"mascherato troppo, non si riconosce più la telecamera: {pulito}"
-
-    sessione = Path(os.environ["VESTA_DATI"]) / "sessione-di-prova.jsonl"
-    def riga(**d):
-        return json.dumps(d, ensure_ascii=False)
-    sessione.write_text("\n".join([
-        riga(type="user", uuid="u1", timestamp="2026-08-30T10:00:00Z",
-             origin={"kind": "human"},
-             message={"role": "user", "content": "usa rtsp://a:b@1.2.3.4/x"}),
-        "{ questa riga è rotta",
-        riga(type="assistant", uuid="a1", timestamp="2026-08-30T10:01:00Z", message={
-            "role": "assistant", "content": [
-                {"type": "thinking", "thinking": "ci penso"},
-                {"type": "text", "text": "fatto"},
-                {"type": "tool_use", "id": "t1", "name": "Bash",
-                 "input": {"command": "riga uno\nriga due"}}]}),
-        riga(type="user", uuid="u2", timestamp="2026-08-30T10:02:00Z", message={
-            "role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "t1", "content": "esito qui"}]}),
-        riga(type="user", uuid="u3", timestamp="2026-08-30T10:03:00Z",
-             origin={"kind": "task-notification"},
-             message={"role": "user", "content": "<task-notification>finito</task-notification>"}),
-        riga(type="user", uuid="u1", timestamp="2026-08-30T10:00:00Z",
-             origin={"kind": "human"},
-             message={"role": "user", "content": "usa rtsp://a:b@1.2.3.4/x"}),
-        riga(type="mode", timestamp="2026-08-30T10:04:00Z"),
-    ]), encoding="utf-8")
-
-    letta = cr.leggi(sessione)
-    assert letta["righe_illeggibili"] == 1, "la riga rotta non è stata contata"
-    generi = [e["genere"] for e in letta["eventi"]]
-    assert generi == ["richiesta", "ragionamento", "messaggio", "azione", "sistema"], generi
-    assert "a:***@" in letta["eventi"][0]["testo"], letta["eventi"][0]["testo"]
-
-    capi = cr.capitoli(letta)
-    assert len(capi) == 1, [c["richiesta"] for c in capi]
-    assert capi[0]["azioni"] == 1 and capi[0]["risposta"] == "fatto", capi[0]
-
-    azione = next(e for e in letta["eventi"] if e["genere"] == "azione")
-    assert azione["esito"] == "esito qui", azione
-    assert azione["parametri"].splitlines() == ["command:", "    riga uno", "    riga due"], \
-        repr(azione["parametri"])
-
-    pagina = cr.scrivi_html([letta], Path(os.environ["VESTA_DATI"]) / "cronologia.html")
-    testo = pagina.read_text(encoding="utf-8")
-    assert "CorriereDelFuoco9" not in testo
-    import re as _re
-    esterne = _re.findall(r'(?:src|href)="https?://', testo)
-    assert not esterne, f"la pagina chiama {len(esterne)} risorse da internet"
-
-
-@prova("avvio automatico: l'attivita' pianificata è valida e riavvia VESTA se si chiude")
+@solo_windows("avvio automatico: l'attivita' pianificata è valida e riavvia VESTA se si chiude")
 def _avvio_automatico():
     import xml.etree.ElementTree as ET
     from strumenti import avvio_automatico as aa
@@ -761,6 +1359,7 @@ def _memoria_processo():
         m.motori = {"Telecamera 1": _motore_simulato()}
         m.memoria_mb = adesso_mb
         m._memoria_riferimento = avvio_mb
+        m.stato_accesso_automatico = lambda: None
         registrati = []
         m.storico = type("S", (), {
             "ultimo_istante": lambda self, stato: None,
@@ -936,6 +1535,35 @@ def _ultimo_errore_mascherato():
     sup._rapporto_giornaliero_se_dovuto(datetime(2026, 9, 1, 8), False)
     assert partiti, "il rapporto non è stato inviato: la prova non verifica niente"
     assert "Segret0Vero" not in partiti[-1]["rapporto_giornaliero"], partiti[-1]["rapporto_giornaliero"]
+
+
+@prova("barra di stato: prima del primo fotogramma non può mostrare NORMALE")
+def _stato_prima_del_primo_fotogramma():
+    from datetime import datetime, timedelta
+    from vesta.nativa.stato import stato_operativo
+
+    ora = datetime.now()
+    base = {"attivo": True, "intervallo_secondi": 120, "soglie": {},
+            "anteprima_ora": None, "secondi_senza_ciclo": None}
+
+    appena = stato_operativo({**base, "avviato_il": (ora - timedelta(seconds=30)).isoformat()})
+    assert appena.classe != "normale", (
+        f"senza nessun fotogramma analizzato la barra mostra {appena.titolo}: "
+        f"dice 'nessun fumo' su un settore che nessuno ha ancora guardato")
+
+    # una lettura FireWeb dura fino a 210 s: tre letture fallite erano dieci
+    # minuti di NORMALE, e un motore bloccato nel primo ciclo lo era per sempre
+    fermo = stato_operativo({**base, "avviato_il": (ora - timedelta(minutes=10)).isoformat(),
+                             "ultimo_errore": "il preset -109.6° non è tornato"})
+    assert fermo.classe == "guasto", f"dieci minuti senza fotogrammi e la barra mostra {fermo.titolo}"
+    assert "non è tornato" in fermo.descrizione, (
+        f"il guasto non dice perché: {fermo.descrizione}")
+
+    arrivato = stato_operativo({**base, "avviato_il": (ora - timedelta(minutes=10)).isoformat(),
+                                "anteprima_ora": (ora - timedelta(seconds=20)).isoformat(),
+                                "secondi_senza_ciclo": 20})
+    assert arrivato.classe == "normale", (
+        f"con un fotogramma analizzato la regola dell'avvio non deve più valere: {arrivato.titolo}")
 
 
 @prova("barra di stato: un'anteprima non aggiornata non può sembrare attuale")
@@ -1405,6 +2033,29 @@ def _benchmark_incrementale():
         assert colonna in COLONNE, f"{colonna} non è fra le colonne del benchmark"
 
 
+@prova("benchmark: un parametro nato dopo la baseline non la fa risultare diversa")
+def _parametri_aggiunti():
+    import contextlib
+    import io
+    import json
+    from strumenti.benchmark import (PARAMETRI_AGGIUNTI, avvisa_parametri_diversi,
+                                     costruisci_config, parametri, percorso_parametri)
+
+    attuali = parametri(costruisci_config(True, ()))
+    for chiave, valore in PARAMETRI_AGGIUNTI.items():
+        assert attuali.get(chiave) == valore, (
+            f"{chiave}: il valore predefinito {attuali.get(chiave)!r} non è il "
+            f"comportamento di prima {valore!r}, quindi le misure vecchie non sono "
+            f"confrontabili e l'avviso è vero")
+    csv_ = Path(os.environ["VESTA_DATI"]) / "baseline-vecchia.csv"
+    percorso_parametri(csv_).write_text(json.dumps(
+        {k: v for k, v in attuali.items() if k not in PARAMETRI_AGGIUNTI}), encoding="utf-8")
+    uscita = io.StringIO()
+    with contextlib.redirect_stdout(uscita):
+        avvisa_parametri_diversi(csv_, attuali)
+    assert "ATTENZIONE" not in uscita.getvalue(), uscita.getvalue()
+
+
 @prova("impostazioni: i valori predefiniti si ripristinano con un pulsante")
 def _ripristino_valori_predefiniti():
     import os
@@ -1429,8 +2080,8 @@ def _ripristino_valori_predefiniti():
 
     imp._ripristina_valori_predefiniti()
     for nome in VALORI_PREDEFINITI:
-        assert imp._campi[nome].value() == getattr(predefinita, nome), (
-            f"{nome} è rimasto a {imp._campi[nome].value()} invece di "
+        assert imp._valore_campo(nome) == getattr(predefinita, nome), (
+            f"{nome} è rimasto a {imp._valore_campo(nome)} invece di "
             f"{getattr(predefinita, nome)}: il pulsante non ha effetto")
     assert "0.05" in imp._esito.text() or "0,05" in imp._esito.text(), (
         f"il pulsante non indica cosa ha cambiato: {imp._esito.text()!r}")
@@ -1485,11 +2136,13 @@ def _stati_tutti_etichettati():
     assert "MANUALE" in testo.upper(), testo
 
 
-def _pipeline_con_verifica_negativa(scadenza, n=10, fermo=False, statico=False):
+def _pipeline_con_verifica_negativa(scadenza, n=10, fermo=False, statico=False,
+                                    modo="richiesta", k=2):
     import numpy as np
     from vesta.temporale import PipelineTemporale, EsitoVerifica
     pipe = PipelineTemporale(larghezza_analisi=480, soglia_rilevamento=0.3,
-                             k=2, n=n, scadenza_verifica=scadenza)
+                             k=k, n=n, scadenza_verifica=scadenza,
+                             modo_verifica=modo)
     pipe.verificatore.verifica = lambda *a, **k: EsitoVerifica(
         0.0, {}, "esito negativo di prova", statico=statico)
     frame = np.zeros((480, 854, 3), np.uint8)
@@ -1676,7 +2329,10 @@ def _sorgente_rotta_non_ferma_le_altre():
             "il thread di manutenzione non è partito: niente rapporto giornaliero, "
             "pulizia e controllo della memoria")
     finally:
-        supervisore.ferma(attesa=2.0)
+        # attesa lunga: la telecamera buona usa i pesi veri, e su un computer
+        # carico un'inferenza ancora in corso all'uscita dell'interprete fa
+        # terminare onnxruntime con un abort (codice 134) dopo prove tutte superate
+        supervisore.ferma(attesa=60.0)
 
 
 @prova("più telecamere: la barra di stato mostra la telecamera peggiore, non la selezionata")
@@ -1876,6 +2532,235 @@ def _statico_niente_scadenza():
         f"che non rileva variazioni nella zona. {stati}")
 
 
+@prova("verifica disattivata: l'allerta parte sulla sola persistenza")
+def _verifica_disattivata_allerta():
+    from datetime import datetime, timedelta
+    # la verifica risponde 'statico', che nel modo predefinito è un veto definitivo
+    pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=0, statico=True,
+                                                      modo="disattivata")
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(6)]
+    assert "allerta_senza_verifica" in stati, (
+        f"con la verifica disattivata l'allerta deve partire dalla persistenza: {stati}")
+
+
+@prova("verifica disattivata: un oggetto fermo resta scartato")
+def _verifica_disattivata_oggetto_fermo():
+    from datetime import datetime, timedelta
+    # senza verifica temporale lo scarto dell'oggetto fermo è l'ultima difesa
+    # contro il cespuglio: se cade anche questa, restano solo falsi allarmi
+    # K=3 è il minimo che Config permette senza verifica temporale, perché
+    # _immobile valuta da tre riquadri in su
+    pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=0, fermo=True,
+                                                      modo="disattivata", k=3)
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(12)]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"allerta su un oggetto immobile con la verifica disattivata: {stati}")
+    assert "oggetto_fermo" in stati, f"scartato senza indicarne il motivo: {set(stati)}"
+
+
+@prova("verifica temporale: il modo esteso fa scadere anche il veto statico")
+def _scadenza_anche_statico():
+    from datetime import datetime, timedelta
+    pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=2, statico=True,
+                                                      modo="scadenza_anche_statico")
+    t0 = datetime(2026, 1, 1, 12, 0)
+    stati = [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True))["stato"]
+             for i in range(8)]
+    assert "allerta_per_scadenza" in stati, (
+        f"nel modo esteso la scadenza deve superare il veto statico: {stati}")
+
+
+def _esiti_criterio_luminosita(colore=(150, 140, 120), schiarimento=3):
+    import numpy as np
+    from datetime import datetime, timedelta
+    pipe, _nero, _R = _pipeline_con_verifica_negativa(scadenza=3, statico=True)
+    base = np.zeros((480, 854, 3), np.uint8)
+    base[:] = colore
+    t0 = datetime(2026, 1, 1, 12, 0)
+    esiti = []
+    for i in range(12):
+        frame = base.copy()
+        zona = frame[110:260, 280:440].astype(np.int16) + schiarimento * i
+        frame[110:260, 280:440] = np.clip(zona, 0, 255).astype(np.uint8)
+        esiti.append(pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True)))
+    return esiti
+
+
+@prova("criterio della luminosità: registra l'allerta senza cambiare l'esito")
+def _criterio_luminosita_in_prova():
+    esiti = _esiti_criterio_luminosita()
+    stati = [e["stato"] for e in esiti]
+    assert not any(s.startswith("allerta") for s in stati), (
+        f"il criterio è in prova: non deve generare allerte vere. {stati}")
+    in_prova = [e["metriche_verifica"].get("allerta_criterio_luminosita") for e in esiti]
+    assert any(in_prova), (
+        f"la zona si schiarisce rispetto ai dintorni e la verifica dice 'statico': "
+        f"il criterio doveva registrare un'allerta. Variazioni: "
+        f"{[e['metriche_verifica'].get('variazione_luminosita') for e in esiti]}")
+    inizi = [e for e in esiti if e["metriche_verifica"].get("inizio_allerta_criterio_luminosita")]
+    assert len(inizi) == 1, (
+        f"un episodio va contato una volta, non a ogni minuto: {len(inizi)} inizi")
+
+    for nome, esiti in (
+            ("senza schiarimento", _esiti_criterio_luminosita(schiarimento=0)),
+            # in bianco e nero o al buio la differenza di luminosità è un lampione
+            # o un faro: è lì che le prove su FIgLib hanno dato falsi recuperi
+            ("in bianco e nero", _esiti_criterio_luminosita(colore=(130, 130, 130))),
+            ("al buio", _esiti_criterio_luminosita(colore=(30, 26, 20)))):
+        assert not any(e["metriche_verifica"].get("allerta_criterio_luminosita")
+                       for e in esiti), f"allerta del criterio {nome}"
+
+
+@prova("criterio della luminosità: immagine sempre salvata e conteggio nello storico")
+def _criterio_luminosita_storico():
+    import threading
+    from datetime import datetime
+    from vesta.config import Config
+    from vesta.motore import MotoreTelecamera, Storico
+    from vesta.nativa.stato import etichetta_evento
+
+    m = MotoreTelecamera.__new__(MotoreTelecamera)
+    m.config = Config()
+    m._lock = threading.Lock()
+    adesso = datetime(2026, 9, 1, 12, 0)
+    m._ultima_foto_scarto = adesso
+    inizio = {"stato": "scartato_verifica",
+              "metriche_verifica": {"allerta_criterio_luminosita": True,
+                                    "inizio_allerta_criterio_luminosita": True}}
+    assert m._immagine_dovuta(inizio, adesso), (
+        "senza l'immagine l'allerta del criterio non si può giudicare")
+    assert "criterio" in inizio["dettaglio"], inizio.get("dettaglio")
+    seguito = {"stato": "scartato_verifica",
+               "metriche_verifica": {"allerta_criterio_luminosita": True,
+                                     "inizio_allerta_criterio_luminosita": False}}
+    assert not m._immagine_dovuta(seguito, adesso), (
+        "solo il primo minuto dell'episodio scavalca il limite delle foto degli scarti")
+
+    st = Storico(Path(os.environ["VESTA_DATI"]) / "storico-criterio.db")
+    for evento in (inizio, seguito, {"stato": "scartato_verifica",
+                                     "metriche_verifica": {"variazione_luminosita": 1.2}}):
+        st.registra({"istante": datetime.now(), "allerta": False, **evento})
+    assert st.riepilogo(7)["allerte_criterio_luminosita"] == 1, st.riepilogo(7)
+    righe = st.ultimi(10)
+    testi = [etichetta_evento(r)[0] for r in righe]
+    assert sum("criterio in prova" in t for t in testi) == 1, testi
+
+
+@prova("benchmark: misura cosa avrebbe dato il criterio della luminosità")
+def _criterio_luminosita_misura():
+    from strumenti.collauda import misura
+
+    def esito(minuto, allerta=False, criterio=False, inizio=False):
+        return {"minuto": minuto, "allerta": allerta, "stato": "scartato_verifica",
+                "conteggio": 1,
+                "metriche_verifica": {"allerta_criterio_luminosita": criterio,
+                                      "inizio_allerta_criterio_luminosita": inizio}}
+    esiti = ([esito(0), esito(1, criterio=True, inizio=True), esito(2, criterio=True)]
+             + [esito(i) for i in range(3, 10)]
+             + [esito(10, criterio=True, inizio=True), esito(11), esito(12, allerta=True)])
+    m = misura(esiti, ignizione=5)
+    assert m["ritardo_minuti"] == 7, m
+    assert m["ritardo_criterio_luminosita"] == 5, m
+    assert m["premature_criterio_luminosita"] == 1, (
+        f"un episodio di due minuti prima dell'ignizione è una sola allerta: {m}")
+    assert m["allerte_premature"] == 0, m
+
+
+@prova("analisi a tasselli: spenta per impostazione predefinita, e segnalata se attiva")
+def _tasselli_spenti():
+    from vesta.config import Config
+
+    assert Config().analisi_a_tasselli is False, (
+        "alla soglia predefinita i tasselli rilevano 19 incendi su 30 invece di 22")
+    assert not [a for a in Config().avvertenze() if "tasselli" in a]
+    assert [a for a in Config(analisi_a_tasselli=True).avvertenze() if "tasselli" in a], (
+        "un config.json precedente ha i tasselli scritti attivi: chi lo usa deve saperlo")
+
+
+def _bash_degli_hook():
+    import shutil
+    # su Windows Claude Code esegue gli hook con Git Bash: la bash di System32 è
+    # quella di WSL, che senza una distribuzione installata non parte
+    if os.name == "nt":
+        git_bash = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
+        return str(git_bash) if git_bash.exists() else None
+    return shutil.which("bash")
+
+
+def con_bash(nome):
+    if _bash_degli_hook():
+        return prova(nome)
+
+    def decoratore(funzione):
+        salta(nome, "richiede bash (su Windows Git Bash)")
+        return funzione
+    return decoratore
+
+
+@con_bash("hook dei commit: blocca un token anche dove python3 non esiste")
+def _hook_commit_portabile():
+    import json
+    import subprocess
+    bash = _bash_degli_hook()
+    lanciatore = str(RADICE / ".claude" / "hooks" / "controlla_commit.sh")
+    cartella = Path(tempfile.mkdtemp(prefix="vesta-hook-"))
+
+    def git(*argomenti):
+        subprocess.run(["git", "-c", "user.name=prova", "-c", "user.email=prova@prova",
+                        *argomenti], cwd=cartella, check=True, capture_output=True)
+
+    def hook(comando, ambiente=None):
+        r = subprocess.run([bash, lanciatore], cwd=cartella, capture_output=True,
+                           input=json.dumps({"tool_input": {"command": comando}}),
+                           text=True, encoding="utf-8", errors="replace", env=ambiente)
+        return r.returncode, r.stderr
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "inizio")
+    (cartella / "impostazioni.txt").write_text("token " + "123456789:" + "A" * 35 + "\n")
+    codice, errore = hook("git add -A && git commit -m prova")
+    assert codice == 2 and "token Telegram" in errore, (
+        f"il commit di un token passa: uscita {codice}, {errore!r}. Su Windows "
+        f"l'hook non parte se il lanciatore non trova un interprete funzionante")
+    assert hook("git status")[0] == 0, "l'hook blocca un comando che non è un commit"
+    (cartella / "impostazioni.txt").unlink()
+    assert hook("git commit -m prova")[0] == 0, "l'hook blocca un commit pulito"
+
+    # senza nessun Python il controllo non si può fare: il commit si ferma, il
+    # resto passa
+    senza_python = {**os.environ, "PATH": tempfile.mkdtemp(prefix="vesta-path-vuoto-")}
+    codice, errore = hook("git -C . commit -m prova", senza_python)
+    assert codice == 2 and "nessun interprete" in errore, (codice, errore)
+    assert hook("ls -la", senza_python)[0] == 0
+
+
+@prova("impostazioni: un modo di verifica sconosciuto viene rifiutato")
+def _modo_verifica_valido():
+    from vesta.config import Config, MODI_VERIFICA
+
+    errori = " ".join(Config(modo_verifica="boh").errori())
+    assert "Verifica temporale" in errori, (
+        f"un modo inesistente ferma la pipeline all'avvio, non al salvataggio: {errori}")
+    for modo in MODI_VERIFICA:
+        assert not [e for e in Config(modo_verifica=modo).errori()
+                    if "Verifica temporale" in e], modo
+    avvisi = " ".join(Config(modo_verifica="disattivata").avvertenze())
+    assert "Verifica temporale disattivata" in avvisi, (
+        f"chi disattiva la verifica deve leggerlo nelle impostazioni: {avvisi}")
+
+    # senza verifica resta solo lo scarto dell'oggetto fermo, che a K=2 non fa
+    # in tempo: la configurazione va rifiutata, non soltanto segnalata
+    fragile = " ".join(Config(modo_verifica="disattivata", persistenza_k=2).errori())
+    assert "3 rilevamenti" in fragile, (
+        f"K=2 senza verifica temporale lascia passare un'allerta sul cespuglio: {fragile}")
+    assert not Config(modo_verifica="richiesta", persistenza_k=2).errori(), (
+        "il vincolo su K si applica solo ai modi senza verifica")
+
+
 @prova("impostazioni: una soglia di rilevamento troppo bassa genera un avviso")
 def _soglia_bassa_avvisata():
     from vesta.config import Config
@@ -1926,6 +2811,81 @@ def _bianco_e_nero_non_e_normale():
                                                           "monocromatica": True}})
     assert allerta.classe == "allerta", "una segnalazione manuale non può essere nascosta dall'avviso"
 
+    # senza il veto della verifica l'allerta parte anche in bianco e nero: la
+    # barra non può dire il contrario di quello che fa il motore
+    for modo in ("disattivata", "scadenza_anche_statico"):
+        senza_veto = stato_operativo({**base, "soglie": {"modo_verifica": modo},
+                                      "ultimo_evento": {"stato": "in_osservazione",
+                                                        "monocromatica": True}})
+        assert senza_veto.classe == "osservazione", (modo, senza_veto.classe)
+        assert "nessuna allerta" not in senza_veto.descrizione, (
+            f"con modo_verifica={modo} la barra dice che nessuna allerta può partire, "
+            f"ma il motore la invia: {senza_veto.descrizione}")
+
+
+@prova("verifica disattivata: con il buio le allerte si sospendono solo dove l'opzione è attiva")
+def _allerte_sospese_al_buio():
+    from datetime import datetime, timedelta
+    from vesta.config import Telecamera
+    from vesta.nativa.stato import stato_operativo
+    from vesta.temporale import LUMINOSITA_BUIO
+
+    def stati(luminosita, sospendi):
+        pipe, frame, _R = _pipeline_con_verifica_negativa(scadenza=0, statico=True,
+                                                          modo="disattivata", k=3)
+        pipe.sospendi_al_buio = sospendi
+        frame[:] = luminosita
+        t0 = datetime(2026, 9, 27, 20, 30)
+        return [pipe.elabora(t0 + timedelta(minutes=i), frame, _R(True)) for i in range(6)]
+
+    notte, giorno = int(LUMINOSITA_BUIO) - 20, int(LUMINOSITA_BUIO) + 30
+    sospese = stati(notte, True)
+    assert not any(e["allerta"] for e in sospese), (
+        f"di notte con l'opzione attiva è partita un'allerta: {[e['stato'] for e in sospese]}")
+    assert "allerta_sospesa_buio" in [e["stato"] for e in sospese], (
+        "l'allerta sospesa non compare nello storico: una luce che la conferma ogni notte "
+        "diventerebbe invisibile")
+    assert any(e["allerta"] for e in stati(giorno, True)), (
+        "di giorno l'opzione ha sospeso un'allerta: deve valere solo con il buio")
+    assert any(e["allerta"] for e in stati(notte, False)), (
+        "senza l'opzione la notte sospende le allerte: le altre telecamere perderebbero "
+        "la sorveglianza notturna")
+
+    assert Telecamera().allerte_sospese_al_buio is False, "l'opzione deve essere spenta per chi non la sceglie"
+    assert Telecamera.da_dizionario({"nome": "x"}).allerte_sospese_al_buio is False, (
+        "un config.json scritto prima di questa opzione deve caricarla spenta")
+
+    base = {"attivo": True, "intervallo_secondi": 60, "secondi_senza_ciclo": 5, "soglie": {}}
+    barra = stato_operativo({**base, "ultimo_evento": sospese[-1]})
+    assert barra.titolo == "BUIO" and "sospes" in barra.descrizione, (
+        f"la barra mostra {barra.titolo}: chi guarda deve sapere che di notte nessuna "
+        f"allerta parte")
+
+
+@prova("pesi personalizzati: un archivio con percorsi esterni non scrive fuori dalla cartella")
+def _pesi_archivio_malevolo():
+    import io
+    import tarfile
+    from vesta.rilevatori import estrai_onnx
+
+    base = Path(tempfile.mkdtemp(prefix="pesi-", dir=os.environ["VESTA_DATI"]))
+    archivio = base / "pesi" / "malevolo.tar.gz"
+    archivio.parent.mkdir()
+    fuori = base / "fuori.onnx"
+    with tarfile.open(archivio, "w:gz") as t:
+        for nome in ("../../fuori.onnx", "modello.onnx"):
+            dati = b"non un modello"
+            voce = tarfile.TarInfo(nome)
+            voce.size = len(dati)
+            t.addfile(voce, io.BytesIO(dati))
+    try:
+        estrai_onnx(archivio)
+    except Exception:
+        pass  # rifiutare l'archivio va bene: conta solo che non scriva fuori
+    assert not fuori.exists(), (
+        "l'estrazione dei pesi ha scritto fuori dalla sua cartella: un archivio "
+        "preparato apposta potrebbe sovrascrivere qualsiasi file dell'utente")
+
 
 @prova("memoria: il riferimento si misura a buffer pieni, non all'avvio")
 def _memoria_a_buffer_pieni():
@@ -1964,6 +2924,166 @@ def _parametri_con_lato():
         f"RAM, e due baseline di computer diversi sembrerebbero confrontabili")
 
 
+def _sequenza_di_prova(dove: Path, fotogrammi: int = 5) -> Path:
+    import cv2
+    from vesta.temporale import _scena_sintetica
+
+    dove.mkdir(parents=True, exist_ok=True)
+    for i in range(fotogrammi):
+        scena = _scena_sintetica(seme=7 + i)
+        cv2.imwrite(str(dove / f"prova_{i - 2:+d}.jpg"), scena)
+    return dove
+
+
+class _RilevatoreFinto:
+    nome = "finto"
+    pronto = True
+
+    def __init__(self):
+        self.chiamate = 0
+
+    def analizza(self, frame):
+        from vesta.rilevatori import Rilevamento, RisultatoInferenza
+        self.chiamate += 1
+        x = 100 + self.chiamate * 5
+        return RisultatoInferenza(
+            modello="finto", confidenza=0.6,
+            rilevamenti=[Rilevamento("smoke", 0.6, (x, 120, x + 60, 190))],
+            millisecondi=1.0)
+
+
+@prova("cache del rilevatore: riprodurre dalla registrazione dà gli stessi esiti")
+def _cache_esiti_identici():
+    from strumenti.cache_rilevatore import CacheRilevatore
+    from strumenti.collauda import riproduci
+    from vesta.config import Config
+
+    base = Path(tempfile.mkdtemp(prefix="cache-", dir=os.environ["VESTA_DATI"]))
+    sequenza = _sequenza_di_prova(base / "20260101_FIRE_prova")
+    config, impronta = Config(), {"prova": 1}
+
+    rilevatore = _RilevatoreFinto()
+    scrittura = CacheRilevatore(base / "cache", sequenza.name, impronta, scrittura=True)
+    attesi = riproduci(sequenza, rilevatore, config, cache=scrittura)
+    scrittura.chiudi()
+    assert rilevatore.chiamate == len(attesi), "il rilevatore non è stato chiamato a ogni fotogramma"
+
+    # il rilevatore qui è quello vero della riproduzione: se la cache non venisse
+    # usata, chiamate risalirebbe e gli esiti cambierebbero
+    muto = _RilevatoreFinto()
+    lettura = CacheRilevatore(base / "cache", sequenza.name, impronta)
+    ottenuti = riproduci(sequenza, muto, config, cache=lettura)
+    assert muto.chiamate == 0, f"la riproduzione ha rifatto {muto.chiamate} inferenze"
+    assert repr(ottenuti) == repr(attesi), (
+        "la riproduzione dalla registrazione non coincide fotogramma per fotogramma")
+
+
+@prova("cache del rilevatore: una registrazione interrotta riparte dalle sequenze mancanti")
+def _cache_ripresa():
+    import inspect
+    from strumenti import benchmark
+    from strumenti.cache_rilevatore import apri
+    from strumenti.collauda import riproduci
+    from vesta.config import Config
+
+    base = Path(tempfile.mkdtemp(prefix="cache-", dir=os.environ["VESTA_DATI"]))
+    sequenza = _sequenza_di_prova(base / "20260101_FIRE_prova")
+    config, impronta = Config(), {"prova": 1}
+
+    prima = apri(base / "cache", sequenza.name, impronta, registrazione=True)
+    assert prima.scrittura, "una sequenza mai registrata non viene registrata"
+    attesi = riproduci(sequenza, _RilevatoreFinto(), config, cache=prima)
+    prima.chiudi()
+    assert not list((base / "cache").glob("*.tmp")), "la scrittura atomica lascia file temporanei"
+
+    muto = _RilevatoreFinto()
+    seconda = apri(base / "cache", sequenza.name, impronta, registrazione=True)
+    ottenuti = riproduci(sequenza, muto, config, cache=seconda)
+    assert not seconda.scrittura and muto.chiamate == 0, (
+        f"la ripresa ha rifatto {muto.chiamate} inferenze su una sequenza già registrata")
+    assert repr(ottenuti) == repr(attesi), "la ripresa non rilegge le uscite registrate"
+    assert "apri(" in inspect.getsource(benchmark._elabora_sequenza), (
+        "il benchmark non usa apri(): --registra-rilevatore ripartirebbe da zero")
+
+
+@prova("collaudo: una raccolta interrotta non unisce nella persistenza fotogrammi lontani")
+def _riproduzione_con_orari():
+    import shutil
+    from strumenti.collauda import riproduci
+    from vesta.config import Config
+
+    base = Path(tempfile.mkdtemp(prefix="orari-", dir=os.environ["VESTA_DATI"]))
+    sorgente = _sequenza_di_prova(base / "sintetica", fotogrammi=3)
+    immagini = sorted(sorgente.iterdir())
+
+    def conteggio_massimo(nomi):
+        cartella = base / nomi[-1]
+        cartella.mkdir()
+        for immagine, nome in zip(immagini, nomi):
+            shutil.copy(immagine, cartella / f"{nome}.jpg")
+        return max(e["conteggio"] for e in riproduci(cartella, _RilevatoreFinto(), Config()))
+
+    # tre minuti di fila confermano a K=3; con un riavvio di mezz'ora in mezzo
+    # no, perché il terzo cade fuori dalla finestra di N minuti
+    assert conteggio_massimo(["20260922_180100", "20260922_180200", "20260922_180300"]) >= 3, (
+        "tre rilevamenti consecutivi non confermano: la prova non misura niente")
+    assert conteggio_massimo(["20260922_190100", "20260922_190200", "20260922_193200"]) < 3, (
+        "la riproduzione ignora l'orario nel nome: un buco di mezz'ora conta un minuto")
+
+
+@prova("cache del rilevatore: l'impronta copre i parametri del rilevatore e non quelli della pipeline")
+def _cache_impronta():
+    from strumenti.cache_rilevatore import PARAMETRI_RILEVATORE, impronta
+    from vesta.config import Config
+
+    assert impronta(Config(), None) == impronta(Config(soglia_rilevamento=0.9), None), (
+        "soglia_rilevamento invalida la registrazione: la applica la pipeline, non "
+        "il rilevatore, ed è il parametro che si prova più spesso")
+    assert impronta(Config(), None) == impronta(Config(larghezza_analisi=640), None), (
+        "larghezza_analisi invalida la registrazione: dipende dalla RAM, e la cache "
+        "non sarebbe riusabile su un altro computer")
+    for chiave in PARAMETRI_RILEVATORE:
+        valore = getattr(Config(), chiave)
+        diverso = (not valore) if isinstance(valore, bool) else type(valore)(valore) + 1
+        assert impronta(Config(**{chiave: diverso}), None) != impronta(Config(), None), (
+            f"'{chiave}' cambia le uscite del rilevatore ma non l'impronta: la "
+            f"registrazione verrebbe riusata per un modello diverso")
+
+
+@prova("cache del rilevatore: un'impronta diversa e un fotogramma mancante si fermano subito")
+def _cache_rifiuti():
+    from strumenti.cache_rilevatore import CacheIncompatibile, CacheRilevatore
+
+    base = Path(tempfile.mkdtemp(prefix="cache-", dir=os.environ["VESTA_DATI"])) / "cache"
+    scrittura = CacheRilevatore(base, "seq", {"risoluzione_inferenza": 1024}, scrittura=True)
+    scrittura.scrivi("a.jpg", _RilevatoreFinto().analizza(None))
+    scrittura.chiudi()
+
+    try:
+        CacheRilevatore(base, "seq", {"risoluzione_inferenza": 640})
+    except CacheIncompatibile as errore:
+        assert "risoluzione_inferenza" in str(errore), errore
+    else:
+        raise AssertionError("una registrazione fatta con altri parametri è stata accettata")
+
+    try:
+        CacheRilevatore(base, "mai_registrata", {"risoluzione_inferenza": 1024})
+    except CacheIncompatibile:
+        pass
+    else:
+        raise AssertionError("una sequenza mai registrata è stata accettata")
+
+    # un fotogramma assente è un errore: saltarlo darebbe una misura diversa
+    # senza dirlo, ed è il modo in cui una registrazione interrotta mente
+    lettura = CacheRilevatore(base, "seq", {"risoluzione_inferenza": 1024})
+    try:
+        lettura.leggi("b.jpg")
+    except CacheIncompatibile as errore:
+        assert "b.jpg" in str(errore), errore
+    else:
+        raise AssertionError("un fotogramma non registrato è stato accettato")
+
+
 def _archivio_di_prova(dove: Path, file: dict) -> Path:
     import zipfile
     dove.parent.mkdir(parents=True, exist_ok=True)
@@ -1973,7 +3093,7 @@ def _archivio_di_prova(dove: Path, file: dict) -> Path:
     return dove
 
 
-@prova("installatore: non sovrascrive una cartella che non è VESTA")
+@solo_windows("installatore: non sovrascrive una cartella che non è VESTA")
 def _installatore_cartelle():
     from vesta import installatore as inst
 
@@ -2022,7 +3142,7 @@ def _installatore_cartelle():
     assert not (base / "Esterno" / "VESTA").exists(), "resta un'installazione incompleta"
 
 
-@prova("installatore: l'aggiornamento sostituisce l'intero programma")
+@solo_windows("installatore: l'aggiornamento sostituisce l'intero programma")
 def _installatore_aggiorna():
     from vesta import installatore as inst
 
@@ -2068,7 +3188,9 @@ def _installatore_aggiorna():
     assert inst.leggi_installazione(cartella)["versione"] == "2.0"
 
     if sys.platform == "win32":
-        qui = Path(sys.executable).parent
+        # in una .venv sys.executable è un lanciatore che avvia il Python di base:
+        # il processo che esegue le prove ha l'immagine di quest'ultimo
+        qui = Path(getattr(sys, "_base_executable", sys.executable)).parent
         assert os.getpid() in inst.processi_nella_cartella(qui, escludi=()), (
             "processi_nella_cartella non rileva nemmeno questo interprete: non "
             "saprebbe che VESTA è aperta prima di sostituirla")
@@ -2099,6 +3221,673 @@ def _installatore_quotatura():
     assert "disinstalla" in instradatore.COMANDI_ESEGUIBILE, (
         "compilata, VESTA.exe non conosce 'disinstalla', e la voce in App installate "
         "esegue un comando inesistente")
+
+
+@prova("configurazione guidata: l'indirizzo Reolink si compone, e una password che lo spezzerebbe viene rifiutata")
+def _indirizzo_reolink():
+    from vesta.sorgenti import PERCORSI_REOLINK, indirizzo_reolink
+
+    assert indirizzo_reolink(" 192.168.1.50 ", "admin", "Abc!123") == \
+        "rtsp://admin:Abc!123@192.168.1.50:554/Preview_01_main"
+    assert indirizzo_reolink("192.168.1.50", "admin", "x", PERCORSI_REOLINK[1]).endswith(
+        "/h264Preview_01_main")
+    for ip, utente, password, atteso in (
+            ("", "admin", "x", "Manca l'indirizzo IP"),
+            ("192.168.1.300", "admin", "x", "non è un indirizzo IP valido"),
+            ("rtsp://192.168.1.50", "admin", "x", "senza rtsp://"),
+            ("192.168.1.50", "", "x", "Manca il nome utente"),
+            ("192.168.1.50", "admin", "pa@ss", "(@)"),
+            ("192.168.1.50", "admin", "pa ss/1", "(spazio /)"),
+            ("192.168.1.50", "admin", "100%", "(%)")):
+        try:
+            indirizzo_reolink(ip, utente, password)
+        except ValueError as errore:
+            assert atteso in str(errore), f"{ip!r} {password!r}: {errore}"
+        else:
+            raise AssertionError(f"{ip!r}, {utente!r}, {password!r} accettati: l'indirizzo "
+                                 f"RTSP risultante non si aprirebbe, senza dire perché")
+
+
+@prova("configurazione guidata: la prova della telecamera spiega l'errore invece di sollevarlo")
+def _prova_sorgente():
+    import socket
+    import time
+    import cv2
+    import numpy as np
+    from vesta.sorgenti import ProvaSorgente, prova_reolink, prova_sorgente
+
+    esito = prova_sorgente("sintetica")
+    assert esito.riuscita and (esito.larghezza, esito.altezza) == (1280, 720), esito.errore
+    assert not esito.monocromatica and not esito.buia
+
+    grigie = Path(tempfile.mkdtemp(prefix="vesta-grigie-"))
+    for i in range(2):
+        cv2.imwrite(str(grigie / f"{i}.jpg"), np.full((90, 160, 3), 128, np.uint8))
+    esito = prova_sorgente(str(grigie))
+    assert esito.riuscita and esito.monocromatica, (
+        "un'immagine in bianco e nero non viene segnalata: chi configura non sa che "
+        "nessuna allerta automatica potrà partire")
+
+    esito = prova_sorgente(str(grigie / "inesistente"))
+    assert not esito.riuscita and "non riconosciuta" in esito.errore, esito.errore
+
+    # una porta appena liberata su 127.0.0.1 rifiuta la connessione: è la
+    # telecamera accesa con RTSP spento
+    with socket.socket() as libera:
+        libera.bind(("127.0.0.1", 0))
+        porta = libera.getsockname()[1]
+    inizio = time.monotonic()
+    esito = prova_sorgente(f"rtsp://admin:segreta@127.0.0.1:{porta}/Preview_01_main")
+    assert time.monotonic() - inizio < 5, "la prova aspetta il timeout di OpenCV"
+    assert not esito.riuscita and "RTSP è spento" in esito.errore, esito.errore
+    assert "segreta" not in esito.errore + esito.dettaglio
+
+    provati = []
+
+    def finta(indirizzo):
+        provati.append(indirizzo.rsplit("/", 1)[-1])
+        if indirizzo.endswith("/h264Preview_01_main"):
+            return prova_sorgente("sintetica")
+        return ProvaSorgente(errore="no", dettaglio="impossibile aprire lo stream")
+
+    indirizzo, esito = prova_reolink("10.0.0.5", "admin", "x", prova=finta)
+    assert esito.riuscita and indirizzo.endswith("/h264Preview_01_main"), (
+        "la telecamera che risponde solo al percorso del proprio codec resta inutilizzabile")
+    provati.clear()
+    _, esito = prova_reolink("10.0.0.5", "admin", "x",
+                             prova=lambda u: provati.append(u) or ProvaSorgente(
+                                 errore="non risponde", dettaglio="rete"))
+    assert len(provati) == 1 and not esito.riuscita, (
+        "un IP che non risponde viene riprovato con gli altri percorsi: un minuto d'attesa inutile")
+
+
+@prova("Telegram: il gruppo si trova dagli aggiornamenti del bot, senza cercare il Chat ID")
+def _telegram_gruppi():
+    from vesta.notifiche import gruppi_da_aggiornamenti, trova_gruppi, verifica_token
+
+    def membro(chat, stato="member"):
+        return {"my_chat_member": {"chat": chat, "new_chat_member": {"status": stato}}}
+
+    aggiornamenti = {"ok": True, "result": [
+        membro({"id": -11, "title": "Vecchio gruppo", "type": "group"}),
+        {"message": {"chat": {"id": 55, "first_name": "Mario", "type": "private"}}},
+        membro({"id": -22, "title": "Squadra", "type": "group"}),
+        {"message": {"chat": {"id": -22, "title": "Squadra", "type": "group"},
+                     "migrate_to_chat_id": -1009}},
+        {"message": {"chat": {"id": -1009, "title": "Squadra", "type": "supergroup"}}},
+        membro({"id": -11, "title": "Vecchio gruppo", "type": "group"}, "kicked"),
+        membro({"id": -33, "title": "Prove", "type": "group"}),
+    ]}
+    gruppi = gruppi_da_aggiornamenti(aggiornamenti)
+    assert [(g.id, g.titolo) for g in gruppi] == [("-33", "Prove"), ("-1009", "Squadra"),
+                                                   ("55", "Mario")], gruppi
+
+    class Risposta:
+        def __init__(self, codice, dati):
+            self.status_code, self._dati = codice, dati
+
+        def json(self):
+            return self._dati
+
+    chiamate = []
+
+    def http(codice, dati):
+        def chiama(url, json=None, timeout=None):
+            chiamate.append(url)
+            return Risposta(codice, dati)
+        return chiama
+
+    assert not verifica_token("non è un token", http=http(200, {})).riuscito
+    assert not chiamate, "un token malformato arriva a Telegram"
+    esito = verifica_token("123:abc", http=http(200, {"ok": True, "result": {"username": "vesta_bot"}}))
+    assert esito.riuscito and esito.nome_bot == "vesta_bot"
+    esito = verifica_token("123:abc", http=http(401, {"ok": False, "error_code": 401}))
+    assert not esito.riuscito and "BotFather" in esito.dettaglio
+    esito = trova_gruppi("123:abc", http=http(409, {"ok": False, "error_code": 409,
+                                                     "description": "Conflict: webhook"}))
+    assert not esito.riuscito and "altro programma" in esito.dettaglio, esito.dettaglio
+    esito = trova_gruppi("123:abc", http=http(200, {"ok": True, "result": []}))
+    assert not esito.riuscito and "/start@" in esito.dettaglio
+    assert trova_gruppi("123:abc", http=http(200, aggiornamenti)).gruppi == gruppi
+
+
+@prova("Telegram: il token del bot non compare negli errori di rete")
+def _telegram_token_mascherato():
+    import requests
+    import vesta.notifiche as notifiche
+    from vesta.config import maschera_credenziali_nel_testo
+
+    token = "123456789:AAH-segreto_token"
+    testo = (f"HTTPSConnectionPool(host='api.telegram.org', port=443): Max retries "
+             f"exceeded with url: /bot{token}/sendMessage")
+    assert token not in maschera_credenziali_nel_testo(testo)
+
+    def rete_assente(url, **_):
+        raise requests.exceptions.ConnectionError(testo)
+
+    originale, tentativi = requests.post, notifiche.TENTATIVI
+    requests.post, notifiche.TENTATIVI = rete_assente, 1
+    try:
+        esito = notifiche.NotificatoreTelegram(token, "-100", invio_attivo=True).invia_prova()
+        rifiutato = notifiche.verifica_token(token)
+    finally:
+        requests.post, notifiche.TENTATIVI = originale, tentativi
+    assert not esito.consegnato and "segreto" not in esito.dettaglio, (
+        f"il dettaglio della consegna, che finisce nello storico e nel registro, "
+        f"contiene il token: {esito.dettaglio}")
+    assert "segreto" not in rifiutato.dettaglio, rifiutato.dettaglio
+
+
+@prova("configurazione guidata: al primo avvio la sorveglianza aspetta la telecamera")
+def _da_configurare():
+    import json
+    from dataclasses import asdict
+    from vesta.config import Config, Telecamera, da_configurare
+    from vesta.motore import Supervisore
+    from vesta.nativa.stato import stato_operativo
+
+    assert da_configurare(Config())
+    assert not da_configurare(Config(telecamere=[Telecamera(sorgente="sintetica")]))
+    assert not da_configurare(Config(configurazione_completata=True)), (
+        "chi sceglie la webcam nella configurazione guidata la ritroverebbe a ogni avvio, "
+        "e la sorveglianza non ripartirebbe mai da sola")
+
+    # un config.json scritto prima della configurazione guidata non ha la chiave
+    file = Path(tempfile.mkdtemp(prefix="vesta-config-")) / "config.json"
+    dati = asdict(Config(telecamere=[Telecamera(sorgente="rtsp://a:b@10.0.0.5/x")]))
+    dati.pop("configurazione_completata")
+    file.write_text(json.dumps(dati), encoding="utf-8")
+    assert not da_configurare(Config.carica(file)), (
+        "una postazione già configurata si ferma dopo l'aggiornamento")
+
+    istantanea = Supervisore(Config()).istantanea()
+    stato = stato_operativo(istantanea)
+    assert stato.titolo == "FERMO" and "Configurazione guidata" in stato.descrizione, stato
+
+
+@prova("configurazione guidata: alla fine config.json ha telecamera e Telegram, e la sorveglianza parte")
+def _configurazione_guidata():
+    import json
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.config import FILE_CONFIG, Config, Telecamera
+    from vesta.motore import Supervisore
+    from vesta.nativa.configurazione_guidata import (INDIRIZZO, P_RIEPILOGO, REOLINK,
+                                                     ConfigurazioneGuidata)
+    from vesta.notifiche import EsitoInvio, EsitoTelegram, GruppoTelegram
+
+    def apri(config):
+        config.salva()
+        supervisore = Supervisore(config)
+        avvii = []
+        supervisore.avvia = lambda: avvii.append(1)
+        g = ConfigurazioneGuidata(supervisore)
+        g._esegui = lambda funzione, al_termine, al_fallimento: al_termine(funzione())
+        g.verifica_token = lambda token: EsitoTelegram(True, "", nome_bot="vesta_bot")
+        g.trova_gruppi = lambda token: EsitoTelegram(
+            True, "", gruppi=[GruppoTelegram("-1009", "Squadra", "supergroup")])
+        g.invia_prova = lambda token, chat, postazione: EsitoInvio(True, "consegnato")
+        return g, avvii
+
+    g, avvii = apri(Config())
+    assert g.tipo.checkedId() == REOLINK, "al primo avvio la scelta proposta è la webcam"
+    g.avanti.click()
+    g.tipo.button(INDIRIZZO).setChecked(True)
+    g.indirizzo.setText("sintetica")
+    assert not g.avanti.isEnabled(), "si prosegue senza aver provato la telecamera"
+    g.pulsante_prova.click()
+    assert g.avanti.isEnabled(), f"prova non riuscita: {g.esito_telecamera.text()}"
+    g.avanti.click()
+    g.avanti.click()
+    assert not g.avanti.isEnabled(), "si prosegue con Telegram senza messaggio di prova"
+    g.token.setText("123:abc")
+    g.pulsante_controlla.click()
+    g.pulsante_trova.click()
+    g.pulsante_messaggio.click()
+    g.avanti.click()
+    assert g.pila.currentIndex() == P_RIEPILOGO
+    g.avanti.click()
+    salvata = json.loads(FILE_CONFIG.read_text(encoding="utf-8"))
+    assert salvata["telecamere"][0]["sorgente"] == "sintetica"
+    assert (salvata["telegram_token"], salvata["telegram_chat_id"]) == ("123:abc", "-1009")
+    assert salvata["invio_attivo"] and salvata["configurazione_completata"], (
+        "il messaggio di prova è arrivato ma le allerte restano spente")
+    assert avvii == [1] and g.result() == QDialog.Accepted, "la sorveglianza non parte"
+
+    g, avvii = apri(Config())
+    prima = FILE_CONFIG.read_bytes()
+    g.avanti.click()
+    g.tipo.button(INDIRIZZO).setChecked(True)
+    g.indirizzo.setText("sintetica")
+    g.reject()
+    assert FILE_CONFIG.read_bytes() == prima and not avvii, "Annulla ha salvato qualcosa"
+
+    zone = [[[0.1, 0.1], [0.3, 0.1], [0.3, 0.3]]]
+    esistente = Config(
+        telecamere=[Telecamera(nome="Nord", sorgente="sintetica", azimut_centro=200.0,
+                               zone_escluse=zone),
+                    Telecamera(nome="Sud", sorgente="sintetica")],
+        telegram_token="123:abc", telegram_chat_id="-1009", invio_attivo=True,
+        configurazione_completata=True)
+    g, avvii = apri(esistente)
+    g.avanti.click()
+    g.pulsante_prova.click()
+    g.avanti.click()
+    g.avanti.click()
+    assert g.avanti.isEnabled(), "con Telegram già attivo bisogna rifare tutto"
+    g.avanti.click()
+    g.avanti.click()
+    salvata = Config.carica()
+    assert [t.nome for t in salvata.telecamere] == ["Nord", "Sud"], "la seconda telecamera è sparita"
+    assert salvata.telecamere[0].zone_escluse == zone and salvata.telecamere[0].azimut_centro == 200.0, (
+        "riaprire la configurazione guidata ha cancellato zone escluse o direzione")
+    assert salvata.invio_attivo and salvata.telegram_chat_id == "-1009"
+
+    g, _ = apri(Config(telecamere=[Telecamera(sorgente="rtsp://admin:segreta@10.0.0.5:554/stream1")],
+                       configurazione_completata=True))
+    assert g.tipo.checkedId() == INDIRIZZO and "segreta" not in g.indirizzo.text(), (
+        "la password RTSP compare in chiaro nella finestra")
+    assert g._sorgente_scelta()[0] == "rtsp://admin:segreta@10.0.0.5:554/stream1", (
+        "l'indirizzo mostrato con *** sostituirebbe quello vero")
+    g.reject()
+    g, _ = apri(Config(telecamere=[Telecamera(sorgente="rtsp://admin:pw1@10.0.0.6:554/h264Preview_01_main")],
+                       configurazione_completata=True))
+    assert g.tipo.checkedId() == REOLINK and g.ip.text() == "10.0.0.6"
+    assert g._sorgente_scelta()[0].endswith("/h264Preview_01_main"), (
+        "riaprendo la finestra il percorso trovato dalla prova torna quello predefinito")
+    g.reject()
+
+
+@prova("registro delle modifiche: chi ha cambiato cosa, senza segreti e senza bloccare il salvataggio")
+def _registro_modifiche():
+    from vesta.config import Config, Telecamera, descrivi_modifica, leggi_modifiche
+
+    cartella = Path(tempfile.mkdtemp(prefix="vesta-modifiche-", dir=os.environ["VESTA_DATI"]))
+    file, registro = cartella / "config.json", cartella / "modifiche.jsonl"
+    c = Config(telecamere=[Telecamera(nome="Nord", sorgente="rtsp://admin:pw-vecchia-7@10.0.0.5/x")],
+               telegram_token="123:tok-primo-x", url_controllo_esterno="https://hc-ping.com/ping-uno")
+    c.salva(file, origine="prova")
+    assert not registro.exists(), "il primo salvataggio non cambia niente, ma è stato registrato"
+
+    c.soglia_rilevamento = 0.2
+    c.notifiche_sospese = True
+    c.telecamere[0].sorgente = "rtsp://admin:pw-nuova-8@10.0.0.6/x"
+    c.telegram_token = "123:tok-secondo-y"
+    c.url_controllo_esterno = "https://hc-ping.com/ping-due"
+    c.salva(file, origine="impostazioni")
+    testo = registro.read_text(encoding="utf-8")
+    for segreto in ("pw-vecchia-7", "pw-nuova-8", "tok-primo-x", "tok-secondo-y", "ping-uno", "ping-due"):
+        assert segreto not in testo, f"{segreto} è finito in chiaro nel registro delle modifiche"
+    voci = leggi_modifiche(percorso=registro)
+    assert len(voci) == 1 and voci[0]["origine"] == "impostazioni", voci
+    per_chiave = {(m.get("telecamera"), m["chiave"]): m for m in voci[0]["modifiche"]}
+    soglia = per_chiave[(None, "soglia_rilevamento")]
+    assert (soglia["prima"], soglia["dopo"], soglia["avanzata"]) == (
+        Config().soglia_rilevamento, 0.2, True), soglia
+    assert per_chiave[(None, "notifiche_sospese")]["dopo"] is True, "la sospensione non risulta"
+    assert ("Nord", "sorgente") in per_chiave, "il cambio di telecamera non risulta"
+    descrizioni = " ".join(descrivi_modifica(m) for m in voci[0]["modifiche"])
+    assert "Token del bot Telegram cambiato" in descrizioni, descrizioni
+
+    # un registro che non si scrive non deve costare le impostazioni
+    registro.unlink()
+    registro.mkdir()
+    c.soglia_rilevamento = 0.25
+    c.salva(file)
+    assert Config.carica(file).soglia_rilevamento == 0.25, "registro non scrivibile: salvataggio perso"
+    assert leggi_modifiche(percorso=registro) == []
+
+
+@prova("rapporto giornaliero: le impostazioni cambiate compaiono, con ⚠️ se sono misurate")
+def _rapporto_modifiche():
+    from datetime import datetime
+    from vesta.config import Config
+    from vesta.motore import Storico, Supervisore, _riga_modifiche
+
+    def rapporto(modifiche):
+        m = Supervisore.__new__(Supervisore)
+        m._config = Config(rapporto_giornaliero=True, ora_rapporto_giornaliero=8)
+        m.storico = Storico(Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"])) / "rapporto.db")
+        m.motori = {"Telecamera 1": _motore_simulato()}
+        m.memoria_mb = m._memoria_riferimento = 0.0
+        m.stato_accesso_automatico = lambda: None
+        voci = [{"istante": "2026-11-02T15:00:00", "utente": "volontario",
+                 "origine": "impostazioni", "modifiche": modifiche}] if modifiche else []
+        m.leggi_modifiche = lambda dal=None, al=None: voci
+        partiti = []
+        m.coda = type("Coda", (), {"accoda": lambda self, ev, immagine=None: partiti.append(ev)})()
+        m._rapporto_giornaliero_se_dovuto(datetime(2026, 11, 3, 9, 0), False)
+        return partiti[-1]
+
+    def riga(rapporto):
+        righe = [r for r in rapporto["rapporto_giornaliero"].splitlines()
+                 if "Impostazioni cambiate" in r]
+        return righe[0] if righe else ""
+
+    assert not riga(rapporto([])), "riga delle modifiche senza modifiche"
+    normale = riga(rapporto([{"chiave": "postazione", "prima": "A", "dopo": "B", "avanzata": False}]))
+    assert "volontario" in normale and "A → B" in normale and "⚠️" not in normale, normale
+    misurata = riga(rapporto([{"chiave": "soglia_rilevamento", "prima": 0.3, "dopo": 0.5,
+                               "avanzata": True}]))
+    assert misurata.startswith("⚠️"), misurata
+
+    # il rapporto di prova è già irregolare per i fotogrammi mancanti: il giudizio
+    # sulle modifiche si controlla da solo
+    voce = lambda *modifiche: [{"utente": "v", "modifiche": list(modifiche)}]
+    assert _riga_modifiche(voce({"chiave": "postazione", "dopo": "B", "avanzata": False}))[1] is False
+    for anomala in ({"chiave": "soglia_rilevamento", "dopo": 0.5, "avanzata": True},
+                    {"chiave": "invio_attivo", "dopo": False, "avanzata": False},
+                    {"chiave": "notifiche_sospese", "dopo": True, "avanzata": False}):
+        assert _riga_modifiche(voce(anomala))[1] is True, f"{anomala['chiave']} passa in silenzio"
+
+
+@prova("impostazioni: le avanzate restano chiuse, e salvarle chiede conferma")
+def _impostazioni_avanzate():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.config import FILE_CONFIG, Config, Telecamera
+    from vesta.motore import Supervisore
+    from vesta.nativa.pagine.impostazioni import PaginaImpostazioni
+    from vesta.nativa.stile import palette_preferita
+    from vesta.notifiche import EsitoInvio
+
+    config = Config(telecamere=[Telecamera(nome="Nord", sorgente="sintetica",
+                                           modo_verifica="disattivata", intervallo_secondi=120)],
+                    soglia_rilevamento=0.25, telegram_token="123:salvato",
+                    configurazione_completata=True)
+    config.salva()
+    imp = PaginaImpostazioni(Supervisore(config), palette_preferita())
+    imp._esegui = lambda funzione, al_termine, al_fallimento: al_termine(funzione())
+    assert imp._avanzate.isHidden(), "le impostazioni misurate sono aperte per impostazione predefinita"
+    riepilogo = imp._riepilogo_avanzate.text()
+    assert riepilogo.startswith("3 impostazioni avanzate") and "Soglia" in riepilogo, (
+        f"da chiuse le avanzate nascondono una modifica: {riepilogo!r}")
+
+    domande = []
+    imp._conferma = lambda testo: domande.append(testo) or False
+    imp._campi["postazione"].setText("Sede nord")
+    imp._salva()
+    assert not domande and Config.carica().postazione == "Sede nord", (
+        "il nome della postazione chiede la conferma delle impostazioni misurate")
+
+    prima = FILE_CONFIG.read_bytes()
+    imp._imposta_campo("pausa_allerte_minuti", config.pausa_allerte_minuti + 5)
+    imp._salva()
+    assert domande and "Pausa" in domande[-1], f"nessuna conferma: {domande}"
+    assert FILE_CONFIG.read_bytes() == prima, "rispondendo No il file è cambiato"
+    imp._conferma = lambda testo: True
+    imp._salva()
+    assert Config.carica().pausa_allerte_minuti == config.pausa_allerte_minuti + 5
+
+    imp._ripristina_valori_predefiniti()
+    assert imp._telecamere[0].get("modo_verifica") is None and imp._telecamere[0].get(
+        "intervallo_secondi") is None, (
+        "il ripristino lascia i valori della telecamera, che scavalcano quelli generali")
+    assert imp._valore_campo("soglia_rilevamento") == Config().soglia_rilevamento
+
+    inviati = []
+    imp.invia_prova = lambda token, chat, postazione: (
+        inviati.append((token, chat)) or EsitoInvio(True, "consegnato"))
+    imp._campi["telegram_chat_id"].setText("-100777")
+    imp._btn_prova_telegram.click()
+    assert inviati == [("123:salvato", "-100777")], (
+        f"il messaggio di prova non usa i campi non salvati: {inviati}")
+    assert "inviato" in imp._esito_telegram.text(), imp._esito_telegram.text()
+
+
+@prova("guida: nel programma installato nessun testo rimanda a comandi da console")
+def _guida_senza_comandi():
+    import re
+    from vesta import percorsi
+    from vesta.config import rimedio_pesi_mancanti
+    from vesta.nativa.guida_contenuto import sezioni_html
+    from vesta.nativa.stile import palette_preferita
+
+    assert "vesta.py" in rimedio_pesi_mancanti(), "da sorgente il comando serve"
+    originale = percorsi.compilato
+    percorsi.compilato = lambda: True
+    try:
+        sezioni = sezioni_html(palette_preferita())
+        rimedio = rimedio_pesi_mancanti()
+    finally:
+        percorsi.compilato = originale
+    # VESTA.exe non ha console: un comando citato non lo può eseguire nessuno
+    comando = re.compile(r"vesta\.py|VESTA\.bat|VESTA\.exe\s+[a-z-]")
+    assert not comando.search(rimedio), rimedio
+    for ancora, _etichetta, html in sezioni:
+        trovato = comando.search(html)
+        assert not trovato, f"il capitolo {ancora} cita {trovato.group(0)!r}"
+
+
+@prova("disinstallazione: propone di disattivare l'accesso automatico solo se è di questo utente")
+def _disinstallazione_accesso_automatico():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    app = QApplication.instance() or QApplication([])
+    from vesta.accesso_automatico import valuta
+    from vesta.nativa.installatore import domanda_accesso_automatico, finestra_disinstallazione
+
+    utente = "SEDE\\postazione"
+    attivo = valuta({"AutoAdminLogon": "1", "DefaultUserName": "postazione",
+                     "DefaultDomainName": "SEDE"}, utente)
+    altro = valuta({"AutoAdminLogon": "1", "DefaultUserName": "chiosco"}, utente)
+    assert domanda_accesso_automatico(None) is None
+    assert domanda_accesso_automatico(valuta({}, utente)) is None
+    assert domanda_accesso_automatico(altro) is None, (
+        "VESTA propone di disattivare un accesso automatico che non ha attivato lei")
+    domanda = domanda_accesso_automatico(attivo)
+    assert domanda and "postazione" in domanda, domanda
+
+    finestra, casella = finestra_disinstallazione("1.0", Path("C:/VESTA"), domanda)
+    assert casella is not None and casella.isChecked(), (
+        "la disinstallazione lascia il PC entrare senza password, se nessuno ci pensa")
+    assert finestra.defaultButton() is finestra.button(QMessageBox.No)
+    assert finestra.button(QMessageBox.Yes).text() == "Disinstalla", (
+        "il pulsante dice Yes: Qt non ha le traduzioni italiane")
+    _, casella = finestra_disinstallazione("1.0", Path("C:/VESTA"), None)
+    assert casella is None
+
+
+@prova("installatore: avvio automatico proposto, scelte di un aggiornamento mantenute")
+def _installatore_scelte():
+    import json
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from vesta import accesso_automatico as aa
+    from vesta import installatore as inst
+    from vesta.nativa.installatore import crea_finestra
+
+    # registro e accesso automatico sono sostituiti anche per l'installazione nuova:
+    # sul PC della postazione VESTA è già installata e l'accesso automatico è attivo
+    def finestra(cartella_registrata, stato):
+        registrata, stato_vero = inst.cartella_registrata, aa.stato_corrente
+        inst.cartella_registrata = lambda: cartella_registrata
+        aa.stato_corrente = lambda utente=None: stato
+        try:
+            return crea_finestra(archivio)
+        finally:
+            inst.cartella_registrata, aa.stato_corrente = registrata, stato_vero
+
+    archivio = Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"])) / "programma.zip"
+    nuova = finestra(None, None)
+    assert nuova.avvio_automatico.isChecked() and nuova.accesso_automatico.isChecked(), (
+        "in un'installazione nuova l'avvio automatico non è proposto")
+    nuova.close()
+
+    precedente = Path(tempfile.mkdtemp(dir=os.environ["VESTA_DATI"]))
+    (precedente / inst.NOME_ESEGUIBILE).write_bytes(b"")
+    (precedente / inst.FILE_INSTALLAZIONE).write_text(
+        json.dumps({"versione": "0.9", "avvio_automatico": False}), encoding="utf-8")
+    aggiornamento = finestra(precedente, aa.valuta(
+        {"AutoAdminLogon": "1", "DefaultUserName": "postazione"}, "postazione"))
+    assert not aggiornamento.avvio_automatico.isChecked(), (
+        "l'aggiornamento riattiva l'avvio automatico che era stato tolto")
+    assert not aggiornamento.accesso_automatico.isEnabled() and "già attivo" in (
+        aggiornamento.accesso_automatico.text()) and aggiornamento.accesso_gia_attivo, (
+        "con l'accesso automatico già attivo l'aggiornamento chiede di nuovo la password")
+    aggiornamento.close()
+
+
+@prova("cartella dati: da sorgente VESTA-sviluppo, installata VESTA-dati, e le due si aprono insieme")
+def _cartella_dati_sviluppo():
+    from vesta import percorsi
+
+    impostata = os.environ.pop("VESTA_DATI")
+    originale = percorsi.compilato
+    try:
+        assert percorsi.cartella_dati() == Path.home() / "VESTA-sviluppo", percorsi.cartella_dati()
+        mutex_sviluppo = percorsi.nome_mutex()
+        percorsi.compilato = lambda: True
+        assert percorsi.cartella_dati() == Path.home() / "VESTA-dati", percorsi.cartella_dati()
+        assert percorsi.nome_mutex() != mutex_sviluppo, (
+            "con lo stesso blocco di istanza la VESTA di sviluppo non parte accanto a quella installata")
+        os.environ["VESTA_DATI"] = impostata
+        assert percorsi.cartella_dati() == Path(impostata), "VESTA_DATI non ha la precedenza"
+    finally:
+        percorsi.compilato = originale
+        os.environ["VESTA_DATI"] = impostata
+    app = (RADICE / "vesta" / "nativa" / "app.py").read_text(encoding="utf-8")
+    assert "NOME_MUTEX = percorsi.nome_mutex()" in app, "app.py non usa il nome del blocco di istanza"
+
+
+@prova("sviluppo: prepara il PC un passo alla volta, non ripete i passi fatti e si ferma al primo problema")
+def _sviluppo_preparazione():
+    import ast
+    from strumenti.sviluppo import Preparazione
+
+    sorgente = (RADICE / "strumenti" / "sviluppo.py").read_text(encoding="utf-8")
+    moduli = {(n.module if isinstance(n, ast.ImportFrom) else a.name).split(".")[0]
+              for n in ast.parse(sorgente).body if isinstance(n, (ast.Import, ast.ImportFrom))
+              for a in n.names}
+    assert moduli <= {"__future__", "argparse", "os", "shutil", "subprocess", "sys", "pathlib",
+                      "typing", "vesta"}, f"parte prima delle librerie, ma importa {moduli}"
+
+    originale = os.environ["VESTA_DATI"]
+    base = Path(tempfile.mkdtemp(prefix="sviluppo-", dir=originale))
+    os.environ["VESTA_DATI"] = str(base / "dati")
+
+    import contextlib
+    import io
+
+    class PreparazioneMuta(Preparazione):
+        # le tabelle simulate, con "NO ... Fermo qui", finirebbero nell'output di
+        # 'vesta.py sviluppo' proprio prima di quella vera, e sembrerebbero un errore
+        def esegui(self, con_prove=True):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return super().esegui(con_prove)
+
+    def preparazione(radice, **valori):
+        p = PreparazioneMuta(radice)
+        p.windows, p.versione, p.bit64 = True, (3, 12, 7), True
+        p.eseguibile, p.prefisso = "C:\\Python312\\python.exe", "C:\\Python312"
+        p.comandi, p.esiti_comandi = [], {}
+        for chiave, valore in valori.items():
+            setattr(p, chiave, valore)
+
+        def esegui(comando):
+            p.comandi.append(" ".join(comando))
+            if "venv" in comando:
+                p.python_ambiente().parent.mkdir(parents=True, exist_ok=True)
+                p.python_ambiente().write_bytes(b"")
+            if "scarica" in comando:
+                (base / "dati" / "pesi" / "prova").mkdir(parents=True, exist_ok=True)
+                (base / "dati" / "pesi" / "prova" / "onnx_cpu.tar.gz").write_bytes(b"")
+            return p.esiti_comandi.get(comando[-1], 0)
+        p._esegui = esegui
+        p._trova = lambda programma: f"C:\\Git\\cmd\\{programma}.exe"
+        return p
+
+    try:
+        radice = base / "VESTA"
+        prima = preparazione(radice)
+        assert prima.esegui() == 0, prima.riepilogo()
+        passi = ["-m venv", "--upgrade pip", "--require-hashes -r requisiti-windows.lock.txt",
+                 "vesta.py scarica --pesi", "vesta.py prove"]
+        assert len(prima.comandi) == len(passi) and all(
+            atteso in comando for atteso, comando in zip(passi, prima.comandi)), prima.comandi
+        assert "Pronto" in prima.riepilogo() and (base / "dati").is_dir()
+
+        seconda = preparazione(radice)
+        assert seconda.esegui() == 0, seconda.riepilogo()
+        assert not any("-m venv" in c or "vesta.py scarica" in c for c in seconda.comandi), (
+            f"la seconda esecuzione rifà ambiente o pesi: {seconda.comandi}")
+
+        rifiuti = {
+            "Microsoft Store": dict(eseguibile="C:\\Users\\a\\AppData\\Local\\Microsoft\\"
+                                    "WindowsApps\\python.exe"),
+            "32 bit": dict(bit64=False),
+            "py -3.12": dict(versione=(3, 13, 1)),
+        }
+        for atteso, valori in rifiuti.items():
+            p = preparazione(radice, **valori)
+            assert p.esegui() == 1 and not p.comandi and atteso in p.esiti[0][2], (atteso, p.esiti)
+            assert "Fermo qui" in p.riepilogo()
+
+        p = preparazione(base / "OneDrive - Personale" / "VESTA")
+        assert p.esegui() == 1 and "OneDrive" in p.esiti[-1][2] and not p.comandi, p.esiti
+
+        p = preparazione(radice)
+        p._trova = lambda programma: None
+        assert p.esegui() == 1 and "Git" in p.esiti[-1][2], p.esiti
+
+        os.environ["VESTA_DATI"] = str(Path.home() / "VESTA-dati")
+        p = preparazione(radice)
+        assert p.esegui() == 1 and "installata" in p.esiti[-1][2] and not p.comandi, (
+            "la preparazione usa la cartella dati della VESTA installata")
+        os.environ["VESTA_DATI"] = str(base / "dati")
+
+        p = preparazione(radice, esiti_comandi={"prove": 1})
+        assert p.esegui() == 1 and p.esiti[-1][0] == "prove", p.esiti
+
+        linux = preparazione(radice, windows=False)
+        assert linux.requisiti() == ["-r", "requisiti.txt"], linux.requisiti()
+
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("instradatore_sviluppo", RADICE / "vesta.py")
+        instradatore = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(instradatore)
+        con_ambiente = base / "con-ambiente"
+        python = con_ambiente / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        rilanciato = os.environ.pop("VESTA_AMBIENTE_ATTIVO", None)
+        try:
+            assert instradatore.python_ambiente(con_ambiente, sys.prefix) is None, "senza .venv"
+            python.parent.mkdir(parents=True)
+            python.write_bytes(b"")
+            assert instradatore.python_ambiente(con_ambiente, sys.prefix) == python, (
+                "'python vesta.py' con il Python di sistema non passa a quello della .venv")
+            assert instradatore.python_ambiente(con_ambiente, str(con_ambiente / ".venv")) is None, (
+                "dentro la .venv vesta.py si rilancerebbe all'infinito")
+            os.environ["VESTA_AMBIENTE_ATTIVO"] = "1"
+            assert instradatore.python_ambiente(con_ambiente, sys.prefix) is None, (
+                "un processo già rilanciato si rilancerebbe ancora")
+        finally:
+            os.environ.pop("VESTA_AMBIENTE_ATTIVO", None)
+            if rilanciato is not None:
+                os.environ["VESTA_AMBIENTE_ATTIVO"] = rilanciato
+    finally:
+        os.environ["VESTA_DATI"] = originale
+
+
+@prova("scarica --pesi: uno scaricamento non riuscito esce con 1, non con 0")
+def _scarica_pesi_uscita():
+    import strumenti.scarica as scarica
+
+    originali = scarica.scarica_pesi, scarica.stampa_ambiente
+    scarica.stampa_ambiente = lambda: None
+    try:
+        scarica.scarica_pesi = lambda nome: []
+        assert scarica.main(["--pesi"]) == 1, "la CI e vesta.py sviluppo non vedono l'errore"
+        scarica.scarica_pesi = lambda nome: [Path("modello.onnx")]
+        assert scarica.main(["--pesi"]) == 0
+    finally:
+        scarica.scarica_pesi, scarica.stampa_ambiente = originali
 
 
 def main() -> int:

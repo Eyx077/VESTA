@@ -212,7 +212,13 @@ def estrai_onnx(percorso: Path) -> Path:
     cartella.mkdir(parents=True, exist_ok=True)
     if percorso.suffixes[-2:] == [".tar", ".gz"] or percorso.suffix == ".tgz":
         with tarfile.open(percorso, "r:gz") as t:
-            t.extractall(cartella)
+            # senza filter, fino a Python 3.14 un archivio con percorsi come
+            # ../ o assoluti scrive fuori dalla cartella: i pesi personalizzati
+            # possono arrivare da chiunque
+            try:
+                t.extractall(cartella, filter="data")
+            except TypeError:
+                t.extractall(cartella)
     elif percorso.suffix == ".zip":
         with zipfile.ZipFile(percorso) as z:
             z.extractall(cartella)

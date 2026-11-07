@@ -1,0 +1,19 @@
+# aggiornamenti proposti come pull request, mai applicati da soli: ogni
+# aggiornamento passa dalla CI su Windows e su Linux prima di essere unito
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # 6.12.0 manda in crash l'interprete alla fine delle prove su Linux
+      # (.claude/rules/dipendenze.md): il limite in requisiti.txt si alza solo dopo una misura
+      - dependency-name: "PySide6"
+        versions: [">=6.12"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
