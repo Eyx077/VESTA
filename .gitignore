@@ -5,6 +5,7 @@ __pycache__/
 
 # Claude Code: impostazioni locali e lock
 .claude/settings.local.json
+CLAUDE.local.md
 .claude/*.lock
 
 # Ambienti virtuali
@@ -21,6 +22,7 @@ Thumbs.db
 
 # Dati di esercizio: pesi, immagini, storico, token Telegram e password delle telecamere
 VESTA-dati/
+VESTA-sviluppo/
 immagini/
 *.onnx
 *.tar.gz

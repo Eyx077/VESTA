@@ -9,7 +9,7 @@ updates:
     open-pull-requests-limit: 5
     ignore:
       # 6.12.0 manda in crash l'interprete alla fine delle prove su Linux
-      # (CLAUDE.md): il limite in requisiti.txt si alza solo dopo una misura
+      # (.claude/rules/dipendenze.md): il limite in requisiti.txt si alza solo dopo una misura
       - dependency-name: "PySide6"
         versions: [">=6.12"]
 

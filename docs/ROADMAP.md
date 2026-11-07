@@ -19,17 +19,21 @@ essenziali. Prima di misurare altro, si sistema questo, in ordine:
 2. [ ] **L'installatore si scarica da un link.** GitHub lo compila e lo pubblica
    con un pulsante (*Actions → prove → Run workflow*, con la casella del
    rilascio). Prima versione: 2.1.0-alpha, con tutto il lavoro dell'autunno.
-3. [ ] **Configurazione guidata al primo avvio.** Telecamera con un pulsante
-   *Prova* che mostra l'immagine o spiega l'errore; Telegram con *Trova il gruppo*,
-   così il Chat ID non si digita; messaggio di prova; sorveglianza che parte già
-   configurata.
-4. [ ] **Impostazioni protette.** Una sezione *Essenziali* e una *Avanzate*
-   chiusa, con *Ripristina i valori consigliati* e il registro di chi ha cambiato
-   cosa. Insieme, i difetti trovati: la disinstallazione lascia attivo l'accesso
-   automatico a Windows; la Guida rimanda a comandi che nel programma installato
-   non esistono; il messaggio di prova sta lontano dai campi Telegram.
+3. [x] **Configurazione guidata al primo avvio** (03/11). Telecamera con un
+   pulsante *Prova* che mostra l'immagine o spiega l'errore; Telegram con *Trova il
+   gruppo*, così il Chat ID non si digita; messaggio di prova; sorveglianza che
+   parte già configurata. Da provare sul portatile con una Reolink vera.
+4. [x] **Impostazioni protette** (03/11). Le impostazioni misurate stanno in una
+   sezione *Avanzate* chiusa, con una conferma prima di salvarle, *Ripristina i
+   valori consigliati* e il registro di chi ha cambiato cosa, che finisce anche
+   nel rapporto giornaliero. Avvio e accesso automatico si gestiscono da
+   Impostazioni; la disinstallazione propone di disattivare l'accesso
+   automatico; la Guida non cita più comandi da console; il messaggio di prova
+   sta accanto ai campi Telegram. Da provare sul portatile: *Configura* e
+   *Disattiva* dell'accesso automatico, e la disinstallazione.
 5. [ ] **Prova con chi la userà.** Un volontario installa e configura VESTA da
-   solo, mentre qualcuno annota dove si blocca. Correzioni, poi 2.1.x.
+   solo, mentre qualcuno annota dove si blocca, con la scheda
+   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md). Correzioni, poi 2.1.x.
 
 **Fatta quando** un volontario, senza aiuto, installa VESTA dal link, collega una
 telecamera e riceve il messaggio di prova nel gruppo Telegram.
@@ -43,6 +47,9 @@ telecamera e riceve il messaggio di prova nel gruppo Telegram.
       tre giorni e tre notti. Il perché è in [MISURE.md](MISURE.md#il-criterio-della-luminosità-in-prova).
 - [ ] Misurare `SOVRAPPOSIZIONE_IMMOBILE = 0,92`; nella baseline la scadenza
       della verifica temporale non interviene mai: valutare se serve ancora.
+- [ ] Confrontare il modello temporale di Pyronear (`pyronear/temporal-model`)
+      con la verifica temporale, sulle stesse 30 sequenze con `collauda`: proposto
+      il 30/08, mai provato.
 
 ---
 
@@ -67,6 +74,9 @@ dicembre.
 - [ ] Contare gli episodi del criterio della luminosità sulla telecamera della
       postazione (pagina Storico), e decidere se adottarlo
 - [ ] Definire le zone escluse: strade sterrate, case, ciminiere
+- [ ] Valutare una presa smart che spenga e riaccenda il PC quando VESTA resta
+      bloccata senza chiudersi, il caso che il riavvio automatico non copre
+      (Guida, capitolo 8). Le stazioni Pyronear lo fanno con una presa Shelly.
 
 **Completata quando** ci sono tre mesi di immagini reali registrate e l'elenco
 scritto degli errori di VESTA, con la frequenza di ciascuno.

@@ -480,6 +480,19 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         background: {p.superficie};
     }}
     QCheckBox::indicator:checked {{ background: {p.primario}; border-color: {p.primario}; }}
+    QRadioButton {{ spacing: {S2}px; font-size: {T_SM}px; background: transparent; }}
+    /* il bordo si somma alla larghezza: quello spesso della voce scelta va
+       compensato, o il cerchio diventa un ovale più grande degli altri */
+    QRadioButton::indicator {{
+        width: {S4}px; height: {S4}px;
+        border: 1px solid {p.bordo_forte};
+        border-radius: {S4 // 2 + 1}px;
+        background: {p.superficie};
+    }}
+    QRadioButton::indicator:checked {{
+        width: {S4 - 8}px; height: {S4 - 8}px;
+        border: 5px solid {p.primario};
+    }}
     QLabel#EtichettaCampo {{ color: {p.testo_secondario}; font-size: {T_XS}px; }}
 
     /* -- tabella ------------------------------------------------------- */
@@ -563,6 +576,58 @@ def foglio_qss(p: Palette, tipo: Tipografia) -> str:
         font-size: {T_2XS}px;
     }}
     QLabel#PieDiPagina {{ color: {p.testo_terziario}; font-size: {T_2XS}px; }}
+
+    /* -- procedure a passi: installazione e configurazione guidata ------- */
+    QLabel#TitoloPagina {{
+        font-family: {tipo.serif};
+        font-size: {T_2XL}px;
+        font-weight: 600;
+        color: {p.testo};
+    }}
+    QLabel#SottotitoloPagina {{ font-size: {T_BASE}px; color: {p.testo_secondario}; }}
+    QLabel#Passo {{
+        color: {p.testo_terziario};
+        font-size: {T_SM}px;
+        padding: {S2}px {S3}px;
+        border-left: 2px solid transparent;
+        border-radius: 0px;
+    }}
+    QLabel#Passo[stato="completato"] {{ color: {p.testo_secondario}; }}
+    QLabel#Passo[stato="attivo"] {{
+        color: {p.primario};
+        font-weight: 600;
+        background: {p.primario_tenue};
+        border-left: 2px solid {p.primario};
+    }}
+    QLabel#VoceTitolo {{ font-size: {T_SM}px; font-weight: 600; color: {p.testo}; }}
+    QLabel#VoceTesto {{ font-size: {T_XS}px; color: {p.testo_secondario}; }}
+    QLabel#NotaCampo {{ font-size: {T_XS}px; color: {p.testo_terziario}; }}
+    QLabel#NotaCampo[esito="errore"] {{ color: {p.pericolo}; }}
+    QLabel#NotaCampo[esito="ok"] {{ color: {p.successo}; }}
+    QLabel#FileInEstrazione {{
+        font-family: {tipo.mono};
+        font-size: {T_2XS}px;
+        color: {p.testo_terziario};
+    }}
+    QProgressBar {{
+        background: {p.sfondo_interno};
+        border: 1px solid {p.bordo_sottile};
+        border-radius: {S1}px;
+        min-height: 10px; max-height: 10px;
+        font-size: 1px;
+        color: transparent;
+    }}
+    QProgressBar::chunk {{ background: {p.primario}; border-radius: {S1 - 1}px; }}
+    QFrame#BarraPulsanti {{
+        background: {p.superficie};
+        border: none;
+        border-top: 1px solid {p.bordo_sottile};
+    }}
+    QLabel#Miniatura {{
+        background: {p.sfondo_interno};
+        border: 1px solid {p.bordo_sottile};
+        border-radius: {RAGGIO_SM}px;
+    }}
     """
 
 

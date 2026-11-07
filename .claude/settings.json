@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(~/VESTA-dati/config.json*)",
+      "Read(~/VESTA-dati/**/config.json*)",
+      "Read(~/VESTA-sviluppo/config.json*)",
+      "Read(~/VESTA-sviluppo/**/config.json*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {

@@ -31,12 +31,13 @@ solo.
 - **Non c'è ancora una telecamera vera.** Va comprata: [TELECAMERA.md](TELECAMERA.md)
   consiglia una Reolink RLC-811A, circa 130 euro. È la decisione che blocca tutta
   la stagione.
-- **Installare e configurare è difficile per chi non è tecnico.**
-  - L'installatore non si scarica da nessuna parte.
-  - Il Chat ID di Telegram non è spiegato nel programma.
-  - Le impostazioni delicate sono accanto a quelle essenziali.
+- **Installare e configurare è ancora difficile per chi non è tecnico.**
+  - L'installatore non si scarica ancora da nessuna parte.
 
-  È la priorità adesso.
+  È la priorità adesso. La configurazione guidata (telecamera con prova
+  dell'immagine, gruppo Telegram trovato da VESTA) è pronta e va provata con una
+  telecamera vera. Le impostazioni misurate sono chiuse sotto *Avanzate*, e ogni
+  modifica finisce in un registro e nel rapporto giornaliero.
 - **Limiti che restano.**
   - Di notte e con immagini in bianco e nero niente allerte automatiche.
   - 8 incendi su 30 non vengono riconosciuti.
@@ -47,20 +48,24 @@ In ordine, ognuna una richiesta separata a Claude:
 
 1. **Installatore da un link.** GitHub compila e pubblica `setup.exe` quando si
    preme *Run workflow* nella scheda Actions (casella *rilascio* spuntata, dal
-   ramo `master`). Prima versione: 2.1.0-alpha.
-2. **Configurazione guidata al primo avvio**: telecamera con pulsante di prova,
-   Telegram senza dover cercare il Chat ID.
-3. **Impostazioni protette** (essenziali e avanzate) e i piccoli difetti trovati.
-4. **Prova con un volontario** che installa da solo.
+   ramo `master`). Prima versione: 2.1.0-alpha. Prima vanno unite le PR in
+   bozza, partendo dall'ultima e con *Create a merge commit*: #5, #4, poi #3.
+2. ~~**Configurazione guidata al primo avvio**~~: fatta il 03/11, si apre da
+   sola al primo avvio e da Impostazioni.
+3. ~~**Impostazioni protette**~~: fatte il 03/11, con i piccoli difetti trovati.
+4. **Prova con un volontario** che installa da solo, con la scheda
+   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md).
 
 Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettaglio
 è in [ROADMAP.md](ROADMAP.md).
 
 ## Come si lavora
 
-- **Si sviluppa in sessioni cloud di Claude Code** su questo repository, ramo
-  `master`. Il PC serve solo a scaricare e provare l'installatore. Lo sviluppo sul
-  PC locale è rinviato: la preparazione, se servirà, è in [SVILUPPO.md](SVILUPPO.md).
+- **Si sviluppa con Claude Code, in cloud o sul PC**, una sessione per attività,
+  che comincia da questo file. In cloud si fa quasi tutto, misure lunghe comprese.
+  Il PC serve a quello che il cloud non può fare: il programma installato,
+  l'accesso automatico, la telecamera nella rete della sede, le finestre su
+  Windows. Si prepara con un comando, in [SVILUPPO.md](SVILUPPO.md).
 - **Ogni lavoro passa da una pull request**: Claude apre la PR, GitHub esegue le
   prove, Tommaso la unisce.
 - **Per una nuova versione:** Claude cambia il numero di versione, poi su GitHub
@@ -76,10 +81,11 @@ Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettagli
 | tutte le misure e i loro numeri | [MISURE.md](MISURE.md), file in `misure/` |
 | come funziona dentro, programma compilato, licenze | [TECNICA.md](TECNICA.md) |
 | quale telecamera comprare | [TELECAMERA.md](TELECAMERA.md) |
+| prova con un volontario che installa da solo | [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md) |
 | prove con la telecamera pubblica di Montalbano | [FIREWEB.md](FIREWEB.md) |
-| regole e comandi per lo sviluppo con Claude | [CLAUDE.md](../CLAUDE.md) |
+| regole e comandi per lo sviluppo con Claude | [CLAUDE.md](../CLAUDE.md), `.claude/rules/` |
 | il programma | `vesta/` (motore e analisi), `vesta/nativa/` (finestre) |
 | strumenti di misura e compilazione | `strumenti/` |
 | prove automatiche | `prove/test_vesta.py` |
 | procedure ricorrenti di Claude | `.claude/skills/` (misure, raccolta dal vivo, rilascio) |
-| dati, impostazioni, storico (fuori dal repository) | `%USERPROFILE%\VESTA-dati` |
+| dati, impostazioni, storico (fuori dal repository) | `%USERPROFILE%\VESTA-dati`, da sorgente `%USERPROFILE%\VESTA-sviluppo` |

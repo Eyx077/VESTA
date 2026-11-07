@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import re
@@ -17,13 +18,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import percorsi
 
-CARTELLA_DATI = Path(os.environ.get("VESTA_DATI", Path.home() / "VESTA-dati"))
+CARTELLA_DATI = percorsi.cartella_dati()
 FILE_CONFIG = CARTELLA_DATI / "config.json"
 CARTELLA_PESI = CARTELLA_DATI / "pesi"
 CARTELLA_IMMAGINI = CARTELLA_DATI / "immagini"
 FILE_DB = CARTELLA_DATI / "vesta.db"
 CARTELLA_COPIE = CARTELLA_DATI / "copie"
 FILE_LOG = CARTELLA_DATI / "vesta.log"
+FILE_MODIFICHE = CARTELLA_DATI / "modifiche.jsonl"
+DIMENSIONE_MASSIMA_MODIFICHE = 1_000_000
 
 # revisione e sha256 fissano il file misurato: un repository Hugging Face si
 # aggiorna sul posto, e il 27/10/2026 Pyronear ha cambiato la licenza di questi
@@ -81,9 +84,15 @@ def maschera_credenziali(url: str) -> str:
 _URL_CON_CREDENZIALI = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*://)([^\s:/@]+):([^\s/@]+)@")
 
 
+# l'errore di rete di requests riporta l'URL intero, e l'URL delle API di
+# Telegram contiene il token del bot: /bot123456:AA.../sendMessage
+_TOKEN_TELEGRAM = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+
+
 # ogni percorso che stampa una sorgente o una risposta passa di qui
 def maschera_credenziali_nel_testo(testo: str) -> str:
-    return _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
+    testo = _URL_CON_CREDENZIALI.sub(lambda m: f"{m.group(1)}{m.group(2)}:***@", testo)
+    return _TOKEN_TELEGRAM.sub("bot***", testo)
 
 
 def ram_totale_gb() -> float:
@@ -210,6 +219,12 @@ def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
     return percorsi.pesi_inclusi()
 
 
+def rimedio_pesi_mancanti() -> str:
+    if percorsi.compilato():
+        return "Reinstallare VESTA: i pesi sono inclusi nel programma di installazione."
+    return "Scaricare i pesi con <code>vesta.py scarica --pesi</code>."
+
+
 def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
     from . import __version__
     def _versione(modulo: str) -> Optional[str]:
@@ -327,6 +342,37 @@ ETICHETTE: Dict[str, str] = {
     "giorni_conservazione":     "Giorni di conservazione",
     "ora_rapporto_giornaliero": "Ora del rapporto giornaliero",
     "rapporto_giornaliero":     "Rapporto giornaliero",
+}
+
+
+# misurate su 30 incendi FIgLib (docs/MISURE.md): l'interfaccia le tiene chiuse
+# sotto Avanzate, chiede conferma prima di salvarle e il rapporto giornaliero ne
+# segnala ogni modifica. Un parametro nuovo che cambia il rilevamento va qui
+CHIAVI_AVANZATE = (
+    "intervallo_secondi", "analisi_a_tasselli", "lato_tassello", "risoluzione_inferenza",
+    "soglia_inferenza", "soglia_iou", "persistenza_k", "persistenza_n",
+    "soglia_rilevamento", "soglia_verifica", "scadenza_verifica", "modo_verifica",
+    "pausa_allerte_minuti", "larghezza_analisi", "pesi", "pesi_personalizzati",
+)
+CHIAVI_AVANZATE_TELECAMERA = ("modo_verifica", "intervallo_secondi", "allerte_sospese_al_buio")
+CHIAVI_SEGRETE = ("telegram_token", "url_controllo_esterno")
+
+NOMI_LEGGIBILI: Dict[str, str] = {
+    **ETICHETTE,
+    "postazione": "Nome della postazione",
+    "telegram_token": "Token del bot Telegram",
+    "telegram_chat_id": "Chat ID Telegram",
+    "invio_attivo": "Invio delle allerte su Telegram",
+    "notifiche_sospese": "Notifiche sospese",
+    "url_controllo_esterno": "Indirizzo del controllo esterno",
+    "pesi": "Pesi del modello",
+    "pesi_personalizzati": "Pesi personalizzati",
+    "nome": "Nome",
+    "sorgente": "Sorgente",
+    "attiva": "Attiva",
+    "zone_escluse": "Zone escluse",
+    "allerte_sospese_al_buio": "Allerte sospese con il buio",
+    "telecamera": "Telecamera",
 }
 
 
@@ -452,6 +498,10 @@ class Config:
 
     giorni_conservazione: int = 60
 
+    # la scrive la configurazione guidata. Da sola non basta: un config.json di
+    # prima non la contiene e ha già una telecamera, vedi da_configurare()
+    configurazione_completata: bool = False
+
 
     def __post_init__(self) -> None:
         self.telecamere = [Telecamera.da_dizionario(t) for t in (self.telecamere or [])]
@@ -510,7 +560,8 @@ class Config:
             return config
         return cls()
 
-    def salva(self, percorso: Path = FILE_CONFIG) -> None:
+    def salva(self, percorso: Path = FILE_CONFIG, origine: str = "") -> None:
+        modifiche = self._modifiche_rispetto_al_file(percorso)
         percorso.parent.mkdir(parents=True, exist_ok=True)
         testo = json.dumps(asdict(self), indent=2, ensure_ascii=False)
         temporaneo = percorso.with_name(percorso.name + ".tmp")
@@ -525,6 +576,20 @@ class Config:
                 pass
         # rinomina atomica: un blackout a metà non lascia un config.json mozzo
         os.replace(temporaneo, percorso)
+        if modifiche:
+            registra_modifiche(percorso.with_name(FILE_MODIFICHE.name), modifiche, origine)
+
+    def _modifiche_rispetto_al_file(self, percorso: Path) -> List[Dict[str, Any]]:
+        # il confronto è con il file e non con la Config in memoria: così il
+        # registro vale per ogni punto che salva, anche quelli che modificano la
+        # Config sul posto, come Sospendi notifiche
+        if not percorso.exists():
+            return []
+        try:
+            return differenze(Config._da_file(percorso), self)
+        except Exception as exc:
+            print(f"[config] modifiche non confrontabili con {percorso.name}: {exc}")
+            return []
 
 
     def errori(self) -> List[str]:
@@ -741,6 +806,123 @@ class Config:
         d["avvertenze"] = self.avvertenze()
         d["limiti"] = {k: list(v) for k, v in {**LIMITI, **LIMITI_TELECAMERA}.items()}
         return d
+
+
+def _valore_registrato(chiave: str, valore: Any) -> Any:
+    if chiave == "sorgente":
+        return maschera_credenziali(str(valore))
+    if chiave == "zone_escluse":
+        return len(valore or [])
+    return valore
+
+
+def differenze(prima: Config, dopo: Config) -> List[Dict[str, Any]]:
+    voci: List[Dict[str, Any]] = []
+    for chiave in dopo.__dataclass_fields__:
+        if chiave in ("telecamere", "configurazione_completata"):
+            continue
+        a, b = getattr(prima, chiave), getattr(dopo, chiave)
+        if a == b:
+            continue
+        if chiave in CHIAVI_SEGRETE:
+            a, b = ("impostato" if a else "vuoto"), ("cambiato" if a and b else
+                                                     "impostato" if b else "cancellato")
+        voci.append({"chiave": chiave, "prima": a, "dopo": b,
+                     "avanzata": chiave in CHIAVI_AVANZATE})
+    vecchie = {t.nome: t for t in prima.telecamere}
+    nuove = {t.nome: t for t in dopo.telecamere}
+    for nome in vecchie.keys() - nuove.keys():
+        voci.append({"chiave": "telecamera", "telecamera": nome, "prima": "presente",
+                     "dopo": "rimossa", "avanzata": False})
+    for nome, t in nuove.items():
+        if nome not in vecchie:
+            voci.append({"chiave": "telecamera", "telecamera": nome, "prima": "assente",
+                         "dopo": f"aggiunta ({maschera_credenziali(t.sorgente)})",
+                         "avanzata": False})
+            continue
+        a, b = asdict(vecchie[nome]), asdict(t)
+        for campo in b:
+            if campo != "nome" and a.get(campo) != b[campo]:
+                voci.append({"chiave": campo, "telecamera": nome,
+                             "prima": _valore_registrato(campo, a.get(campo)),
+                             "dopo": _valore_registrato(campo, b[campo]),
+                             "avanzata": campo in CHIAVI_AVANZATE_TELECAMERA})
+    return voci
+
+
+def registra_modifiche(percorso: Path, modifiche: List[Dict[str, Any]], origine: str = "") -> None:
+    # un registro che non si scrive non deve impedire di salvare le impostazioni:
+    # la configurazione è già sul disco quando si arriva qui
+    try:
+        try:
+            utente = getpass.getuser()
+        except Exception:
+            utente = ""
+        voce = {"istante": datetime.now().isoformat(timespec="seconds"), "utente": utente,
+                "computer": socket.gethostname(), "origine": origine,
+                "modifiche": modifiche}
+        with open(percorso, "a", encoding="utf-8") as f:
+            f.write(json.dumps(voce, ensure_ascii=False, default=str) + "\n")
+        if percorso.stat().st_size > DIMENSIONE_MASSIMA_MODIFICHE:
+            righe = percorso.read_text(encoding="utf-8").splitlines()
+            temporaneo = percorso.with_name(percorso.name + ".tmp")
+            temporaneo.write_text("\n".join(righe[len(righe) // 2:]) + "\n", encoding="utf-8")
+            os.replace(temporaneo, percorso)
+    except Exception as exc:
+        print(f"[config] registro delle modifiche non scritto: {exc}")
+
+
+def leggi_modifiche(dal: Optional[datetime] = None, al: Optional[datetime] = None,
+                    percorso: Optional[Path] = None) -> List[Dict[str, Any]]:
+    percorso = percorso or FILE_MODIFICHE
+    try:
+        righe = percorso.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    voci = []
+    for riga in righe:
+        try:
+            voce = json.loads(riga)
+            istante = datetime.fromisoformat(voce["istante"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if (dal is None or istante >= dal) and (al is None or istante < al):
+            voci.append(voce)
+    return voci
+
+
+def _valore_leggibile(valore: Any) -> str:
+    if isinstance(valore, bool):
+        return "sì" if valore else "no"
+    if valore is None:
+        return "come l'impostazione generale"
+    if valore == "":
+        return "vuoto"
+    return _formatta_numero(valore)
+
+
+def descrivi_modifica(modifica: Dict[str, Any]) -> str:
+    chiave = str(modifica.get("chiave"))
+    telecamera = modifica.get("telecamera")
+    prima, dopo = modifica.get("prima"), modifica.get("dopo")
+    if chiave == "telecamera":
+        return f"{telecamera}: {dopo}"
+    nome = NOMI_LEGGIBILI.get(chiave, chiave.replace("_", " "))
+    if chiave in CHIAVI_SEGRETE:
+        testo = f"{nome} {dopo}"
+    elif chiave == "zone_escluse":
+        testo = f"{nome}: {prima} → {dopo}"
+    else:
+        testo = f"{nome}: {_valore_leggibile(prima)} → {_valore_leggibile(dopo)}"
+    return f"{telecamera}, {testo[0].lower()}{testo[1:]}" if telecamera else testo
+
+
+# la telecamera predefinita è la webcam "0": al primo avvio VESTA sorvegliava
+# quella del portatile, o andava in GUASTO dove non c'è. Chi ha scelto davvero
+# la webcam nella configurazione guidata ha la stessa telecamera, per questo
+# serve anche configurazione_completata
+def da_configurare(config: Config) -> bool:
+    return not config.configurazione_completata and config.telecamere == [Telecamera()]
 
 
 def _errori_posizione(t: "Telecamera") -> List[str]:

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import stato as statomod
+from .configurazione_guidata import apri as apri_configurazione_guidata
 from .pagine.guida import PaginaGuida
 from .pagine.impostazioni import PaginaImpostazioni
 from .pagine.sorveglianza import PaginaSorveglianza
@@ -84,6 +85,8 @@ class FinestraPrincipale(QMainWindow):
         self.setCentralWidget(centrale)
 
         self._pagina_sorveglianza.comandoEseguito.connect(self._aggiorna_stato)
+        for pagina in (self._pagina_sorveglianza, self._pagina_impostazioni):
+            pagina.configurazioneGuidataRichiesta.connect(self.apri_configurazione_guidata)
 
         self._timer_stato = QTimer(self)
         self._timer_stato.setInterval(PERIODO_STATO_MS)
@@ -113,6 +116,11 @@ class FinestraPrincipale(QMainWindow):
             geometria = self.frameGeometry()
             geometria.moveCenter(disponibile.center())
             self.move(geometria.topLeft())
+
+    def apri_configurazione_guidata(self) -> None:
+        if apri_configurazione_guidata(self._motore, self):
+            self._pagina_impostazioni.ricarica()
+        self._aggiorna_stato()
 
     def closeEvent(self, evento) -> None:
         self._impostazioni_finestra.setValue(NOME_IMPOSTAZIONE_GEOMETRIA, self.saveGeometry())

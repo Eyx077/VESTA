@@ -24,7 +24,8 @@ from . import config as cfgmod
 from .config import (Config, Telecamera, CARTELLA_IMMAGINI, FILE_DB, FILE_LOG,
                      percorso_immagine, percorso_pesi_configurati,
                      maschera_credenziali, maschera_credenziali_nel_testo,
-                     memoria_processo_mb, avvio_sistema)
+                     memoria_processo_mb, avvio_sistema, da_configurare,
+                     descrivi_modifica, leggi_modifiche)
 from .accesso_automatico import stato_corrente as stato_accesso_automatico
 from .notifiche import CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
@@ -782,6 +783,7 @@ class Supervisore:
     # letture del sistema operativo senza dover passare da __init__
     avvio_sistema = staticmethod(avvio_sistema)
     stato_accesso_automatico = staticmethod(stato_accesso_automatico)
+    leggi_modifiche = staticmethod(leggi_modifiche)
     esito_copia: Optional[str] = None
     _giorno_copia: Optional[date] = None
 
@@ -1008,6 +1010,7 @@ class Supervisore:
             for nome, st in istantanee.items()]
         base["memoria_mb"] = round(self.memoria_mb) or base.get("memoria_mb")
         base["avviato_il"] = self.avviato_il.isoformat() if self.avviato_il else None
+        base["da_configurare"] = da_configurare(self._config)
         return base
 
     def _pulizia_se_dovuta(self) -> None:
@@ -1191,8 +1194,14 @@ class Supervisore:
         if accesso is not None and not accesso.funziona:
             righe.append("⚠️ Accesso automatico a Windows non pronto: dopo "
                          "un'interruzione di corrente VESTA non riparte da sola "
-                         "(" + accesso.descrizione() + ").")
+                         "(" + accesso.descrizione() + "). Si configura in "
+                         "Impostazioni, Avvio con Windows.")
             regolare = False
+        riga_modifiche, anomale = _riga_modifiche(
+            self.leggi_modifiche(dal=ultimo or adesso - timedelta(hours=24), al=adesso))
+        if riga_modifiche:
+            righe.append(riga_modifiche)
+            regolare = regolare and not anomale
 
         evento = {"istante": adesso, "stato": "rapporto_giornaliero", "allerta": False,
                   "confidenza_rilevatore": 0.0, "punteggio_verifica": 0.0, "conteggio": 0,
@@ -1208,6 +1217,28 @@ class Supervisore:
             "minuti_persistenza": 0, "confidenza_rilevatore": 0.0, "punteggio_verifica": 0.0,
             "rapporto_giornaliero": "\n".join(righe), "rapporto_regolare": regolare,
         })
+
+
+MODIFICHE_NEL_RAPPORTO = 3
+
+
+# su un PC che resta acceso da solo, il rapporto è l'unico posto dove la squadra
+# vede che qualcuno ha cambiato una soglia misurata o ha spento le allerte
+def _riga_modifiche(voci: List[Dict[str, Any]]) -> Tuple[str, bool]:
+    modifiche = [m for v in voci for m in v.get("modifiche") or []]
+    if not modifiche:
+        return "", False
+    anomale = any(m.get("avanzata")
+                  or (m.get("chiave") == "invio_attivo" and m.get("dopo") is False)
+                  or (m.get("chiave") == "notifiche_sospese" and m.get("dopo") is True)
+                  for m in modifiche)
+    chi = ", ".join(sorted({str(v.get("utente") or "?") for v in voci}))
+    testo = "; ".join(descrivi_modifica(m) for m in modifiche[:MODIFICHE_NEL_RAPPORTO])
+    altre = len(modifiche) - MODIFICHE_NEL_RAPPORTO
+    if altre > 0:
+        testo += f" e altre {altre}"
+    return (("⚠️ " if anomale else "") + f"Impostazioni cambiate dall'ultimo rapporto "
+            f"(utente {chi}): {testo}."), anomale
 
 
 _CARATTERI_NON_AMMESSI = re.compile(r"[^A-Za-z0-9]+")
