@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QThreadPool, Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -16,8 +16,9 @@ from .. import stato as statomod
 from ..esecutore import EsecutoreComando
 from ..stile import S1, S2, S3, S4, S5, Palette, applica_ombra, imposta_spaziatura
 from ..widget.colonna import Colonna
+from ..widget.domanda import chiedi
 from ..widget.vista_fotogramma import VistaFotogramma, ContenitoreProporzionato
-from ...config import CARTELLA_DATI, da_configurare
+from ...config import CARTELLA_DATI, da_configurare, rimedio_pesi_mancanti
 from ...motore import Supervisore
 
 
@@ -311,7 +312,7 @@ class PaginaSorveglianza(QWidget):
 
         def _applica() -> str:
             self._motore.config.notifiche_sospese = sospendi
-            self._motore.config.salva()
+            self._motore.config.salva(origine="pagina Sorveglianza")
             return "notifiche sospese" if sospendi else "notifiche riattivate"
 
         self._comando("pausa", _applica)
@@ -344,10 +345,7 @@ class PaginaSorveglianza(QWidget):
         if self._motore.config.notifiche_sospese:
             righe.insert(1, "Le notifiche sono sospese, ma la segnalazione "
                             "manuale parte lo stesso.")
-        if QMessageBox.question(self, "Inviare una segnalazione manuale?",
-                                "\n".join(righe),
-                                QMessageBox.Yes | QMessageBox.No,
-                                QMessageBox.No) != QMessageBox.Yes:
+        if not chiedi(self, "Inviare una segnalazione manuale?", "\n".join(righe), "Invia"):
             return
         self._jpeg_segnalazione = jpeg
         self._btn_invia_segnalazione.setEnabled(False)
@@ -408,9 +406,7 @@ class PaginaSorveglianza(QWidget):
                        "La sorveglianza della telecamera resta sospesa fino alla "
                        "chiusura della dimostrazione, e le allerte arrivano "
                        "davvero su Telegram.")
-        if QMessageBox.question(self, titolo, domanda,
-                                QMessageBox.Yes | QMessageBox.No,
-                                QMessageBox.No) != QMessageBox.Yes:
+        if not chiedi(self, titolo, domanda, "Riproduci"):
             return
         radice = (CARTELLA_DATI / "figlib").resolve()
         cartella = str((radice / nome).resolve())
@@ -435,7 +431,7 @@ class PaginaSorveglianza(QWidget):
         avvisi: List[Tuple[str, bool]] = []
         if s.get("simulato"):
             avvisi.append(("<b>Rilevatore simulato attivo.</b> Non rileva incendi reali. "
-                           "Scaricare i pesi con <code>vesta.py scarica --pesi</code>.", False))
+                           + rimedio_pesi_mancanti(), False))
         modo = (s.get("soglie") or {}).get("modo_verifica")
         if modo == "disattivata":
             avvisi.append(("<b>Verifica temporale disattivata.</b> L'allerta parte "

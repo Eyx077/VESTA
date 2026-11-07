@@ -363,7 +363,7 @@ def configura_accesso_automatico(cartella: Path) -> Optional[str]:
     if esito.returncode != 0:
         return ("accesso automatico a Windows non configurato: dopo un'interruzione di "
                 "corrente VESTA partirà solo quando qualcuno accede a Windows. Si può "
-                "configurare in seguito con VESTA.exe accesso-automatico --configura")
+                "configurare in seguito da VESTA, in Impostazioni, Avvio con Windows")
     return None
 
 

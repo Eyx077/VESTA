@@ -255,7 +255,8 @@ pixel a ogni minuto (IoU 0,42-0,94). L'opzione per telecamera
 diventa `allerta_sospesa_buio`, registrato e senza notifica, e la barra mostra
 BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
 crepuscolo (28 su 30 diventano 26, misurato con i tasselli). È spenta per ogni telecamera che non la
-sceglie; i numeri sono in `docs/FIREWEB.md`. Una prova lo verifica.
+sceglie; i numeri sono in
+[Montalbano dal vivo](#montalbano-dal-vivo-settembre-2026). Una prova lo verifica.
 
 **Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
 Lette da sole hanno portato a scrivere che "dieci incendi arrivano alla
@@ -263,6 +264,123 @@ verifica e vengono tutti scartati", ed era falso: `20240908 rm-e` non ha scarti
 della verifica dopo l'ignizione, `20200202 hp-w` si ferma su `_immobile`. Per
 capire dove si ferma un incendio bisogna riprodurre la sequenza e leggere gli
 esiti dal minuto dell'ignizione.
+
+---
+
+## Montalbano dal vivo (settembre 2026)
+
+Due raccolte contro la telecamera pubblica del Montalbano, descritta in
+[FIREWEB.md](FIREWEB.md), con il motore vero senza interfaccia e la telecamera
+ferma. Le misure sono di quando i tasselli erano attivi. La procedura è la skill
+`raccolta-dal-vivo`, e i risultati delle prossime raccolte si aggiungono qui.
+
+### La prima notte (22-23/09/2026, telecamera ferma a −153,21°)
+
+Motore vero senza interfaccia, sul cloud, con la telecamera ferma a −153,21°:
+`disattivata`, K=3, N=10, 60 secondi, invio spento. Dalle 20:04 alle 03:19 ora
+italiana, con due interruzioni del contenitore: **379 fotogrammi, 6,3 ore**.
+Misura in `misure/montalbano_notte_20260922.csv`, uscite del rilevatore
+registrate una volta e riprodotte dalla cache.
+
+- Un fotogramma al minuto, 2 interrogazioni del pan ciascuno, barra mai su
+  GUASTO, nessuna sovrimpressione, nessun fotogramma monocromatico: di notte
+  l'immagine resta a colori.
+- **Nessuna allerta**, conteggio massimo 2 su 3.
+- Il rilevatore vede una luce sul versante in primo piano (circa 22×18 pixel)
+  44 volte, ma solo in 14 fotogrammi sopra la soglia di 0,30, mai tre in dieci
+  minuti. Altri cinque punti superano la soglia una o due volte.
+- **`_immobile()` non riconoscerebbe quella luce come ferma.** La telecamera
+  non si è mossa, ma il riquadro del rilevatore su un oggetto di 20 pixel cambia
+  di qualche pixel a ogni fotogramma: fra due rilevamenti consecutivi l'IoU
+  mediano è 0,77, e nessuna delle 42 terne consecutive arriva al 92%. Allineare i
+  fotogrammi non servirebbe, perché l'incertezza è del riquadro e non della
+  telecamera. Quella notte l'unica difesa è stata la confidenza, rimasta quasi
+  sempre sotto soglia.
+- La riproduzione coincide con lo storico dal vivo in 330 minuti su 379. I 49
+  diversi sono rilevamenti vicini a 0,30 che cambiano lato della soglia perché
+  il fotogramma salvato è ricodificato in JPEG. In entrambi i casi nessuna
+  allerta e conteggio massimo 2.
+
+Il giudizio: sei ore di notte senza allerte non bastano a stimare i falsi
+allarmi del versante. Il dato che conta è un altro: **una luce che una notte
+superasse la soglia tre volte in dieci minuti partirebbe come allerta**, perché
+senza verifica temporale l'unico filtro che resta per gli oggetti fermi non ha
+funzionato su un oggetto di 20 pixel. Se la telecamera torna ferma e la raccolta riprende, va misurato quante
+notti succede; la correzione possibile è un confronto del riquadro più
+tollerante per gli oggetti piccoli, da misurare anche sulla baseline FIgLib.
+
+Il 26/09 alle 18 la telecamera ruotava senza fermarsi, e la raccolta di giorno
+non è partita.
+
+### La seconda raccolta (27/09/2026, telecamera ferma a +147,07°)
+
+Un'altra posizione, scelta da chi gestisce la telecamera: il traliccio occupa il
+terzo sinistro, poi il versante boscato e la pianura di Prato. Stessa
+configurazione, dalle 18:04 alle 00:04 ora italiana: **354 fotogrammi, 5,9 ore**,
+di cui circa un'ora di luce. Misura in `misure/montalbano_147_20260927.csv`.
+
+- **Due allerte false, tutte e due di notte**, alle 20:34 e alle 23:46: due luci
+  isolate e azzurrate sul versante buio, riquadri di circa 20×18 pixel, confidenza
+  fra 0,30 e 0,61. La riproduzione dalla cache ritrova le stesse due.
+- `_immobile()` non le scarta, come previsto dalla notte del 22/09: l'IoU fra
+  riquadri consecutivi della stessa luce va da 0,42 a 0,94, e nessuna terna arriva
+  al 92% su tutte le coppie.
+- Di giorno nessuna allerta. Al tramonto il traliccio è arrivato a 2 rilevamenti
+  su 3: se questa posizione resta, va escluso come zona.
+- 6 cicli persi su 360 per uno scaricamento interrotto dal sito: il processo usava
+  il codice di prima che `SorgenteFireWeb` riprovasse gli scaricamenti
+  interrotti.
+
+**Senza una correzione, a +147,07° la verifica disattivata dà circa due allerte
+false per notte.** Il 22/09 a −153,21° non ne aveva date, ma la causa è la
+stessa: il criterio di `_immobile()` non riconosce le luci piccole.
+
+### Due correzioni misurate, adottata la sospensione col buio
+
+Misurate riproducendo dalla cache, con uno script fuori dal repository che
+sostituisce `_immobile()` in memoria o filtra le allerte a valle. La variante
+senza correzioni riproduce esattamente le tre misure di riferimento (19/12,8/0,
+28/10,5/24,4, 27/13,1/19,5).
+
+- **Tolleranza sui bordi per gli oggetti piccoli**: un gruppo di riquadri con il
+  lato massimo entro 40 pixel è fermo se ogni bordo resta entro N pixel dal primo.
+  Vale per tutte le telecamere.
+- **Sospensione col buio**: nessuna allerta automatica se la luminosità media del
+  fotogramma è sotto una soglia. Su Montalbano la notte sta fra 16 e 30, il
+  pomeriggio fra 59 e 80.
+
+| con `disattivata` | FIgLib: incendi | ritardo | falsi al giorno | Montalbano: allerte in 12,2 h |
+|---|---:|---:|---:|---:|
+| nessuna correzione | 28/30 | 10,5 | 24,4 | 2 |
+| tolleranza 3 o 5 px | 26/30 | 9,0-9,3 | 13,4 | 1 |
+| tolleranza 8 px | 26/30 | 9,3 | 13,4 | 0 |
+| buio sotto 30 | 27/30 | 9,8 | 24,4 | 0 |
+| buio sotto 45 | 26/30 | 9,8 | 20,7 | 0 |
+| tolleranza 8 px e buio sotto 45 | 25/30 | 9,3 | 9,8 | 0 |
+
+Con `richiesta` nessuna delle due cambia niente (19/30, 12,8 minuti, zero falsi):
+la verifica temporale scarta già quelle luci.
+
+Cosa costano:
+
+- la **tolleranza** perde `hp-w` e `rm-e`, i due incendi che `disattivata`
+  rilevava più tardi (30 e 29 minuti): il riquadro del fumo appena nato cambia
+  poco quanto quello di una luce. In cambio toglie quasi metà dei falsi allarmi
+  diurni di FIgLib (su `om-n`, `om-e`, `pi-s`);
+- il **buio sotto 45** perde `rm-s`, l'unico incendio notturno di FIgLib, e
+  `rm-e`, rilevato al crepuscolo. Su FIgLib toglie pochi falsi allarmi, perché
+  lì sono quasi tutti di giorno; su Montalbano li toglie tutti. Sotto 30 perde
+  solo `rm-e`, ma la notte di Montalbano arriva a 29 e il margine non c'è.
+
+**Decisione del 01/11/2026: la sospensione col buio**, solo per Montalbano. È
+l'opzione per telecamera `allerte_sospese_al_buio` (Impostazioni, Telecamere,
+"sospendi le allerte con il buio"), spenta per tutte le altre. Con luminosità
+media sotto `LUMINOSITA_BUIO` (45, `temporale.py`) l'analisi prosegue, ma una
+conferma della persistenza diventa `allerta_sospesa_buio`: lo storico la
+registra con l'immagine, nessuna notifica parte, e la barra di stato mostra
+BUIO. Il prezzo è che di notte Montalbano non dà allerte automatiche. La
+tolleranza sui bordi resta non adottata: cambia tutte le telecamere e servono
+prima i dati diurni.
 
 ---
 

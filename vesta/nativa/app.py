@@ -14,10 +14,11 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from . import stile
 from .finestra import FinestraPrincipale
 from .. import config as cfgmod
+from .. import percorsi
 from ..config import Config, FILE_CONFIG, da_configurare
 from ..motore import Supervisore, configura_log, log
 
-NOME_MUTEX = "Global\\VESTA-Sorveglianza"
+NOME_MUTEX = percorsi.nome_mutex()
 _ERROR_ALREADY_EXISTS = 183
 
 

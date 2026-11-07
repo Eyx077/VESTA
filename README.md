@@ -33,15 +33,20 @@ a internet serve solo per mandare i messaggi Telegram.
    - la cartella: va bene quella proposta, e non servono i permessi di
      amministratore;
    - i collegamenti sul desktop e nel menu Start;
-   - **sul PC della postazione** spuntare *Avvia VESTA all'accesso a Windows* e
-     *Accedi a Windows automaticamente*: così dopo un'interruzione di corrente
-     VESTA riparte da sola. Windows chiede la password dell'utente, che viene
-     salvata cifrata. Conviene un utente Windows dedicato alla postazione.
+   - *Avvia VESTA all'accesso a Windows* e *Accedi a Windows automaticamente*,
+     già spuntate: **sul PC della postazione** lasciarle, così dopo
+     un'interruzione di corrente VESTA riparte da sola; su un PC personale
+     toglierle. Windows chiede la password dell'utente, che viene salvata
+     cifrata. Conviene un utente Windows dedicato alla postazione. Si cambiano
+     anche dopo, in Impostazioni → *Avvio con Windows*.
 4. Alla fine premere **Avvia VESTA**: si apre la configurazione guidata.
 
 Per **aggiornare** si esegue il programma di installazione della nuova versione:
-impostazioni, storico e immagini restano. Per **disinstallare**: Impostazioni di
-Windows → App installate → VESTA. I dati restano in `%USERPROFILE%\VESTA-dati`.
+impostazioni, storico e immagini restano, e le scelte sull'avvio automatico
+vengono riproposte. Per **disinstallare**: Impostazioni di Windows → App
+installate → VESTA. Se l'accesso automatico a Windows è attivo, la
+disinstallazione propone di disattivarlo: senza VESTA il PC continuerebbe a
+entrare senza password. I dati restano in `%USERPROFILE%\VESTA-dati`.
 
 ---
 
@@ -88,7 +93,9 @@ centro dell'immagine. Si può fare dopo: come si misurano è spiegato in
 2. Aggiungere il bot al gruppo della squadra e premere **Trova il gruppo**.
 3. Premere **Invia messaggio di prova**: deve arrivare nel gruppo.
 
-Il token è una password: chi lo conosce può scrivere a nome del bot.
+Il token è una password: chi lo conosce può scrivere a nome del bot. Dopo, il
+token e il gruppo si cambiano in Impostazioni → *Notifiche Telegram*, dove
+**Invia messaggio di prova** prova i valori scritti prima di salvarli.
 
 Alla fine **Salva e avvia** fa partire la sorveglianza. Finché la configurazione
 non è completata la barra in alto mostra FERMO.
@@ -105,13 +112,23 @@ attivo*. Poi **Salva**, e in *Sorveglianza* **Ferma** e **Avvia sorveglianza**.
 
 </details>
 
-### Il resto può restare com'è
+### Impostazioni avanzate
 
-Le altre impostazioni (soglie, filtro temporale, verifica) sono già ai valori
-misurati. Cambiarle peggiora quasi sempre il rilevamento: il pulsante
-**Ripristina valori predefiniti** le riporta indietro. Se compare l'avviso
-"Analisi a tasselli attiva", togliere la spunta: dal 02/11/2026 è spenta perché
-fa perdere incendi.
+Soglie, intervallo, filtro temporale e verifica sono già ai valori misurati su 30
+incendi reali, e stanno sotto **Mostra impostazioni avanzate**, chiuse. Cambiarle
+peggiora quasi sempre il rilevamento:
+- da chiuse, una riga dice quante sono diverse dai valori consigliati;
+- prima di salvarle VESTA chiede conferma;
+- **Ripristina i valori consigliati** le riporta tutte indietro, comprese quelle
+  scelte per una singola telecamera.
+
+Ogni modifica alle impostazioni, avanzata o no, finisce nel **registro delle
+modifiche** (in fondo alle avanzate) con l'utente di Windows, e nel rapporto
+giornaliero su Telegram, con ⚠️ se riguarda un valore misurato, l'invio delle
+allerte o la sospensione delle notifiche.
+
+Se compare l'avviso "Analisi a tasselli attiva", togliere la spunta: dal
+02/11/2026 è spenta perché fa perdere incendi.
 
 ---
 

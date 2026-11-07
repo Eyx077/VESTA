@@ -9,7 +9,7 @@ from dataclasses import asdict, replace
 from typing import Any, Callable, Optional, Tuple
 
 import cv2
-from PySide6.QtCore import QThreadPool, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame,
@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
 )
 
 from . import stile as s
-from .esecutore import EsecutoreComando
+from .esecutore import esegui
 from .stato import gradi, punto_cardinale
 from ..config import LIMITI_TELECAMERA, Config, maschera_credenziali
 from ..motore import Supervisore, log
-from ..notifiche import (NotificatoreTelegram, spiega_errore_telegram, trova_gruppi,
+from ..notifiche import (invia_messaggio_di_prova, spiega_errore_telegram, trova_gruppi,
                          verifica_token)
 from ..sorgenti import PERCORSI_REOLINK, indirizzo_reolink, prova_reolink, prova_sorgente
 
@@ -65,20 +65,13 @@ def _miniatura(frame) -> QPixmap:
     return QPixmap.fromImage(immagine)
 
 
-def _invia_prova(token: str, chat_id: str, postazione: str):
-    # un notificatore a parte: quello del motore resta con la configurazione
-    # salvata finché chi configura non conferma
-    return NotificatoreTelegram(token=token, chat_id=chat_id, invio_attivo=True,
-                                postazione=postazione).invia_prova()
-
-
 class ConfigurazioneGuidata(QDialog):
     # attributi di classe: le prove li sostituiscono sull'istanza, senza rete
     prova_sorgente = staticmethod(prova_sorgente)
     prova_reolink = staticmethod(prova_reolink)
     verifica_token = staticmethod(verifica_token)
     trova_gruppi = staticmethod(trova_gruppi)
-    invia_prova = staticmethod(_invia_prova)
+    invia_prova = staticmethod(invia_messaggio_di_prova)
 
     def __init__(self, motore: Supervisore, parent=None) -> None:
         super().__init__(parent)
@@ -535,8 +528,6 @@ class ConfigurazioneGuidata(QDialog):
 
     def _esegui(self, funzione: Callable[[], Any], al_termine: Callable[[Any], None],
                 al_fallimento: Callable[[str], None]) -> None:
-        esecutore = EsecutoreComando(funzione)
-
         def finito(risultato: Any) -> None:
             if not self._chiuso:
                 al_termine(risultato)
@@ -545,9 +536,7 @@ class ConfigurazioneGuidata(QDialog):
             if not self._chiuso:
                 al_fallimento(errore)
 
-        esecutore.segnali.finito.connect(finito)
-        esecutore.segnali.fallito.connect(fallito)
-        QThreadPool.globalInstance().start(esecutore)
+        esegui(funzione, finito, fallito)
 
     def _occupato(self, occupato: bool) -> None:
         self._in_corso = occupato
@@ -831,7 +820,7 @@ class ConfigurazioneGuidata(QDialog):
             return
         try:
             da_riavviare = self._motore.applica_config(nuova)
-            nuova.salva()
+            nuova.salva(origine="configurazione guidata")
         except Exception as errore:
             log.exception("configurazione guidata: salvataggio non riuscito")
             _esito(self.esito_salvataggio, f"Impostazioni non salvate: {errore}", "errore")

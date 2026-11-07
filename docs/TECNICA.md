@@ -155,8 +155,8 @@ App installate di Windows, da cui si disinstalla.
 **Dopo un'interruzione di corrente.** L'avvio automatico fa partire VESTA
 all'accesso a Windows, non all'accensione: se il PC si ferma alla richiesta
 della password, la sorveglianza resta ferma. La casella "Accedi a Windows
-automaticamente dopo un riavvio" (o `VESTA.exe accesso-automatico --configura`)
-attiva l'accesso automatico: Windows chiede i permessi di amministratore, VESTA
+automaticamente dopo un riavvio", o in seguito *Configura* in Impostazioni →
+Avvio con Windows, attiva l'accesso automatico: Windows chiede i permessi di amministratore, VESTA
 chiede la password dell'utente, la verifica e la salva cifrata come segreto del
 sistema, lo stesso usato da Autologon di Microsoft, mai in chiaro nel registro.
 Chi ha i permessi di amministratore su quel PC può comunque recuperarla: conviene

@@ -6,13 +6,13 @@ description: Misurare l'effetto di una modifica alla pipeline o ai parametri di 
 # Misura sulle 30 sequenze FIgLib
 
 Una modifica che tocca il rilevamento si adotta solo con una misura confrontata con
-`misure/baseline_30.csv`. I numeri del README e di CLAUDE.md vengono da lì.
+`misure/baseline_30.csv`. I numeri del README e di `.claude/rules/` vengono da lì.
 
 ## Preparazione (una volta per computer)
 
-Sul PC locale la cartella dati di sviluppo è quella di `VESTA_DATI`
-(`docs/SVILUPPO.md`), non la `VESTA-dati` della VESTA installata. Sul cloud è
-`~/VESTA-dati` e si perde con il contenitore.
+Da sorgente la cartella dati è `~/VESTA-sviluppo`, mai la `VESTA-dati` della
+VESTA installata; sul cloud si perde con il contenitore. Le misure lunghe si fanno
+in cloud: sul PC il computer non deve andare in sospensione.
 
 1. Le sequenze non stanno nel repository. Scaricarle con i nomi della baseline,
    circa 2 GB, pochi minuti:
@@ -38,7 +38,9 @@ Sul PC locale la cartella dati di sviluppo è quella di `VESTA_DATI`
 
    Alla fine il confronto con la baseline deve dare zero differenze. Se ne dà,
    è cambiato qualcosa fra codice, pesi e configurazione, e va capito prima di
-   misurare altro.
+   misurare altro. La baseline è calcolata su Linux: su Windows una differenza
+   può venire dalla decodifica JPEG di OpenCV. Annotare sequenze e minuti, e se
+   restano stabili rigenerare la baseline su Windows.
 3. La registrazione non va mai committata (l'hook dei commit la blocca).
 
 ## Misurare una variante (circa 2-4 minuti)
@@ -93,7 +95,7 @@ python vesta.py benchmark --predefinita --da-cache \
   `<nome>.parametri.json`, scritto automaticamente accanto al CSV.
 - Le immagini non entrano mai nel repository.
 - Se cambia un valore predefinito, rigenerare `misure/baseline_30.csv` con
-  `--predefinita`, poi aggiornare i numeri in apertura del README e le note in
-  CLAUDE.md che li citano.
+  `--predefinita`, poi aggiornare i numeri in apertura del README e le regole in
+  `.claude/rules/` che li citano.
 - La larghezza di analisi dipende dalla RAM (`larghezza_analisi_consigliata`):
   confrontare solo misure con la stessa `larghezza_analisi` nel file dei parametri.

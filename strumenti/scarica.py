@@ -324,8 +324,10 @@ def main(argv=None) -> int:
 
     stampa_ambiente()
     if args.pesi:
-        scarica_pesi(args.pesi)
+        scaricati = scarica_pesi(args.pesi)
         stampa_ambiente()
+        if not scaricati:
+            return 1
     return 0
 
 
