@@ -38,6 +38,9 @@ solo.
   dell'immagine, gruppo Telegram trovato da VESTA) è pronta e va provata con una
   telecamera vera. Le impostazioni misurate sono chiuse sotto *Avanzate*, e ogni
   modifica finisce in un registro e nel rapporto giornaliero.
+- **Un'allerta può andare persa.** Se la rete manca per più di 15 minuti, o il PC
+  si riavvia mentre l'allerta è in coda, il messaggio non viene più reinviato e
+  resta solo nello storico. È il punto 3 delle cose da fare.
 - **Limiti che restano.**
   - Di notte e con immagini in bianco e nero niente allerte automatiche.
   - 8 incendi su 30 non vengono riconosciuti.
@@ -45,35 +48,23 @@ solo.
 ## Cosa si fa adesso
 
 Il lavoro dell'autunno è tutto in `master`: configurazione guidata, impostazioni
-protette, installatore compilato da GitHub, sviluppo sul PC con un comando. In
-ordine, ognuna una richiesta separata a Claude:
+protette, installatore compilato da GitHub, sviluppo sul PC con un comando. La
+lista completa, in ordine di urgenza e con chi fa cosa, è in
+[ROADMAP.md](ROADMAP.md). I primi punti, con gli stessi numeri:
 
-1. **Pubblicare la 2.1.0-alpha.** `/rilascio` in una sessione di Claude, oppure su
-   GitHub *Actions → prove → Run workflow*, ramo `master`, casella *rilascio*
-   spuntata. Da quel momento l'installatore si scarica da *Releases*.
-2. **Mezz'ora sul portatile, con l'installatore pubblicato:** aggiornamento sopra
-   la 2.0.11, *Configura* e *Disattiva* dell'accesso automatico, disinstallazione
-   con la casella spuntata. Poi la verifica in fondo a [SVILUPPO.md](SVILUPPO.md).
-3. **Prova con un volontario** che installa da solo, con la scheda
-   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md). Il repository è privato: a chi non
-   ha accesso vanno dati il file su una chiavetta e il README stampato. Ogni
-   punto in cui si blocca diventa una correzione, poi la 2.1.1-alpha.
-4. **Comprare la telecamera entro dicembre.** L'inverno serve a registrare tre
-   mesi di immagini del versante: ogni settimana di ritardo è una settimana in
-   meno.
+1. **Pubblicare la 2.1.0-alpha** (Tommaso): `/rilascio` in una sessione di
+   Claude, oppure su GitHub *Actions → prove → Run workflow*, ramo `master`,
+   casella *rilascio* spuntata.
+2. **Scegliere la posizione e ordinare la telecamera** (Tommaso): ogni settimana
+   di ritardo è una settimana in meno di immagini dell'inverno.
+3. **Reinviare le allerte non consegnate** (Claude).
+4. **Mezz'ora sul portatile** con l'installatore pubblicato (Tommaso).
+5. **Prova con un volontario** che installa da solo (Tommaso), con la scheda
+   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md).
 
-Le misure in sospeso non aspettano i punti 2-4, perché non dipendono dal
-portatile né dal volontario. Una per sessione:
-
-- **Criterio della luminosità su Montalbano**, tre giorni e tre notti (skill
-  `raccolta-dal-vivo`, `MODO=richiesta`). Sul PC, con `ORE=72` e la sospensione
-  disattivata: in cloud il contenitore dura sei ore e la raccolta va rilanciata
-  ogni due.
-- **Modello temporale di Pyronear** contro la verifica temporale, sulle 30
-  sequenze, in cloud.
-- **`SOVRAPPOSIZIONE_IMMOBILE = 0,92`**, in cloud.
-
-Il dettaglio è in [ROADMAP.md](ROADMAP.md).
+Poi, entro metà dicembre, la versione che va in sede con la telecamera: archivio
+dei fotogrammi, esito dell'operatore sugli eventi, file per l'assistenza. Le
+misure in sospeso si fanno in parallelo.
 
 ## Come si lavora
 
