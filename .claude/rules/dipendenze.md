@@ -17,7 +17,8 @@ anche `ruff --select E9,F63,F7,F82` e `compileall`: errori di sintassi e nomi no
 definiti, non lo stile. In `setup-python` serve `cache-dependency-path`:
 senza, l'azione cerca `requirements.txt` e il job fallisce.
 Dependabot propone gli aggiornamenti di pip e delle azioni, PySide6 escluso dalla
-6.12 in su.
+6.12 in su: l'esclusione elenca anche `pyside6-essentials`, `pyside6-addons` e
+`shiboken6`, che nel lock sono pacchetti separati.
 
 **I job Windows installano il lock, quello Linux gli intervalli.**
 `requisiti-windows.lock.txt` (Python 3.12, Windows, con gli hash) fissa le 37

@@ -12,6 +12,14 @@ updates:
       # (.claude/rules/dipendenze.md): il limite in requisiti.txt si alza solo dopo una misura
       - dependency-name: "PySide6"
         versions: [">=6.12"]
+      # nel lock PySide6 sono quattro pacchetti che vanno alla stessa versione:
+      # aggiornato uno solo, pip rifiuta il lock e i job Windows falliscono
+      - dependency-name: "pyside6-essentials"
+        versions: [">=6.12"]
+      - dependency-name: "pyside6-addons"
+        versions: [">=6.12"]
+      - dependency-name: "shiboken6"
+        versions: [">=6.12"]
 
   - package-ecosystem: github-actions
     directory: "/"

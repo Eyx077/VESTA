@@ -1,6 +1,6 @@
 # A che punto è VESTA
 
-Una pagina per ripartire. Aggiornata al 03/11/2026.
+Una pagina per ripartire. Aggiornata al 10/11/2026.
 
 ## Cos'è
 
@@ -38,26 +38,33 @@ solo.
   dell'immagine, gruppo Telegram trovato da VESTA) è pronta e va provata con una
   telecamera vera. Le impostazioni misurate sono chiuse sotto *Avanzate*, e ogni
   modifica finisce in un registro e nel rapporto giornaliero.
+- **Un'allerta può andare persa.** Se la rete manca per più di 15 minuti, o il PC
+  si riavvia mentre l'allerta è in coda, il messaggio non viene più reinviato e
+  resta solo nello storico. È il punto 3 delle cose da fare.
 - **Limiti che restano.**
   - Di notte e con immagini in bianco e nero niente allerte automatiche.
   - 8 incendi su 30 non vengono riconosciuti.
 
 ## Cosa si fa adesso
 
-In ordine, ognuna una richiesta separata a Claude:
+Il lavoro dell'autunno è tutto in `master`: configurazione guidata, impostazioni
+protette, installatore compilato da GitHub, sviluppo sul PC con un comando. La
+lista completa, in ordine di urgenza e con chi fa cosa, è in
+[ROADMAP.md](ROADMAP.md). I primi punti, con gli stessi numeri:
 
-1. **Installatore da un link.** GitHub compila e pubblica `setup.exe` quando si
-   preme *Run workflow* nella scheda Actions (casella *rilascio* spuntata, dal
-   ramo `master`). Prima versione: 2.1.0-alpha. Prima vanno unite le PR in
-   bozza, partendo dall'ultima e con *Create a merge commit*: #5, #4, poi #3.
-2. ~~**Configurazione guidata al primo avvio**~~: fatta il 03/11, si apre da
-   sola al primo avvio e da Impostazioni.
-3. ~~**Impostazioni protette**~~: fatte il 03/11, con i piccoli difetti trovati.
-4. **Prova con un volontario** che installa da solo, con la scheda
+1. **Pubblicare la 2.1.0-alpha** (Tommaso): `/rilascio` in una sessione di
+   Claude, oppure su GitHub *Actions → prove → Run workflow*, ramo `master`,
+   casella *rilascio* spuntata.
+2. **Scegliere la posizione e ordinare la telecamera** (Tommaso): ogni settimana
+   di ritardo è una settimana in meno di immagini dell'inverno.
+3. **Reinviare le allerte non consegnate** (Claude).
+4. **Mezz'ora sul portatile** con l'installatore pubblicato (Tommaso).
+5. **Prova con un volontario** che installa da solo (Tommaso), con la scheda
    [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md).
 
-Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettaglio
-è in [ROADMAP.md](ROADMAP.md).
+Poi, entro metà dicembre, la versione che va in sede con la telecamera: archivio
+dei fotogrammi, esito dell'operatore sugli eventi, file per l'assistenza. Le
+misure in sospeso si fanno in parallelo.
 
 ## Come si lavora
 
