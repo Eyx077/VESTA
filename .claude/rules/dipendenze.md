@@ -52,9 +52,13 @@ lo stesso modulo `cv2`. Il requisito è la variante headless, e
 **`vesta.py sviluppo` parte prima di qualsiasi libreria.** `strumenti/sviluppo.py`
 importa solo la libreria standard e `vesta.percorsi`, e una prova lo verifica. Sul
 PC installa il lock con gli hash nella `.venv`, altrove `requisiti.txt`. Da quel
-momento `vesta.py`, avviato con un altro Python, si rilancia con quello della
-`.venv` (`python_ambiente()`): chi scrive `python vesta.py`, persona o Claude,
-userebbe il Python di sistema senza librerie. `VESTA_AMBIENTE_ATTIVO` impedisce di
-rilanciarsi due volte. Il job Windows della CI esegue `vesta.py sviluppo` in una
-cartella pulita, quindi un passo che si rompe per chi prepara il PC si rompe
-prima in CI.
+momento `vesta.py` e gli script delle skill, avviati con un altro Python, si
+rilanciano con quello della `.venv` (`percorsi.rilancia_in_ambiente()`): chi scrive
+`python vesta.py`, persona o Claude, userebbe il Python di sistema senza librerie.
+`VESTA_AMBIENTE_ATTIVO` impedisce di rilanciarsi due volte. Il processo che
+rilancia ignora Ctrl+C e aspetta: con `subprocess.call` il processo vero verrebbe
+ucciso dopo un quarto di secondo, senza i suoi `finally` (`compila` lascerebbe
+`_revisione_build.py`). `sviluppo` non si rilancia: una `.venv` di un altro Python
+lo sostituirebbe, e il passo ambiente la rifiuta confrontando `pyvenv.cfg`. Il job
+Windows della CI esegue `vesta.py sviluppo --senza-pesi` in una cartella pulita,
+quindi un passo che si rompe per chi prepara il PC si rompe prima in CI.

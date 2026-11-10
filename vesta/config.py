@@ -211,7 +211,7 @@ def percorso_pesi_configurati(config: "Config") -> Optional[Path]:
     if candidato.exists():
         return candidato
     for p in sorted(CARTELLA_PESI.glob("**/*")):
-        if p.is_file() and str(p).endswith((".onnx", ".tar.gz")):
+        if percorsi.file_di_pesi(p):
             return p
     # ultimi di proposito: chi riaddestra il modello non deve ricompilare niente,
     # e i pesi nel pacchetto sono la riserva dell'exe: senza, il rilevatore

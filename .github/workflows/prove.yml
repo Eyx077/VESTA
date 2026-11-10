@@ -28,17 +28,12 @@ jobs:
           # senza questa riga setup-python cerca requirements.txt e il job fallisce
           cache-dependency-path: requisiti-windows.lock.txt
 
-      - name: Pesi dalla cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/VESTA-sviluppo/pesi
-          key: pesi-rapid-raccoon-v8.1.0
-
       # lo stesso comando di chi prepara il PC (docs/SVILUPPO.md), in una cartella
       # pulita: crea la .venv, installa il lock con gli hash (le versioni che
-      # finiscono nel pacchetto), scarica i pesi se la cache non li ha, esegue le prove
+      # finiscono nel pacchetto), esegue le prove. Senza pesi: le prove non li usano,
+      # e un disservizio di HuggingFace non deve far fallire un commit che non c'entra
       - name: Prepara lo sviluppo ed esegue le prove
-        run: python vesta.py sviluppo
+        run: python vesta.py sviluppo --senza-pesi
 
       # solo errori di sintassi e nomi non definiti, anche nei rami che le prove
       # non eseguono: non è un controllo di stile, che il progetto non usa

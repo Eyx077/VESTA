@@ -11,6 +11,13 @@ from pathlib import Path
 RADICE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(RADICE))
 
+# solo nel processo lanciato: i processi del benchmark reimportano questo file
+if __name__ == "__main__":
+    from vesta.percorsi import rilancia_in_ambiente
+    _codice = rilancia_in_ambiente(RADICE, Path(__file__).resolve(), sys.argv[1:])
+    if _codice is not None:
+        sys.exit(_codice)
+
 from vesta import temporale  # noqa: E402
 
 # si applica all'import e non in main(): su Windows i processi del benchmark

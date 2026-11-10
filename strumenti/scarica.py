@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from vesta import config as cfgmod
 from vesta.config import CARTELLA_PESI, PESI_DISPONIBILI, PESI_PREDEFINITI, Config
+from vesta.percorsi import file_di_pesi
 
 
 def stampa_ambiente() -> dict:
@@ -69,7 +70,7 @@ def pesi_scaricati() -> list:
     if not CARTELLA_PESI.exists():
         return []
     return [p for p in sorted(CARTELLA_PESI.glob("**/*"))
-            if p.is_file() and (p.suffix in {".pt", ".onnx"} or p.name.endswith(".tar.gz"))]
+            if file_di_pesi(p) or (p.is_file() and p.suffix == ".pt")]
 
 
 def verifica_sha256(percorso: Path, atteso: Optional[str]) -> Optional[str]:

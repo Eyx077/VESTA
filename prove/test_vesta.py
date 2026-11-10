@@ -3763,11 +3763,15 @@ def _sviluppo_preparazione():
     from strumenti.sviluppo import Preparazione
 
     sorgente = (RADICE / "strumenti" / "sviluppo.py").read_text(encoding="utf-8")
-    moduli = {(n.module if isinstance(n, ast.ImportFrom) else a.name).split(".")[0]
-              for n in ast.parse(sorgente).body if isinstance(n, (ast.Import, ast.ImportFrom))
-              for a in n.names}
+    moduli = set()
+    for nodo in ast.parse(sorgente).body:
+        if isinstance(nodo, ast.Import):
+            moduli |= {a.name for a in nodo.names}
+        elif isinstance(nodo, ast.ImportFrom):
+            moduli |= ({f"vesta.{a.name}" for a in nodo.names} if nodo.module == "vesta"
+                       else {nodo.module})
     assert moduli <= {"__future__", "argparse", "os", "shutil", "subprocess", "sys", "pathlib",
-                      "typing", "vesta"}, f"parte prima delle librerie, ma importa {moduli}"
+                      "typing", "vesta.percorsi"}, f"parte prima delle librerie, ma importa {moduli}"
 
     originale = os.environ["VESTA_DATI"]
     base = Path(tempfile.mkdtemp(prefix="sviluppo-", dir=originale))
@@ -3779,15 +3783,16 @@ def _sviluppo_preparazione():
     class PreparazioneMuta(Preparazione):
         # le tabelle simulate, con "NO ... Fermo qui", finirebbero nell'output di
         # 'vesta.py sviluppo' proprio prima di quella vera, e sembrerebbero un errore
-        def esegui(self, con_prove=True):
+        def esegui(self, con_prove=True, con_pesi=True):
             with contextlib.redirect_stdout(io.StringIO()):
-                return super().esegui(con_prove)
+                return super().esegui(con_prove, con_pesi)
 
     def preparazione(radice, **valori):
         p = PreparazioneMuta(radice)
         p.windows, p.versione, p.bit64 = True, (3, 12, 7), True
         p.eseguibile, p.prefisso = "C:\\Python312\\python.exe", "C:\\Python312"
         p.comandi, p.esiti_comandi = [], {}
+        p._variabile_permanente = lambda: None
         for chiave, valore in valori.items():
             setattr(p, chiave, valore)
 
@@ -3796,6 +3801,7 @@ def _sviluppo_preparazione():
             if "venv" in comando:
                 p.python_ambiente().parent.mkdir(parents=True, exist_ok=True)
                 p.python_ambiente().write_bytes(b"")
+                (radice / ".venv" / "pyvenv.cfg").write_text("home = C:\\Python312\nversion = 3.12.7\n")
             if "scarica" in comando:
                 (base / "dati" / "pesi" / "prova").mkdir(parents=True, exist_ok=True)
                 (base / "dati" / "pesi" / "prova" / "onnx_cpu.tar.gz").write_bytes(b"")
@@ -3846,27 +3852,57 @@ def _sviluppo_preparazione():
         p = preparazione(radice, esiti_comandi={"prove": 1})
         assert p.esegui() == 1 and p.esiti[-1][0] == "prove", p.esiti
 
+        p = preparazione(radice)
+        p._variabile_permanente = lambda: "C:\\Users\\a\\VESTA-sviluppo"
+        assert p.esegui() == 1 and "VESTA installata" in p.esiti[-1][2] and not p.comandi, (
+            "una VESTA_DATI permanente cambierebbe la cartella della VESTA installata")
+
+        vecchia = base / "vecchia"
+        (vecchia / ".venv" / "Scripts").mkdir(parents=True)
+        (vecchia / ".venv" / "Scripts" / "python.exe").write_bytes(b"")
+        (vecchia / ".venv" / "pyvenv.cfg").write_text("home = C:\\Python313\nversion = 3.13.1\n")
+        p = preparazione(vecchia)
+        assert p.esegui() == 1 and "cancellare la cartella .venv" in p.esiti[-1][2], p.esiti
+        assert not any("pip" in c for c in p.comandi), "installa nella .venv di un altro Python"
+
+        p = preparazione(radice)
+        assert p.esegui(con_pesi=False) == 0 and not any("scarica" in c for c in p.comandi)
+
+        corrente = os.getcwd()
+        os.chdir(base)
+        os.environ["VESTA_DATI"] = "dati-relativa"
+        try:
+            p = preparazione(radice)
+            p.esegui(con_prove=False, con_pesi=False)
+            assert os.environ["VESTA_DATI"] == str((base / "dati-relativa").resolve()), (
+                "scarica e prove, lanciati dalla cartella del repository, userebbero un'altra cartella")
+        finally:
+            os.chdir(corrente)
+            os.environ["VESTA_DATI"] = str(base / "dati")
+
         linux = preparazione(radice, windows=False)
         assert linux.requisiti() == ["-r", "requisiti.txt"], linux.requisiti()
 
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("instradatore_sviluppo", RADICE / "vesta.py")
-        instradatore = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(instradatore)
+        from vesta import percorsi
         con_ambiente = base / "con-ambiente"
-        python = con_ambiente / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        python = percorsi.python_ambiente(con_ambiente, windows=True)
+        senza_console = percorsi.python_ambiente(con_ambiente, windows=True, senza_console=True)
         rilanciato = os.environ.pop("VESTA_AMBIENTE_ATTIVO", None)
         try:
-            assert instradatore.python_ambiente(con_ambiente, sys.prefix) is None, "senza .venv"
+            usa = lambda prefisso, eseguibile="C:\\Python312\\python.exe": percorsi.ambiente_da_usare(  # noqa: E731
+                con_ambiente, prefisso, eseguibile, windows=True)
+            assert usa(sys.prefix) is None, "senza .venv"
             python.parent.mkdir(parents=True)
             python.write_bytes(b"")
-            assert instradatore.python_ambiente(con_ambiente, sys.prefix) == python, (
+            senza_console.write_bytes(b"")
+            assert usa(sys.prefix) == python, (
                 "'python vesta.py' con il Python di sistema non passa a quello della .venv")
-            assert instradatore.python_ambiente(con_ambiente, str(con_ambiente / ".venv")) is None, (
+            assert usa(sys.prefix, "C:\\Python312\\pythonw.exe") == senza_console, (
+                "avviata con pythonw, VESTA si rilancerebbe con una finestra di console")
+            assert usa(str(con_ambiente / ".venv")) is None, (
                 "dentro la .venv vesta.py si rilancerebbe all'infinito")
             os.environ["VESTA_AMBIENTE_ATTIVO"] = "1"
-            assert instradatore.python_ambiente(con_ambiente, sys.prefix) is None, (
-                "un processo già rilanciato si rilancerebbe ancora")
+            assert usa(sys.prefix) is None, "un processo già rilanciato si rilancerebbe ancora"
         finally:
             os.environ.pop("VESTA_AMBIENTE_ATTIVO", None)
             if rilanciato is not None:
@@ -3888,6 +3924,73 @@ def _scarica_pesi_uscita():
         assert scarica.main(["--pesi"]) == 0
     finally:
         scarica.scarica_pesi, scarica.stampa_ambiente = originali
+
+
+@prova("rilancio nella .venv: Ctrl+C lascia chiudere in ordine il processo vero")
+def _rilancio_ctrl_c():
+    import signal
+    import subprocess
+
+    sorgente = (RADICE / "vesta" / "percorsi.py").read_text(encoding="utf-8")
+    assert "subprocess.call(" not in sorgente, "subprocess.call uccide il figlio dopo Ctrl+C"
+    if os.name == "nt":
+        return
+    base = Path(tempfile.mkdtemp(prefix="rilancio-", dir=os.environ["VESTA_DATI"]))
+    python = base / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    segno = base / "chiuso.txt"
+    figlio = base / "figlio.py"
+    figlio.write_text(
+        "import sys, time\n"
+        "try:\n"
+        "    print('pronto', flush=True)\n"
+        "    time.sleep(30)\n"
+        "except KeyboardInterrupt:\n"
+        "    time.sleep(1)\n"
+        "    open(sys.argv[1], 'w').write('chiuso')\n", encoding="utf-8")
+    genitore = base / "genitore.py"
+    genitore.write_text(
+        f"import sys\nsys.path.insert(0, {str(RADICE)!r})\nfrom pathlib import Path\n"
+        f"from vesta.percorsi import rilancia_in_ambiente\n"
+        f"sys.exit(rilancia_in_ambiente(Path({str(base)!r}), Path({str(figlio)!r}), [{str(segno)!r}]))\n",
+        encoding="utf-8")
+    ambiente = {k: v for k, v in os.environ.items() if k != "VESTA_AMBIENTE_ATTIVO"}
+    processo = subprocess.Popen([sys.executable, str(genitore)], env=ambiente, text=True,
+                                stdout=subprocess.PIPE, start_new_session=True)
+    try:
+        assert processo.stdout.readline().strip() == "pronto", "il processo vero non è partito"
+        os.killpg(processo.pid, signal.SIGINT)
+        assert processo.wait(timeout=20) == 0, processo.returncode
+    finally:
+        if processo.poll() is None:
+            os.killpg(processo.pid, signal.SIGKILL)
+        processo.stdout.close()
+    assert segno.exists(), "il processo vero è stato ucciso prima di chiudere in ordine"
+
+
+@prova("da sorgente: chi aveva i dati in VESTA-dati viene avvisato della cartella nuova")
+def _dati_precedenti():
+    from vesta import percorsi
+
+    casa = Path(tempfile.mkdtemp(prefix="casa-", dir=os.environ["VESTA_DATI"]))
+    impostata = os.environ.pop("VESTA_DATI")
+    try:
+        assert percorsi.dati_precedenti(casa) is None, "senza dati di prima non c'è niente da dire"
+        (casa / "VESTA-dati").mkdir()
+        (casa / "VESTA-dati" / "config.json").write_text("{}", encoding="utf-8")
+        assert percorsi.dati_precedenti(casa) == casa / "VESTA-dati"
+        (casa / "VESTA-sviluppo").mkdir()
+        (casa / "VESTA-sviluppo" / "config.json").write_text("{}", encoding="utf-8")
+        assert percorsi.dati_precedenti(casa) is None, "l'avviso si ripeterebbe a ogni avvio"
+        (casa / "VESTA-sviluppo" / "config.json").unlink()
+        os.environ["VESTA_DATI"] = str(casa / "altrove")
+        assert percorsi.dati_precedenti(casa) is None, "con VESTA_DATI la cartella è una scelta"
+    finally:
+        os.environ["VESTA_DATI"] = impostata
+    app = (RADICE / "vesta" / "nativa" / "app.py").read_text(encoding="utf-8")
+    assert app.index("percorsi.dati_precedenti()") < app.index("cfgmod.crea_cartelle()"), (
+        "dopo crea_cartelle e salva la cartella nuova ha già un config.json e l'avviso non compare")
 
 
 def main() -> int:

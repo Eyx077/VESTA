@@ -26,7 +26,6 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
 RADICE = Path(__file__).resolve().parent
 sys.path.insert(0, str(RADICE))
@@ -220,18 +219,6 @@ def _compilato() -> bool:
     return compilato()
 
 
-def python_ambiente(radice: Path = RADICE, prefisso: str = sys.prefix) -> Optional[Path]:
-    # sul PC le librerie stanno nella .venv di 'vesta.py sviluppo': chi scrive
-    # 'python vesta.py', persona o Claude, userebbe il Python di sistema senza librerie
-    if os.environ.get("VESTA_AMBIENTE_ATTIVO") == "1":
-        return None
-    cartella = radice / ".venv"
-    python = cartella / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if not python.exists() or Path(prefisso).resolve() == cartella.resolve():
-        return None
-    return python
-
-
 def _disponibili() -> dict:
     if not _compilato():
         return COMANDI
@@ -281,11 +268,13 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     try:
-        ambiente = None if _compilato() else python_ambiente()
-        if ambiente:
-            os.environ["VESTA_AMBIENTE_ATTIVO"] = "1"
-            sys.exit(subprocess.call([str(ambiente), str(Path(__file__).resolve()),
-                                      *sys.argv[1:]]))
+        # 'sviluppo' resta sul Python con cui è stato lanciato: una .venv di un altro
+        # Python lo sostituirebbe, e il controllo della versione guarderebbe quella
+        if sys.argv[1:2] != ["sviluppo"]:
+            from vesta.percorsi import rilancia_in_ambiente
+            codice = rilancia_in_ambiente(RADICE, Path(__file__).resolve(), sys.argv[1:])
+            if codice is not None:
+                sys.exit(codice)
         sys.exit(main())
     except KeyboardInterrupt:
         print("\nchiuso.")

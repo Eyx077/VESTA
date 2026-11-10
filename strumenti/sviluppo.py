@@ -39,8 +39,34 @@ class Preparazione:
         return shutil.which(programma)
 
     def python_ambiente(self) -> Path:
-        cartella = self.radice / ".venv"
-        return cartella / "Scripts" / "python.exe" if self.windows else cartella / "bin" / "python"
+        return percorsi.python_ambiente(self.radice, self.windows)
+
+    def _variabile_permanente(self) -> Optional[str]:
+        # una VESTA_DATI scritta nel registro (setx) vale anche per la VESTA
+        # installata, che al riavvio partirebbe dalla cartella di sviluppo
+        if not self.windows:
+            return None
+        import winreg
+        for radice, chiave in ((winreg.HKEY_CURRENT_USER, "Environment"),
+                               (winreg.HKEY_LOCAL_MACHINE,
+                                r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+            try:
+                with winreg.OpenKey(radice, chiave) as aperta:
+                    return str(winreg.QueryValueEx(aperta, "VESTA_DATI")[0])
+            except OSError:
+                continue
+        return None
+
+    def _versione_ambiente(self) -> Optional[str]:
+        try:
+            righe = (self.radice / ".venv" / "pyvenv.cfg").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return None
+        for riga in righe:
+            chiave, _, valore = riga.partition("=")
+            if chiave.strip() in ("version", "version_info"):
+                return valore.strip()
+        return None
 
     def requisiti(self) -> List[str]:
         # il lock ha gli hash dei pacchetti per Windows: altrove gli intervalli
@@ -77,12 +103,22 @@ class Preparazione:
         return ("cartella del repository", True, str(self.radice))
 
     def cartella_dati(self) -> Esito:
-        cartella = percorsi.cartella_dati()
+        permanente = self._variabile_permanente()
+        if permanente:
+            return ("cartella dati", False, f"VESTA_DATI è impostata in Windows ({permanente}) "
+                    "e vale anche per la VESTA installata, che userebbe quella cartella: "
+                    "toglierla dalle variabili d'ambiente di Windows. Da sorgente VESTA usa "
+                    "da sola VESTA-sviluppo")
+        cartella = percorsi.cartella_dati().resolve()
         installata = Path.home() / "VESTA-dati"
-        if os.path.normcase(str(cartella.resolve())) == os.path.normcase(str(installata.resolve())):
+        if os.path.normcase(str(cartella)) == os.path.normcase(str(installata.resolve())):
             return ("cartella dati", False, "VESTA_DATI indica la cartella della VESTA "
                     "installata: toglierla dalle variabili d'ambiente di Windows. Da "
                     "sorgente VESTA usa da sola VESTA-sviluppo")
+        if os.environ.get("VESTA_DATI"):
+            # assoluta: scarica e prove girano dalla cartella del repository, e una
+            # VESTA_DATI relativa li porterebbe in un'altra cartella
+            os.environ["VESTA_DATI"] = str(cartella)
         try:
             cartella.mkdir(parents=True, exist_ok=True)
         except OSError as errore:
@@ -92,6 +128,11 @@ class Preparazione:
     def ambiente(self) -> Esito:
         python = self.python_ambiente()
         if python.exists():
+            attesa = ".".join(str(n) for n in self.versione[:2])
+            versione = self._versione_ambiente()
+            if versione and versione != attesa and not versione.startswith(attesa + "."):
+                return ("ambiente .venv", False, f"la .venv è di Python {versione}, non {attesa}: "
+                        "cancellare la cartella .venv e rilanciare lo stesso comando")
             return ("ambiente .venv", True, "già presente")
         if self._esegui([self.eseguibile, "-m", "venv", str(self.radice / ".venv")]) != 0 \
                 or not python.exists():
@@ -108,10 +149,8 @@ class Preparazione:
         return ("librerie", True, self.requisiti()[-1])
 
     def _pesi_presenti(self) -> List[Path]:
-        # Pyronear pubblica il modello ONNX dentro un .tar.gz: lo stesso criterio di
-        # pesi_scaricati() in strumenti/scarica.py
         return sorted(p for p in (percorsi.cartella_dati() / "pesi").glob("**/*")
-                      if p.is_file() and (p.suffix == ".onnx" or p.name.endswith(".tar.gz")))
+                      if percorsi.file_di_pesi(p))
 
     def pesi(self) -> Esito:
         if not self._pesi_presenti():
@@ -128,9 +167,11 @@ class Preparazione:
             return ("prove", False, f"uscita {uscita}: le prove fallite sono qui sopra")
         return ("prove", True, "uscita 0")
 
-    def esegui(self, con_prove: bool = True) -> int:
+    def esegui(self, con_prove: bool = True, con_pesi: bool = True) -> int:
         passi = [self.interprete, self.repository, self.cartella_dati, self.ambiente,
-                 self.librerie, self.pesi]
+                 self.librerie]
+        if con_pesi:
+            passi.append(self.pesi)
         if con_prove:
             passi.append(self.prove)
         for passo in passi:
@@ -164,8 +205,10 @@ def main(argv=None) -> int:
                     ".venv, librerie, cartella dati VESTA-sviluppo, pesi e prove. Si può "
                     "ripetere: i passi già fatti non si ripetono.")
     p.add_argument("--senza-prove", action="store_true", help="non esegue le prove alla fine")
+    p.add_argument("--senza-pesi", action="store_true",
+                   help="non scarica i pesi: le prove non li usano (CI)")
     args = p.parse_args(argv)
-    return Preparazione().esegui(con_prove=not args.senza_prove)
+    return Preparazione().esegui(con_prove=not args.senza_prove, con_pesi=not args.senza_pesi)
 
 
 if __name__ == "__main__":
