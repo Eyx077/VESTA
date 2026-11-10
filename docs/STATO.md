@@ -1,6 +1,6 @@
 # A che punto è VESTA
 
-Una pagina per ripartire. Aggiornata al 03/11/2026.
+Una pagina per ripartire. Aggiornata al 10/11/2026.
 
 ## Cos'è
 
@@ -44,20 +44,36 @@ solo.
 
 ## Cosa si fa adesso
 
-In ordine, ognuna una richiesta separata a Claude:
+Il lavoro dell'autunno è tutto in `master`: configurazione guidata, impostazioni
+protette, installatore compilato da GitHub, sviluppo sul PC con un comando. In
+ordine, ognuna una richiesta separata a Claude:
 
-1. **Installatore da un link.** GitHub compila e pubblica `setup.exe` quando si
-   preme *Run workflow* nella scheda Actions (casella *rilascio* spuntata, dal
-   ramo `master`). Prima versione: 2.1.0-alpha. Prima vanno unite le PR in
-   bozza, partendo dall'ultima e con *Create a merge commit*: #5, #4, poi #3.
-2. ~~**Configurazione guidata al primo avvio**~~: fatta il 03/11, si apre da
-   sola al primo avvio e da Impostazioni.
-3. ~~**Impostazioni protette**~~: fatte il 03/11, con i piccoli difetti trovati.
-4. **Prova con un volontario** che installa da solo, con la scheda
-   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md).
+1. **Pubblicare la 2.1.0-alpha.** `/rilascio` in una sessione di Claude, oppure su
+   GitHub *Actions → prove → Run workflow*, ramo `master`, casella *rilascio*
+   spuntata. Da quel momento l'installatore si scarica da *Releases*.
+2. **Mezz'ora sul portatile, con l'installatore pubblicato:** aggiornamento sopra
+   la 2.0.11, *Configura* e *Disattiva* dell'accesso automatico, disinstallazione
+   con la casella spuntata. Poi la verifica in fondo a [SVILUPPO.md](SVILUPPO.md).
+3. **Prova con un volontario** che installa da solo, con la scheda
+   [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md). Il repository è privato: a chi non
+   ha accesso vanno dati il file su una chiavetta e il README stampato. Ogni
+   punto in cui si blocca diventa una correzione, poi la 2.1.1-alpha.
+4. **Comprare la telecamera entro dicembre.** L'inverno serve a registrare tre
+   mesi di immagini del versante: ogni settimana di ritardo è una settimana in
+   meno.
 
-Le misure (criterio della luminosità su Montalbano) ripartono dopo. Il dettaglio
-è in [ROADMAP.md](ROADMAP.md).
+Le misure in sospeso non aspettano i punti 2-4, perché non dipendono dal
+portatile né dal volontario. Una per sessione:
+
+- **Criterio della luminosità su Montalbano**, tre giorni e tre notti (skill
+  `raccolta-dal-vivo`, `MODO=richiesta`). Sul PC, con `ORE=72` e la sospensione
+  disattivata: in cloud il contenitore dura sei ore e la raccolta va rilanciata
+  ogni due.
+- **Modello temporale di Pyronear** contro la verifica temporale, sulle 30
+  sequenze, in cloud.
+- **`SOVRAPPOSIZIONE_IMMOBILE = 0,92`**, in cloud.
+
+Il dettaglio è in [ROADMAP.md](ROADMAP.md).
 
 ## Come si lavora
 
