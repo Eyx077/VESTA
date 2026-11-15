@@ -6,7 +6,13 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+      day: monday
     open-pull-requests-limit: 5
+    # minori e correzioni in una PR sola; una versione principale resta a parte,
+    # perché va provata e non solo installata
+    groups:
+      librerie:
+        update-types: [minor, patch]
     ignore:
       # 6.12.0 manda in crash l'interprete alla fine delle prove su Linux
       # (.claude/rules/dipendenze.md): il limite in requisiti.txt si alza solo dopo una misura
@@ -25,3 +31,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+      day: monday
+    groups:
+      azioni:
+        patterns: ["*"]
