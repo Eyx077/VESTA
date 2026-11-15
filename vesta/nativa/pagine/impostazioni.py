@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 import math
@@ -402,7 +399,7 @@ class PaginaImpostazioni(QWidget):
         self._errore_coordinate = ""
         self._editor_zone.imposta_zone(voce.get("zone_escluse"))
         self._aggiorna_numero_zone()
-        # le zone si disegnano sul fotogramma di QUESTA telecamera: con quello
+        # le zone si disegnano sul fotogramma di questa telecamera: con quello
         # della telecamera precedente si escluderebbe l'area sbagliata
         self._aggiorna_fotogramma_zone()
 
@@ -676,7 +673,7 @@ class PaginaImpostazioni(QWidget):
 
     def _costruisci_aspetto(self) -> QFrame:
         g = self._gruppo("Aspetto")
-        # NON passa da self._campi: è una preferenza della finestra, non un campo di Config
+        # non passa da self._campi: è una preferenza della finestra, non un campo di Config
         self._movimento = QCheckBox("Disattiva l'animazione dell'indicatore")
         self._movimento.setChecked(movimento_ridotto())
         self._movimento.setAccessibleDescription(

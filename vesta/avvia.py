@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Avvia la sorveglianza. Ci si arriva da 'vesta.py avvia'.
 

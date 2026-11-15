@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
@@ -279,7 +276,7 @@ class PaginaStorico(QWidget):
         # requests non serve all'analisi ma all'invio: senza, VESTA rileva e non
         # avvisa, e chi è in sede legge questo pannello, non un terminale
         _riga("requests", m.get("requests") or "assente: le allerte non possono essere inviate")
-        # QUALE modello è caricato, non quali file ci sono in VESTA-dati:
+        # quale modello è caricato, non quali file ci sono in VESTA-dati:
         # nell'eseguibile i pesi sono inclusi nel programma, e "nessuno, eseguire
         # installa" sarebbe falso due volte: lì il comando "installa" non esiste
         _riga("modello in uso",

@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 import ipaddress
@@ -130,11 +127,8 @@ FIREWEB_TENTATIVI_SCARICAMENTO = 3
 FIREWEB_GIRO_SECONDI = 105.0
 FIREWEB_MARGINE_GIRO = 20.0
 FIREWEB_TOLLERANZA_GRADI = 0.5
-# la banda con pan e tilt, il logo e l'orologio cambiano a ogni fotogramma: il
-# rilevatore li vede e la verifica temporale li conta come variazione. Il bordo
-# del logo CSN arriva alla riga 135, misurata sui pixel identici in 37
-# fotogrammi di preset diversi: tagliarne 120 ne lasciava la punta, un oggetto
-# fisso e contrastato che con la verifica disattivata nessun filtro scarta
+# pan, tilt, logo e orologio in sovrimpressione cambiano a ogni fotogramma e
+# ingannano rilevatore e verifica: il logo CSN arriva alla riga 135
 FIREWEB_RIGHE_SOVRIMPRESSIONE = 140
 FIREWEB_INTESTAZIONI = {
     "User-Agent": "VESTA (rilevamento fumo, VAB sez. C.M.; nessun comando alla telecamera)",
@@ -242,11 +236,9 @@ class SorgenteFireWeb(SorgenteFrame):
                     try:
                         frame = self._scarica_se_nuovo(requests)
                     except OSError:
-                        # FireWeb chiude a volte la connessione a poche centinaia
-                        # di byte dalla fine (27/09/2026: 6 cicli su 124). Si
-                        # riprova al passo successivo invece di perdere il minuto,
-                        # ma non all'infinito: un sito irraggiungibile deve
-                        # arrivare alla barra di stato come prima
+                        # FireWeb a volte chiude la connessione poco prima della
+                        # fine: si riprova, ma non all'infinito, perché un sito
+                        # irraggiungibile deve arrivare alla barra di stato
                         scaricamenti_falliti += 1
                         if scaricamenti_falliti >= FIREWEB_TENTATIVI_SCARICAMENTO:
                             raise
@@ -287,7 +279,7 @@ class SorgenteFireWeb(SorgenteFrame):
         # giusto, l'immagine appena scaricata appartiene al preset richiesto
         if not self._e_il_preset(self._pan_corrente(requests)):
             return None
-        # il sito può servire il file mentre lo sta ancora scrivendo (26/09/2026):
+        # il sito può servire il file mentre lo sta ancora scrivendo:
         # imdecode lo decodifica lo stesso, con la metà inferiore casuale, e la
         # pipeline analizzerebbe quel rumore. Senza il marcatore di fine si riprova
         if not risposta.content.rstrip(b"\x00").endswith(b"\xff\xd9"):
