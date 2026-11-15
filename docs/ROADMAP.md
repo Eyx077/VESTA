@@ -8,20 +8,13 @@ installata. A che punto siamo, in una pagina: [STATO.md](STATO.md).
 
 ## Cose da fare, in ordine di urgenza
 
-Aggiornata al 10/11/2026. **T** è un compito di Tommaso, **C** una sessione di
+Aggiornata al 16/11/2026. **T** è un compito di Tommaso, **C** una sessione di
 Claude, che finisce con una PR. Un punto fatto si spunta e resta dov'è, così i
 numeri non cambiano.
 
-La parte di Claude sull'installazione è finita: mancano il rilascio e le due
-prove, che sono di Tommaso. Per questo le sessioni di Claude passano alle
-correzioni e alla versione per l'inverno, e le misure tornano in parallelo.
-
 ### Questa settimana, entro il 15/11
 
-1. [ ] **T · Pubblicare la 2.1.0-alpha.** `master` è pronto e la CI è verde:
-   `/rilascio` in una sessione di Claude, oppure su GitHub *Actions → prove →
-   Run workflow*, ramo `master`, casella *rilascio* spuntata. Finché non c'è, i
-   punti 4 e 5 non possono cominciare.
+1. [x] **T · Pubblicare la 2.1.0-alpha** (16/11).
 2. [ ] **T · Scegliere la posizione e ordinare la telecamera.** È la decisione
    che blocca l'inverno: nebbia, camini e foschia del versante si registrano
    solo da dicembre a febbraio. Reolink RLC-811A
@@ -123,7 +116,9 @@ punti servono a lei.
   per lettore (README per chi usa VESTA, STATO, MISURE, TECNICA), tolti gli
   strumenti che non servivano.
 - [x] **Installatore compilato e pubblicato da GitHub** (03/11), con un
-  pulsante. Manca solo premerlo: punto 1.
+  pulsante.
+- [x] **Pulizia del repository** (16/11): commenti e regole ridotti a ciò che
+  avverte di un problema, documenti senza doppioni.
 - [x] **Configurazione guidata al primo avvio** (03/11). Telecamera con *Prova
   la telecamera*, Telegram con *Trova il gruppo*, messaggio di prova,
   sorveglianza che parte già configurata. Resta da provare con una Reolink vera.

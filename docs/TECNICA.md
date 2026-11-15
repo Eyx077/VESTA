@@ -38,28 +38,15 @@ giorno, e dopo pochi giorni la squadra smetterebbe di considerarli. Con K=3 su
 N=10 e il vincolo spaziale servono tre errori indipendenti nella stessa cella
 entro dieci minuti, e la probabilità si riduce di ordini di grandezza.
 
-**Aumentare K fa perdere incendi.** Una versione precedente del README
-sosteneva che K costasse soltanto «(K−1) minuti di ritardo». La misura del
-12/09/2026 su quattro sequenze FIgLib, con lo stesso codice e K diverso
-(`misure/persistenza_k_4.csv`), la smentisce:
+**Aumentare K fa perdere incendi**, non solo minuti: un pennacchio che si sposta
+fra celle vicine accumula tre rilevamenti in dieci minuti, non sei. K=3 è l'unico
+valore misurato ([MISURE.md](MISURE.md#parametri-misurati)).
 
-| | rilevati | ritardo |
-|---|---:|---:|
-| K=3 | 4 su 4 | 2, 3, 4, 38 min |
-| K=6 | **2 su 4** | 5, 5 min |
-
-A K=6 due incendi non generano nessuna allerta: un pennacchio che si sposta fra
-celle vicine accumula tre rilevamenti in dieci minuti, non sei. Il valore
-predefinito è 3, l'unico misurato.
-
-**Il filtro di persistenza non protegge dagli oggetti fermi.** Il calcolo
-precedente vale per errori indipendenti. Un sasso, un cespuglio o un tetto che
-il rilevatore classifica come fumo generano lo stesso errore nello stesso punto
-a ogni fotogramma, e la persistenza li conferma. Due regole li gestiscono:
-VESTA scarta come oggetto fermo un gruppo di riquadri che dopo K minuti si
-sovrappone ancora al 92%, perché il fumo cambia forma a ogni fotogramma; e
-quando la verifica temporale non rileva variazioni nella zona, il suo veto non
-scade.
+**Il filtro di persistenza non protegge dagli oggetti fermi.** Un sasso o un
+cespuglio scambiato per fumo dà lo stesso errore nello stesso punto a ogni
+fotogramma. Due regole li gestiscono: un gruppo di riquadri che dopo K minuti si
+sovrappone ancora al 92% è scartato come oggetto fermo, e quando la verifica
+temporale non rileva variazioni nella zona il suo veto non scade.
 
 **La verifica temporale non usa una seconda rete neurale.** Due reti addestrate
 sugli stessi dati tendono a sbagliare sugli stessi casi, e la doppia conferma
@@ -76,35 +63,19 @@ segnalarlo. La scadenza si imposta in Impostazioni; con valore zero il veto non
 scade.
 
 **Il veto per assenza di variazioni non distingue un cespuglio da un fumo
-invisibile alla verifica.** La verifica temporale restituisce `statico` quando
-la maschera di variazione resta vuota, e questo accade anche con un pennacchio
-chiaro contro la foschia o con un'immagine in bianco e nero. Nella baseline
-della 2.0.9 la scadenza non ha generato nessuna allerta: tutti i dodici incendi
-mancati si sono fermati su questo veto, nessuno su un punteggio basso.
+invisibile alla verifica.** La verifica restituisce `statico` quando la maschera
+di variazione resta vuota, e succede anche con un pennacchio chiaro contro la
+foschia o con un'immagine in bianco e nero. Quasi tutti gli incendi mancati si
+fermano qui.
 
-**Il veto si può togliere, e costa dieci falsi allarmi al giorno.**
-L'impostazione *Verifica temporale* ha tre valori. Con `richiesta`, il
-predefinito, vale quanto descritto sopra. Con `disattivata` l'allerta parte
-appena la persistenza conferma; con `scadenza_anche_statico` la scadenza vale
-anche quando la verifica non misura nessuna variazione. Servono a una telecamera
-su cui la verifica non può funzionare, per esempio in bianco e nero. Misurati
-sulle stesse 30 sequenze FIgLib, con 19,7 ore di immagini negative, il
-02/11/2026 senza tasselli:
-
-| Verifica temporale | incendi | ritardo medio | falsi per telecamera-giorno |
-|---|---:|---:|---:|
-| `richiesta` (predefinito) | 22 su 30 | 13,1 min | 0 |
-| `scadenza_anche_statico` | 28 su 30 | 11,1 min | 9,8 |
-| `disattivata` | 29 su 30 | 9,5 min | 11,0 |
-
-Con i tasselli i falsi allarmi erano più del doppio: 19,5 e 24,4 al giorno
-(`misure/*_tasselli_30.csv`). Sei o sette incendi mai rilevati diventano
-rilevati, e l'obiettivo di meno di un falso allarme al giorno salta di dieci
-volte. Il modo intermedio non è un compromesso: costa un incendio e un minuto e
-mezzo di ritardo per risparmiare un falso allarme al giorno. Entrambi i modi richiedono K di almeno 3, perché sotto quel
-valore la persistenza conferma prima che lo scarto degli oggetti fermi possa
-intervenire, e restano da usare con le notifiche disattivate finché i falsi
-allarmi di quella postazione non sono catalogati.
+**Il veto si può togliere**, con l'impostazione *Verifica temporale*:
+`richiesta` (predefinito), `scadenza_anche_statico` (la scadenza vale anche
+senza variazioni misurate) e `disattivata` (l'allerta parte appena la
+persistenza conferma). Gli ultimi due recuperano sei o sette incendi su 30 al
+prezzo di circa dieci falsi allarmi al giorno
+([MISURE.md](MISURE.md#parametri-misurati)). Servono a una telecamera su cui la
+verifica non funziona, richiedono K di almeno 3 e vanno usati con le notifiche
+spente finché i falsi allarmi della postazione non sono catalogati.
 
 ---
 
@@ -145,7 +116,7 @@ immagine su disco, come gli altri.
 
 `python vesta.py compila` crea due elementi in `dist\`.
 
-**`VESTA-2.0.11-alpha-setup.exe`**, un file unico di circa 200 MB da copiare
+**`VESTA-<versione>-setup.exe`**, un file unico di circa 200 MB da copiare
 sulla postazione. La procedura guidata chiede la cartella di destinazione, i
 collegamenti sul desktop e nel menu Start e l'avvio automatico all'accesso a
 Windows. Non richiede i permessi di amministratore: installa in
@@ -337,52 +308,25 @@ scelta in `VESTA-dati`.
 
 ## Accesso ai comandi
 
-Solo chi usa il computer della postazione può comandare VESTA.
-
-Fino alla 2.0.4 l'interfaccia era una pagina web servita da VESTA, accessibile
-anche fuori da `127.0.0.1` per un monitor in sede o per il telefono del
-caposquadra. Questo richiedeva una porta aperta, una chiave di accesso, la
-distinzione fra lettura e comando e il codice per gestirle. Dalla 2.0.5
-l'interfaccia è un'applicazione desktop e la porta non esiste più.
-
-Chi siede davanti al computer può comunque modificare `config.json` con un
-editor di testo, quindi una password nell'interfaccia non aggiungerebbe
-protezione. **La rimozione dell'accesso remoto è una scelta deliberata**: ha
-eliminato una superficie d'attacco utile a poche persone.
-
-Il rischio principale è **un'interruzione silenziosa degli invii**: qualcuno
-disattiva `invio_attivo` e VESTA continua a sembrare in funzione mentre le
-allerte non partono. Oggi questa modifica richiede l'accesso fisico alla
-postazione. Se il monitor remoto tornasse necessario, andrebbe rivalutato
-questo rischio prima della porta.
+Solo chi usa il computer della postazione può comandare VESTA: dalla 2.0.5
+l'interfaccia è un'applicazione desktop e non apre nessuna porta. Una password
+nell'interfaccia non proteggerebbe niente, perché chi siede al computer può
+modificare `config.json`. Il rischio che resta è un'interruzione silenziosa
+degli invii (`invio_attivo` spento), e per questo il rapporto giornaliero e il
+controllo esterno la segnalano.
 
 ## Limiti della configurazione
 
-`config.LIMITI` (`vesta/config.py`) definisce in un solo punto gli intervalli
-validi della configurazione. Tre meccanismi lo usano:
-
-- `Config.errori()`, che `aggiorna()` consulta **prima** di modificare un
-  campo: applica tutte le modifiche o nessuna, e in caso di errore solleva
-  `ValueError` con un messaggio che le Impostazioni mostrano all'utente;
-- `Config.correggi_fuori_scala()`, chiamata da `carica()`: un `config.json`
-  modificato manualmente con `persistenza_k=1` disattivava il filtro temporale
-  senza avvisi; ora il valore rientra nei limiti e VESTA stampa la correzione;
-- i minimi e i massimi dei campi numerici dell'interfaccia, che arrivano dalla
-  configurazione (`_applica_limiti()` in `vesta/nativa/pagine/impostazioni.py`).
-  In passato erano definiti nella pagina e divergevano: una prova legge il
-  sorgente e impedisce che succeda di nuovo.
-
+`config.LIMITI` definisce in un solo punto gli intervalli validi. Li usano
+`Config.errori()` (che `aggiorna()` consulta prima di modificare: tutte le
+modifiche o nessuna), `Config.correggi_fuori_scala()` (riporta nei limiti un
+`config.json` modificato a mano) e i campi numerici delle Impostazioni.
 `Config.avvertenze()` segnala le configurazioni valide ma probabilmente non
-volute: invio disattivato, soglia fuori dall'intervallo consigliato, K basso,
-pausa dopo l'allerta a zero. Non blocca il salvataggio; le avvertenze compaiono
-in Impostazioni.
+volute, senza bloccare il salvataggio.
 
-**Una `config.json` esistente non riceve i nuovi valori predefiniti.** `_da_file`
-conserva i valori presenti, così un aggiornamento non modifica le soglie di una
-postazione. Di conseguenza, cambiare un valore predefinito non ha effetto dove
-VESTA è già configurata. Il pulsante **Ripristina valori predefiniti** in
-Impostazioni reimposta i sei parametri dell'analisi, elenca le modifiche e
-lascia all'utente il salvataggio.
+Un `config.json` esistente non riceve i nuovi valori predefiniti: un
+aggiornamento non cambia le soglie di una postazione. *Ripristina i valori
+consigliati* li riporta a mano.
 
 ---
 
