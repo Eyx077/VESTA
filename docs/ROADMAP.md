@@ -70,8 +70,11 @@ Non dipendono dal portatile né dal volontario. Una per sessione, in cloud
 tranne la 11.
 
 10. [ ] **C · Modello temporale di Pyronear** (`pyronear/temporal-model`)
-    contro la verifica temporale, sulle stesse 30 sequenze con `collauda`:
-    proposto il 30/08, mai provato. Oggi 22 incendi su 30.
+    contro la verifica temporale, sulle stesse 30 sequenze con `collauda`.
+    Oggi 22 incendi su 30. Dalla v0.6.1 (11/2026) c'è `model_onnx.zip`: gira
+    con onnxruntime e numpy, senza PyTorch, e riceve i riquadri del rilevatore
+    di VESTA invece di eseguire il suo. Licenza Apache-2.0. Da misurare anche il
+    tempo su CPU: classifica sequenze di 20 ritagli 224x224 con DINOv2.
 11. [ ] **T e C · Criterio della luminosità su Montalbano**, almeno tre giorni
     e tre notti (skill `raccolta-dal-vivo`, `MODO=richiesta`). Sul PC, con
     `ORE=72` e la sospensione disattivata: in cloud il contenitore dura sei ore.
