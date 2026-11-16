@@ -1,7 +1,7 @@
 # Prova con un volontario
 
-Serve a scoprire dove si blocca chi installa VESTA senza aiuto. È il punto 5 della
-[ROADMAP](ROADMAP.md): la prova riesce se il volontario, **senza aiuto**,
+Serve a scoprire dove si blocca chi installa VESTA senza aiuto. È l'attività
+[#20](https://github.com/Eyx077/VESTA/issues/20): la prova riesce se il volontario, **senza aiuto**,
 installa VESTA dal link, collega una telecamera e riceve il messaggio di prova
 nel gruppo Telegram.
 

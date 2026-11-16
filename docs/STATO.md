@@ -32,7 +32,8 @@ messaggi, restare acceso da solo.
 - **Limiti che restano**: niente allerte di notte e in bianco e nero, 8 incendi
   su 30 non riconosciuti.
 
-Cosa si fa adesso, in ordine e con chi lo fa: [ROADMAP.md](ROADMAP.md).
+Cosa si fa adesso, con chi lo fa e la scadenza: le
+[attività su GitHub](https://github.com/Eyx077/VESTA/issues).
 
 ## Come si lavora
 
@@ -49,7 +50,8 @@ Cosa si fa adesso, in ordine e con chi lo fa: [ROADMAP.md](ROADMAP.md).
 | cosa | dove |
 |---|---|
 | installare e usare VESTA | [README](../README.md) |
-| priorità e stagione 2027 | [ROADMAP.md](ROADMAP.md) |
+| cose da fare | [attività su GitHub](https://github.com/Eyx077/VESTA/issues) |
+| stagioni 2027 e rischi | [ROADMAP.md](ROADMAP.md) |
 | misure e numeri | [MISURE.md](MISURE.md), file in `misure/` |
 | funzionamento, programma compilato, licenze | [TECNICA.md](TECNICA.md) |
 | telecamera da comprare | [TELECAMERA.md](TELECAMERA.md) |
