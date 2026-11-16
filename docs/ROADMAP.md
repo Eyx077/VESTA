@@ -8,7 +8,7 @@ installata. A che punto siamo, in una pagina: [STATO.md](STATO.md).
 
 ## Cose da fare
 
-Sono le [attività su GitHub](https://github.com/Eyx077/VESTA/issues), ognuna con
+Sono nella [bacheca](https://github.com/users/Eyx077/projects/1), divise in *Da fare*, *In corso* e *Fatto*. Ognuna ha
 chi la fa (etichetta *Tommaso*, *Claude* o *misura*) e la scadenza (traguardo).
 Un lavoro finito chiude la sua attività.
 

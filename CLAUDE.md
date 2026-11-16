@@ -5,8 +5,9 @@ postazione). Python + PySide6, Windows, CPU (ONNX).
 
 **Si comincia da [`docs/STATO.md`](docs/STATO.md)**. Le cose da fare sono le
 issue del repository (`gh issue list`), con l'etichetta di chi le fa (`Tommaso`,
-`Claude`, `misura`) e il traguardo con la scadenza; `docs/ROADMAP.md` ha le
-stagioni e i rischi. L'obiettivo è una postazione operativa per l'estate 2027.
+`Claude`, `misura`) e il traguardo con la scadenza, raccolte nella
+[bacheca](https://github.com/users/Eyx077/projects/1) (colonne Da fare, In
+corso, Fatto); `docs/ROADMAP.md` ha le stagioni e i rischi. L'obiettivo è una postazione operativa per l'estate 2027.
 
 Si lavora su rami brevi che diventano PR in bozza verso `master`, in cloud
 (Linux, Python 3.11) o sul PC (Windows, Python 3.12, `docs/SVILUPPO.md`). La PR
@@ -20,7 +21,9 @@ parole ("unisci", "pubblica", "cosa c'è da approvare?").
 - Prima di unire una PR si controlla che le prove siano verdi; prima di
   pubblicare una versione si usa `/rilascio`.
 - Un lavoro nuovo emerso in sessione diventa un'issue, con etichetta e
-  traguardo; uno finito chiude la sua.
+  traguardo, e va aggiunto alla bacheca (`gh project item-add 1 --owner Eyx077
+  --url <issue>`): non ci entra da solo. Quando si comincia un'issue la si
+  sposta in *In corso*; chiusa, va in *Fatto* da sola.
 - Si risponde in due righe, senza gergo: cosa è cambiato e cosa resta da fare a
   lui, con il link da aprire se serve.
 

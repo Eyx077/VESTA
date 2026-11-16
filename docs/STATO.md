@@ -32,8 +32,7 @@ messaggi, restare acceso da solo.
 - **Limiti che restano**: niente allerte di notte e in bianco e nero, 8 incendi
   su 30 non riconosciuti.
 
-Cosa si fa adesso, con chi lo fa e la scadenza: le
-[attività su GitHub](https://github.com/Eyx077/VESTA/issues).
+Cosa si fa adesso, con chi lo fa e la scadenza: la [bacheca](https://github.com/users/Eyx077/projects/1).
 
 ## Come si lavora
 
@@ -50,7 +49,7 @@ Cosa si fa adesso, con chi lo fa e la scadenza: le
 | cosa | dove |
 |---|---|
 | installare e usare VESTA | [README](../README.md) |
-| cose da fare | [attività su GitHub](https://github.com/Eyx077/VESTA/issues) |
+| cose da fare | [bacheca](https://github.com/users/Eyx077/projects/1) |
 | stagioni 2027 e rischi | [ROADMAP.md](ROADMAP.md) |
 | misure e numeri | [MISURE.md](MISURE.md), file in `misure/` |
 | funzionamento, programma compilato, licenze | [TECNICA.md](TECNICA.md) |
