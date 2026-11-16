@@ -12,6 +12,10 @@ on:
         description: "Pubblica un rilascio con il programma di installazione (solo da master)"
         type: boolean
         default: false
+  # ogni lunedì su master anche senza commit: pip-audit, il runner Windows e
+  # HuggingFace possono rompersi da soli, e la postazione non lo direbbe
+  schedule:
+    - cron: "0 5 * * 1"
 
 jobs:
   prove:
