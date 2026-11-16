@@ -191,17 +191,14 @@ danno p=0,004.
 sequenze (`misure/persistenza_k_4.csv`): K=3 le rileva tutte (2, 3, 4, 38 min),
 K=6 ne rileva **due**. Un pennacchio che si sposta fra celle vicine accumula tre
 rilevamenti in dieci minuti, non sei. Il valore predefinito è 3 ed è l'unico
-misurato: chi lo modifica deve ripetere la misura, e non deve affidarsi alla
-stima "(K-1) minuti di ritardo" che il README ha riportato per un anno. La
-stessa misura mostra che `_immobile` e la scadenza della verifica temporale non
+misurato: chi lo modifica ripete la misura. La stima "(K-1) minuti di ritardo"
+è falsa. La stessa misura mostra che `_immobile` e la scadenza della verifica temporale non
 introducono regressioni: a K=3 i quattro ritardi coincidevano con la baseline
 della 2.0.9 (quella della 2.0.10 lavora a 2048 px e ne accorcia due).
 
 **L'analisi a tasselli è un compromesso misurato.** Su 18 sequenze FIgLib: +1
 incendio e -0,4 min di ritardo, contro 2,7 volte i falsi positivi su cielo
-sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048). Chi la cita nei
-documenti deve riportare i numeri misurati, non la vecchia frase "vede molto
-meglio il fumo lontano", che nessuno aveva misurato.
+sereno e 13 volte il costo (2,6 s contro 0,20 s su 3072x2048).
 **Alla soglia predefinita i tasselli perdono incendi, e dal 02/11/2026 sono
 spenti per impostazione predefinita** (30 sequenze, `misure/baseline_30.csv`
 contro `misure/tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
@@ -243,9 +240,8 @@ falsi per telecamera-giorno con `disattivata`, 28 e 9,8 con
 `scadenza_anche_statico`, contro 22 e zero della baseline. Con i tasselli erano
 28 e 24,4, 27 e 19,5, contro 19 e zero (`misure/*_tasselli_30.csv`). Il modo
 intermedio non è un compromesso: costa un incendio e 1,7 minuti di ritardo per un
-falso allarme al giorno in meno. Chi riporta questi valori nei documenti non deve
-scrivere che la verifica "tratteneva incendi": con i tasselli cinque dei nove
-recuperati guadagnavano falsi allarmi sulla stessa sequenza.
+falso allarme al giorno in meno. Con i tasselli, cinque dei nove incendi
+recuperati portavano anche falsi allarmi sulla stessa sequenza.
 
 **Con `disattivata`, di notte partono allerte sulle luci.** Due notti su
 Montalbano (settembre 2026): due allerte false su luci isolate di 20 pixel, che
@@ -256,7 +252,7 @@ diventa `allerta_sospesa_buio`, registrato e senza notifica, e la barra mostra
 BUIO. Su FIgLib con `disattivata` costa l'unico incendio notturno e uno al
 crepuscolo (28 su 30 diventano 26, misurato con i tasselli). È spenta per ogni telecamera che non la
 sceglie; i numeri sono in
-[Montalbano dal vivo](#montalbano-dal-vivo-settembre-2026). Una prova lo verifica.
+[Montalbano dal vivo](#montalbano-dal-vivo-settembre-2026).
 
 **Le colonne `scartati_*` del CSV contano anche i minuti prima dell'ignizione.**
 Lette da sole hanno portato a scrivere che "dieci incendi arrivano alla

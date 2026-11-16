@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 import getpass
@@ -28,10 +25,8 @@ FILE_LOG = CARTELLA_DATI / "vesta.log"
 FILE_MODIFICHE = CARTELLA_DATI / "modifiche.jsonl"
 DIMENSIONE_MASSIMA_MODIFICHE = 1_000_000
 
-# revisione e sha256 fissano il file misurato: un repository Hugging Face si
-# aggiorna sul posto, e il 27/10/2026 Pyronear ha cambiato la licenza di questi
-# pesi con un nuovo commit. Senza revisione VESTA scaricherebbe pesi diversi da
-# quelli delle misure senza dirlo
+# revisione e sha256 fissano i pesi misurati: un repository Hugging Face si
+# aggiorna sul posto
 PESI_DISPONIBILI = {
     "rapid-raccoon": {
         "repo": "pyronear/yolo11s_rapid-raccoon_v8.1.0",
@@ -57,7 +52,6 @@ PESI_DISPONIBILI = {
     },
 }
 PESI_PREDEFINITI = "rapid-raccoon"
-DATASET_ADDESTRAMENTO = "pyronear/pyro-sdis"
 
 
 # senza, su Windows la console resta in cp1252 e un accento fa saltare la stampa
@@ -162,9 +156,8 @@ def avvio_sistema() -> Optional[datetime]:
 
 
 def larghezza_analisi_consigliata() -> int:
-    # la larghezza decide quanti incendi conferma la verifica temporale, oltre alla RAM:
-    # 30 sequenze FIgLib senza tasselli il 02/11/2026, 18 a 640 px, 19 a 960, 22
-    # a 2048. Dodici fotogrammi a 2048 px sono fino a 100 MB per telecamera
+    # la larghezza cambia gli incendi confermati, non solo la RAM (docs/MISURE.md):
+    # dodici fotogrammi a 2048 px occupano fino a 100 MB per telecamera
     ram = ram_totale_gb()
     if not ram:
         return 960
@@ -175,7 +168,7 @@ def larghezza_analisi_consigliata() -> int:
 
 def revisione() -> Optional[str]:
     # nell'eseguibile non c'è nessuna .git: la build scrive vesta/_revisione_build.py,
-    # e senza quel file la cronologia non saprebbe dire QUALE VESTA ha prodotto un evento
+    # e senza quel file la cronologia non saprebbe dire quale VESTA ha prodotto un evento
     try:
         from ._revisione_build import REVISIONE
         if REVISIONE:
@@ -253,9 +246,8 @@ def diagnostica(config: Optional["Config"] = None) -> Dict[str, Any]:
             "requests": _versione("requests"),
         },
         "larghezza_analisi_consigliata": larghezza_analisi_consigliata(),
-        # QUALI pesi verranno caricati, non quali file ci sono sul disco: nel
-        # pacchetto compilato i pesi non stanno in VESTA-dati, e chi guarda una
-        # lista di file non sa comunque quale di quelli vince
+        # i pesi che verranno caricati, non i file sul disco: nel pacchetto
+        # compilato non stanno in VESTA-dati
         "pesi": str(_pesi_in_uso(config) or ""),
         "accesso_automatico": _accesso_automatico(),
     }

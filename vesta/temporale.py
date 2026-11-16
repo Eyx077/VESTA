@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 import argparse
@@ -26,27 +23,17 @@ RAGGIO_CELLE = 1
 RITARDO_RIFERIMENTO = 4
 SOGLIA_DESATURAZIONE = 12
 SOGLIA_LUMINANZA = 8
-# a 5 px l'apertura cancellava il fumo lontano, largo pochi pixel nella zona
-# analizzata dalla verifica temporale. Misurato il 13/09/2026 su 30 incendi: a
-# 3 px nessun falso allarme in più a nessuna risoluzione, e a 640 px tre
-# incendi rilevati in più
+# a 5 px l'apertura cancella il fumo lontano, largo pochi pixel (docs/MISURE.md)
 APERTURA_MASCHERA = 3
-# la verifica temporale riconosce il fumo da un calo di saturazione: su
-# un'immagine monocromatica (infrarosso, sensore in bianco e nero) la maschera
-# resta vuota per sempre
+# la verifica riconosce il fumo dal calo di saturazione: su un'immagine
+# monocromatica la maschera resta sempre vuota
 SATURAZIONE_MINIMA_COLORE = 8.0
-# luminosità media sotto la quale una telecamera con allerte_sospese_al_buio non
-# genera allerte. Misurata su Montalbano il 22 e il 27/09/2026: di notte 16-30,
-# al pomeriggio 59-80. Su FIgLib, con la verifica disattivata, costa l'unico
-# incendio notturno e uno al crepuscolo (28 incendi su 30 diventano 26)
+# sotto questa luminosità media allerte_sospese_al_buio sospende le allerte
+# (misure di Montalbano in docs/MISURE.md)
 LUMINOSITA_BUIO = 45.0
 AREA_MINIMA_FRAZIONE = 0.004
-# criterio della luminosità, in prova: registrato nello storico, non genera
-# allerte. Dove la verifica restituisce `statico`, un pennacchio chiaro contro la
-# foschia schiarisce comunque la zona rispetto ai dintorni. Misurato il 02/11/2026
-# su 30 sequenze FIgLib senza tasselli: 24 incendi invece di 22, nessuna allerta
-# prematura. È fragile: a 4 i due incendi in più spariscono, a 2 compaiono
-# allerte premature. Si adotta solo dopo averlo visto sulla telecamera reale
+# criterio della luminosità, in prova: si registra nello storico e non genera
+# allerte. Una soglia di un'unità diversa ne annulla l'effetto (docs/MISURE.md)
 SOGLIA_LUMINOSITA_LOCALE = 3.0
 CAMPIONI_LUMINOSITA_LOCALE = 6
 SOVRAPPOSIZIONE_IMMOBILE = 0.92
@@ -230,9 +217,8 @@ def _sovrapposizione(a, b) -> float:
     return dentro / float(unione) if unione > 0 else 0.0
 
 
-# il fumo cambia forma a ogni fotogramma. Un riquadro che dopo K minuti è ancora
-# lo stesso è un sasso, un cespuglio, un tetto: la persistenza da sola li
-# conferma, perché cadono sempre nella stessa cella
+# il fumo cambia forma a ogni fotogramma: un riquadro uguale dopo K minuti è un
+# oggetto fermo, che la persistenza da sola confermerebbe
 def _immobile(riquadri: Sequence[Tuple[int, int, int, int]]) -> bool:
     riquadri = [r for r in riquadri if r]
     if len(riquadri) < 3:
@@ -683,10 +669,8 @@ class PipelineTemporale:
                                persistenza=persistenza, temporale=temporale,
                                allerta=True, verifica_concorde=True)
 
-        # un punteggio nullo perché nella zona non si muove NIENTE non è
-        # indecisione: è un no, ed è l'unica difesa contro un falso positivo
-        # fermo. La scadenza vale solo quando la verifica ha misurato e non ha
-        # confermato
+        # `statico` è un esito negativo, non un'incertezza: è l'unica difesa
+        # contro un falso positivo fermo, quindi la scadenza non lo supera
         if temporale.statico and self.modo_verifica != "scadenza_anche_statico":
             self._conferme_consecutive = 0
             variazione = self._variazione_luminosita(persistenza.bbox_unione or campione.bbox)

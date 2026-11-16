@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # Blocca un 'git commit' che porterebbe nel repository dati della postazione o
 # credenziali: config.json contiene il token Telegram e le password RTSP, e un
 # commit su GitHub resta nella cronologia anche dopo averlo cancellato.

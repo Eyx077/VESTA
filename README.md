@@ -175,16 +175,8 @@ La pagina **Guida** spiega ogni funzione dentro il programma.
 
 ## Per chi sviluppa
 
-- [docs/STATO.md](docs/STATO.md): **da leggere per primo**. A che punto è il
-  progetto, cosa si fa adesso e dove sta ogni cosa.
-- [docs/ROADMAP.md](docs/ROADMAP.md): le priorità, in ordine.
-- [docs/TECNICA.md](docs/TECNICA.md): come funziona dentro, programma compilato,
-  licenze.
-- [docs/MISURE.md](docs/MISURE.md): tutte le misure, con i file in `misure/`.
-- [docs/TELECAMERA.md](docs/TELECAMERA.md): quale telecamera comprare.
-- [docs/FIREWEB.md](docs/FIREWEB.md): prove con la telecamera pubblica di
-  Montalbano.
-- [CLAUDE.md](CLAUDE.md): comandi e regole per lo sviluppo con Claude Code.
+Si comincia da [docs/STATO.md](docs/STATO.md), che dice a che punto è il
+progetto e dove sta ogni documento.
 
 Codice di VESTA: uso libero. I pesi del modello Pyronear inclusi nel programma
 sono AGPL-3.0, e Qt è LGPL-3.0: prima di distribuire VESTA fuori dalla VAB sez.

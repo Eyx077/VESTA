@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 import json
@@ -184,7 +181,7 @@ class Storico:
     def elimina_scaduti(self, giorni: int) -> Dict[str, int]:
         limite = (datetime.now() - timedelta(days=int(giorni))).isoformat()
         with self._lock, self._connetti() as c:
-            # i nomi dei file si leggono PRIMA della DELETE: dopo non ci sono più
+            # i nomi dei file si leggono prima della DELETE: dopo non ci sono più
             da_eliminare = {r["immagine"] for r in c.execute(
                 "SELECT immagine FROM eventi "
                 "WHERE istante < ? AND allerta = 0 AND immagine IS NOT NULL",
@@ -637,7 +634,7 @@ class MotoreTelecamera:
             if not ok:
                 raise RuntimeError("imencode ha rifiutato il fotogramma")
         except Exception as exc:
-            # l'ora NON avanza: altrimenti la finestra data un'immagine vecchia come fresca
+            # l'ora non avanza: altrimenti la finestra data un'immagine vecchia come fresca
             self.anteprime_fallite += 1
             log.error("anteprima non aggiornata (%d di fila): %s",
                       self.anteprime_fallite, maschera_credenziali_nel_testo(f"{type(exc).__name__}: {exc}"))
@@ -697,7 +694,7 @@ class MotoreTelecamera:
         evento["immagine"] = immagine
 
         # la sospensione delle notifiche e la pausa dopo l'allerta frenano il sistema
-        # AUTOMATICO perché non si ripeta da solo; qui a premere è una persona
+        # automatico perché non si ripeta da solo; qui a premere è una persona
         self.pausa_allerte_fino = adesso + timedelta(minutes=self.config.pausa_allerte_minuti)
         self.allerta_in_corso = True
         self._registra(evento)

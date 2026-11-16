@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from __future__ import annotations
 
 import argparse
@@ -57,7 +54,7 @@ def _prerequisiti() -> "tuple[list, Optional[Path]]":
             mancano.append(f"manca {spec.name}")
     pesi = pesi_da_includere()
     if pesi is None:
-        # .gitignore contiene *.onnx: i pesi NON sono nel repository. Senza
+        # .gitignore contiene *.onnx: i pesi non sono nel repository. Senza
         # questo controllo si distribuisce un pacchetto con il rilevatore
         # simulato, e la finestra sembra sorvegliare
         mancano.append("pesi del modello non trovati:  python vesta.py scarica --pesi")
@@ -79,11 +76,8 @@ def revisione_git() -> Optional[str]:
         commit = _git("rev-parse", "--short=7", "HEAD").strip()
         if not commit:
             return None
-        # un albero con modifiche non corrisponde al commit dichiarato: chi indaga
-        # un evento partendo dalla revisione leggerebbe su GitHub codice diverso
-        # da quello eseguito. --untracked-files=no perché un CSV di misura o un
-        # file di appunti non cambiano il codice, e un suffisso sempre presente
-        # smette di essere notato
+        # un albero con modifiche non corrisponde al commit dichiarato.
+        # --untracked-files=no: un CSV di misura non cambia il codice
         modifiche = _git("status", "--porcelain", "--untracked-files=no").strip()
         return f"{commit}-dirty" if modifiche else commit
     except Exception:
@@ -326,10 +320,8 @@ def main(argv=None) -> int:
     try:
         return _compila(pesi, revisione, args)
     finally:
-        # il file della revisione resta fra i sorgenti e revisione() lo preferisce
-        # alla .git: lasciarlo vorrebbe dire che VESTA avviata da sorgente
-        # dichiara per sempre la revisione di questa build, e poiché è in
-        # .gitignore git status non lo mostra
+        # revisione() lo preferisce alla .git, e git status non lo mostra: se
+        # restasse, VESTA da sorgente dichiarerebbe per sempre questa revisione
         FILE_REVISIONE.unlink(missing_ok=True)
 
 
