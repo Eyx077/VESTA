@@ -1,0 +1,64 @@
+{
+ "rilevatore": "onnx_cpu.tar.gz",
+ "giudice": "x",
+ "telecamere": 2,
+ "thread": 1,
+ "arena": false,
+ "lotto": 4,
+ "cache_embedding": true,
+ "tubi": {
+  "iou_threshold": 0.2,
+  "max_misses": 2,
+  "min_tube_length": 2,
+  "min_detected_entries": 2,
+  "interpolate_gaps": true,
+  "merge_iomin": 0.3,
+  "merge_prox_factor": 1.0,
+  "merge_max_gap": 10
+ },
+ "computer": "x86_64",
+ "sistema": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+ "python": "3.13.18",
+ "onnxruntime": "1.32.0",
+ "numpy": "2.5.3",
+ "opencv": "5.1.0",
+ "tempi": {
+  "U_s": 0.575,
+  "mb_giudice_caricato": 214,
+  "mb_picco_processo": 971,
+  "minuto": {
+   "0": {
+    "mediana_s": 1.14,
+    "p95_s": 1.24,
+    "p95_in_U": 2.2
+   },
+   "1": {
+    "mediana_s": 1.41,
+    "p95_s": 1.5,
+    "p95_in_U": 2.6
+   },
+   "3": {
+    "mediana_s": 1.92,
+    "p95_s": 2.19,
+    "p95_in_U": 3.8
+   },
+   "5": {
+    "mediana_s": 2.51,
+    "p95_s": 2.64,
+    "p95_in_U": 4.6
+   },
+   "8": {
+    "mediana_s": 3.33,
+    "p95_s": 3.53,
+    "p95_in_U": 6.1
+   }
+  }
+ },
+ "sospetti": {
+  "minuti": 2402,
+  "mediana": 1,
+  "p95": 2,
+  "max": 4,
+  "quota_senza": 0.432
+ }
+}
