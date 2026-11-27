@@ -47,16 +47,21 @@ scritto degli errori di VESTA, con la frequenza di ciascuno.
 
 - [ ] Tarare soglie, zone escluse e persistenza su quelle immagini negative,
       rimisurando FIgLib a ogni ciclo
-- [ ] Scegliere fra le varianti della verifica temporale che recuperano più
-      incendi (soglie dimezzate: 24 su 30 con 5 falsi allarmi su FIgLib) in base
-      ai falsi allarmi reali del versante, non a quelli di FIgLib
+- [ ] Scegliere fra le proposte che recuperano incendi (modello temporale di
+      Pyronear con i pesi v8.3.0, criterio della luminosità, modello adattato al
+      versante) sulle settimane del versante tenute da parte
+      ([#44](https://github.com/Eyx077/VESTA/issues/44)). Una proposta si adotta
+      con al più 2 falsi allarmi al giorno per telecamera se il recupero è
+      provato sul banco sigillato ([#42](https://github.com/Eyx077/VESTA/issues/42)),
+      altrimenti 1, come limite superiore al 95%
 - [ ] Gli abbruciamenti autorizzati producono fumo reale: gestirli con una
       fascia oraria o una zona esclusa
 - [ ] Inviare le allerte a **una sola** persona, che le verifica tutte
 - [ ] Comunicare per iscritto alla squadra i limiti di VESTA
 
-**Completata quando** passa una settimana senza falsi allarmi, con una persona
-che ha verificato ogni messaggio ricevuto.
+**Completata quando** passa una settimana con al più un falso allarme al giorno
+per telecamera, ognuno con la causa scritta, e una persona ha verificato ogni
+messaggio ricevuto.
 
 ### Estate 2027 (giu-set): servizio operativo
 
