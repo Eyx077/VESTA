@@ -17,6 +17,7 @@ from vesta import config as cfgmod
 # regola scritta prima di guardare qualunque risultato (#42): si cambia solo
 # rifacendo la scelta da capo, mai dopo aver misurato
 DAL_ANNO = "2022"
+# al più: se gli incendi di giorno disponibili sono meno, il banco li prende tutti
 SEQUENZE = 100
 ORA_MINIMA, ORA_MASSIMA = 8, 16
 FUSO = "America/Los_Angeles"
@@ -124,11 +125,15 @@ def main(argv=None) -> int:
                    "ora_ignizione": [ORA_MINIMA, ORA_MASSIMA], "fuso": FUSO,
                    "uno_per_incendio": "il più recente prima; la prima telecamera in ordine alfabetico",
                    "esclusi": ESCLUSE},
-        "scelte": len(scelte), "scartate": scartate,
+        "scelte": len(scelte), "candidati_esauriti": len(scelte) < SEQUENZE,
+        "scartate": scartate,
         "creato": datetime.now().isoformat(timespec="seconds"),
     }, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\n  {len(scelte)} sequenze nel manifest {uscita}, {len(scartate)} scartate")
-    return 0 if len(scelte) == SEQUENZE else 1
+    if len(scelte) < SEQUENZE:
+        print(f"  Gli incendi di giorno disponibili sono finiti prima di {SEQUENZE}: "
+              "il banco li contiene tutti.")
+    return 0
 
 
 if __name__ == "__main__":

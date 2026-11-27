@@ -489,6 +489,13 @@ python strumenti/banco_sigillato.py                                             
 python strumenti/banco_sigillato.py --verifica                                   le sequenze sono quelle del manifest?
 ```
 
+Il banco sigillato V (`misure/banco_v.csv`, [#42](https://github.com/Eyx077/VESTA/issues/42))
+contiene tutti i 97 incendi FIgLib dal 2022 a colori, accesi fra le 8 e le 16
+ora locale, uno per incendio, esclusi quelli delle 30 sequenze della baseline.
+Pyronear ha addestrato su FIgLib fino al 2021: le 30 sequenze servono solo a
+controllare che niente peggiori, V a misurare un recupero. Su V si esegue una
+sola misura, il 28/02/2027, e nessuno ne guarda i risultati prima.
+
 Regola del progetto: **ogni modifica richiede prove e benchmark; se il
 confronto segnala un peggioramento, la modifica si annulla.** Tre sequenze non
 bastano perché la media dipende da pochi valori molto dispersi; trenta sono il
