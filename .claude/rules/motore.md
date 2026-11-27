@@ -28,3 +28,10 @@ paths:
   `RIPARTENZA_ENTRO`, mai con sorgenti simulate. `avvio_sistema` e
   `stato_accesso_automatico` sono attributi di classe, perché le prove li
   sostituiscano.
+- Un messaggio da reinviare si registra nello storico con `messaggio` (il
+  dizionario da ricomporre) e `consegnato = 0`; `NULL` vuol dire nessun
+  messaggio dovuto, anche con l'invio simulato. Registrazione e `accoda` stanno
+  sotto `coda.prenotazione`, come il reinvio: senza, un'allerta appena
+  registrata partirebbe due volte.
+- Il ritardo nel messaggio si calcola da `creato_il`, l'ora del PC, mai da
+  `istante`, che con le sorgenti a tempo simulato è l'ora del fotogramma.

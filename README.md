@@ -151,6 +151,10 @@ mostra la peggiore.
 Ogni giorno, all'ora scelta, VESTA manda un **rapporto giornaliero** su Telegram.
 **Se il rapporto non arriva, VESTA è ferma**: controllare il PC.
 
+**Senza internet** le allerte e i rapporti non vanno persi: VESTA li invia
+appena la rete torna, anche dopo un riavvio, con scritto di quanto sono in
+ritardo. Dopo un giorno smette di riprovare.
+
 **Segnalazione manuale.** Se qualcuno vede il fumo nell'immagine prima di VESTA,
 il pulsante *Segnalazione manuale* manda subito l'allerta: si disegna un
 rettangolo sul fumo e si preme *Invia segnalazione*.
