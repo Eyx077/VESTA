@@ -8,6 +8,9 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # aggiorna il lock e lascia i minimi di requisiti.txt: alzarli all'ultima
+    # versione esclude Python 3.11 del cloud (numpy 2.5 vuole il 3.12)
+    versioning-strategy: increase-if-necessary
     # minori e correzioni in una PR sola; una versione principale resta a parte,
     # perché va provata e non solo installata
     groups:
