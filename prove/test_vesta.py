@@ -1898,6 +1898,42 @@ def _revisione_non_stantia():
         f"revisione() dice {detto!r} ma la .git dice {testa!r}")
 
 
+@prova("eseguibile: in un git worktree la revisione segue gitdir e commondir")
+def _revisione_worktree():
+    from vesta.config import revisione_da_git
+
+    base = Path(tempfile.mkdtemp(prefix="worktree-", dir=os.environ["VESTA_DATI"]))
+    comune = base / "repository" / ".git"
+    privata = comune / "worktrees" / "ramo"
+    privata.mkdir(parents=True)
+    (privata / "HEAD").write_text("ref: refs/heads/claude/ramo\n", encoding="utf-8")
+    (privata / "commondir").write_text("../..\n", encoding="utf-8")
+    (comune / "HEAD").write_text("ref: refs/heads/master\n", encoding="utf-8")
+    (comune / "packed-refs").write_text(
+        "# pack-refs with: peeled fully-peeled sorted\n"
+        "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/master\n"
+        "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/heads/claude/ramo\n",
+        encoding="utf-8")
+    albero = base / "albero"
+    albero.mkdir()
+
+    # git scrive il percorso assoluto, ma un worktree spostato o creato a mano
+    # può averlo relativo alla radice
+    for gitdir in (str(privata).replace("\\", "/"), "../repository/.git/worktrees/ramo"):
+        (albero / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+        detto = revisione_da_git(albero)
+        assert detto == "2222222", (
+            f"con gitdir {gitdir!r} revisione_da_git() dice {detto!r}: "
+            "deve leggere HEAD nel worktree e il ramo nella cartella comune")
+
+    # un ramo sciolto nella cartella comune vale più di packed-refs
+    sciolto = comune / "refs" / "heads" / "claude" / "ramo"
+    sciolto.parent.mkdir(parents=True)
+    sciolto.write_text("3333333ccccccccccccccccccccccccccccccccc\n", encoding="utf-8")
+    assert revisione_da_git(albero) == "3333333", revisione_da_git(albero)
+    assert revisione_da_git(base / "repository") == "1111111", revisione_da_git(base / "repository")
+
+
 @prova("eseguibile: il controllo del pacchetto rileva i problemi")
 def _controllo_pacchetto():
     from strumenti.compila import _ultime_righe, problemi_del_pacchetto

@@ -175,15 +175,30 @@ def revisione() -> Optional[str]:
             return REVISIONE
     except Exception:
         pass
+    return revisione_da_git(Path(__file__).resolve().parent.parent)
+
+
+def revisione_da_git(radice: Path) -> Optional[str]:
     try:
-        radice = Path(__file__).resolve().parent.parent / ".git"
-        testa = (radice / "HEAD").read_text(encoding="ascii").strip()
+        cartella = radice / ".git"
+        if cartella.is_file():
+            # in un git worktree .git è un file "gitdir: <percorso>"; i rami stanno
+            # nella cartella comune indicata da commondir, HEAD resta nel worktree
+            riga = cartella.read_text(encoding="utf-8").splitlines()[0]
+            if not riga.startswith("gitdir:"):
+                return None
+            cartella = radice / riga[len("gitdir:"):].strip()
+        comune = cartella
+        if (cartella / "commondir").is_file():
+            comune = cartella / (cartella / "commondir").read_text(encoding="utf-8").strip()
+        testa = (cartella / "HEAD").read_text(encoding="utf-8").strip()
         if testa.startswith("ref: "):
-            rif = radice / testa[5:]
-            if rif.exists():
-                return rif.read_text(encoding="ascii").strip()[:7]
-            for riga in (radice / "packed-refs").read_text(encoding="ascii").splitlines():
-                if riga.endswith(" " + testa[5:]):
+            nome = testa[5:]
+            rif = comune / nome
+            if rif.is_file():
+                return rif.read_text(encoding="utf-8").strip()[:7] or None
+            for riga in (comune / "packed-refs").read_text(encoding="utf-8").splitlines():
+                if riga.endswith(" " + nome):
                     return riga.split(" ", 1)[0][:7]
             return None
         return testa[:7] or None
