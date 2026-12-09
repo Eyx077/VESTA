@@ -1,6 +1,6 @@
 # opencv-python e opencv-python-headless danno lo stesso cv2: non convivono
-opencv-python-headless>=5.1.0.95,<6
-numpy>=2.5.5,<3
+opencv-python-headless>=4.8,<6
+numpy>=1.24,<3
 onnxruntime>=1.32.0,<2
 # con PySide6 6.12.0 su Linux (sessioni cloud, Python 3.11) 'vesta.py prove'
 # supera tutte le prove e poi l'interprete termina con "Fatal Python error:
@@ -9,5 +9,5 @@ onnxruntime>=1.32.0,<2
 # 3.12) la 6.12.0 non va in crash: il limite tiene la stessa versione ovunque
 PySide6>=6.6,<6.12
 requests>=2.31,<3
-huggingface_hub>=2.6.0,<3
+huggingface_hub>=0.23,<3
 onnx>=1.16,<2          # solo per le prove
