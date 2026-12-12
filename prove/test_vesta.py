@@ -983,6 +983,41 @@ def _reinvio_senza_doppioni():
         sup.coda.ferma()
 
 
+@prova("reinvio: salvare le impostazioni durante un invio non ferma la coda dei messaggi")
+def _coda_dopo_riavvio():
+    import threading
+    from vesta.notifiche import CodaInvio, EsitoInvio
+
+    partiti = []
+    in_corso, libera = threading.Event(), threading.Event()
+
+    class Lento:
+        def invia(self, evento, immagine=None):
+            in_corso.set()
+            libera.wait(5)
+            partiti.append(evento["id"])
+            return EsitoInvio(True, "consegnato")
+
+    coda = CodaInvio(Lento())
+    try:
+        coda.accoda({"id": 1})
+        coda.accoda({"id": 2})
+        assert in_corso.wait(5), "l'invio non è partito"
+        # Supervisore.riavvia() con un tentativo più lungo dell'attesa di ferma()
+        coda.ferma(attesa=0.05)
+        coda.avvia()
+        libera.set()
+        _attendi_coda(coda, [1, 2])
+        # dopo il segnale di arresto rimasto in coda
+        coda.accoda({"id": 3})
+        _attendi_coda(coda, [3])
+        assert partiti == [1, 2, 3], f"messaggi partiti: {partiti}"
+    finally:
+        libera.set()
+        coda.ferma()
+    assert not coda._thread.is_alive(), "ferma() non arresta più l'invio"
+
+
 def _coda_finta(metodi):
     import threading
     return type("Coda", (), {"prenotazione": threading.Lock(),

@@ -250,9 +250,11 @@ class CodaInvio:
 
 
     def avvia(self) -> None:
+        # prima del controllo: un invio più lungo dell'attesa di ferma() è ancora
+        # vivo, e con lo stop attivo finirebbe lasciando ferma la coda
+        self._evento_stop.clear()
         if self._thread and self._thread.is_alive():
             return
-        self._evento_stop.clear()
         self._thread = threading.Thread(target=self._ciclo_invio, name="vesta-notifiche", daemon=True)
         self._thread.start()
 
@@ -297,7 +299,8 @@ class CodaInvio:
             except queue.Empty:
                 continue
             if voce is None:
-                break
+                # senza stop è il segnale di un ferma() già seguito da avvia()
+                continue
             evento, immagine = voce
             try:
                 esito = self._consegna(evento, immagine)
