@@ -16,7 +16,10 @@ for interprete in "python3" "python" "py -3"; do
   fi
 done
 
-if [[ $entrata =~ git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit ]]; then
+# senza Python non si distinguono le opzioni dal sottocomando: si ferma ogni
+# comando in cui git o git.exe precede la parola commit, anche 'git log --grep commit'
+modello='(^|[^[:alnum:]_.-])git(\.exe)?[^[:alnum:][:space:]]*[[:space:]]([^;&|]*[[:space:]])?[^[:alnum:][:space:]]*commit'
+if [[ $entrata =~ $modello ]]; then
   echo "Commit bloccato: nessun interprete Python per controllare dati e credenziali (.claude/hooks/controlla_commit.py)." >&2
   exit 2
 fi

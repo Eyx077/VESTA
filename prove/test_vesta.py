@@ -2766,9 +2766,89 @@ def _hook_commit_portabile():
     # senza nessun Python il controllo non si può fare: il commit si ferma, il
     # resto passa
     senza_python = {**os.environ, "PATH": tempfile.mkdtemp(prefix="vesta-path-vuoto-")}
-    codice, errore = hook("git -C . commit -m prova", senza_python)
-    assert codice == 2 and "nessun interprete" in errore, (codice, errore)
+    for comando in ("git -C . commit -m prova", "git -c user.name=a commit -m prova",
+                    "& 'C:\\Program Files\\Git\\cmd\\git.exe' commit -m prova"):
+        codice, errore = hook(comando, senza_python)
+        assert codice == 2 and "nessun interprete" in errore, (comando, codice, errore)
     assert hook("ls -la", senza_python)[0] == 0
+
+
+_HOOK_E_REPOSITORY = []
+
+
+def _hook_e_repository():
+    import importlib.util
+    import subprocess
+    if not _HOOK_E_REPOSITORY:
+        spec = importlib.util.spec_from_file_location(
+            "controlla_commit", RADICE / ".claude" / "hooks" / "controlla_commit.py")
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        repository = Path(tempfile.mkdtemp(prefix="vesta-hook-forme-")) / "repository"
+        repository.mkdir()
+        for argomenti in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "inizio"]):
+            subprocess.run(["git", "-c", "user.name=prova", "-c", "user.email=prova@prova",
+                            *argomenti], cwd=repository, check=True, capture_output=True)
+        (repository / "impostazioni.txt").write_text("token " + "123456789:" + "A" * 35 + "\n")
+        _HOOK_E_REPOSITORY.extend((hook, repository))
+    return _HOOK_E_REPOSITORY
+
+
+# (comando, bloccato, lanciato da fuori del repository); {repo} è il repository
+# con un token non ancora aggiunto
+FORME_DEL_COMMIT = (
+    ("git commit -m x", True, False),
+    ("git add f && git commit -m x", True, False),
+    ("git -C . commit -m x", True, False),
+    ("git -c user.name=a commit", True, False),
+    ("GIT_AUTHOR_NAME=a git commit", True, False),
+    ("git --no-pager commit", True, False),
+    ("git.exe commit", True, False),
+    ("& 'C:\\Program Files\\Git\\cmd\\git.exe' commit", True, False),
+    ("git commit-tree", True, False),
+    ("git --git-dir=.git --work-tree . commit -m x", True, False),
+    ("git -c alias.ci=commit ci -m x", True, False),
+    ('bash -c "git status && git commit -m x"', True, False),
+    ('echo "$(git commit -m x)"', True, False),
+    ("git `\n  -c user.name=a `\n  commit -m x", True, False),
+    ('cd "{repo}" && git commit -m x', True, True),
+    ('git -C "{repo}" commit -m x', True, True),
+    ("git log --grep commit", False, False),
+    ('echo "git commit"', False, False),
+    ("git commit-graph write", False, False),
+    ("git commit -m x", False, True),
+)
+
+for _comando, _bloccato, _da_fuori in FORME_DEL_COMMIT:
+    @prova(f"hook dei commit: {'blocca' if _bloccato else 'lascia passare'} "
+           f"{_comando.replace(chr(10), ' ')!r}"
+           + (" lanciato da fuori del repository" if _da_fuori else ""))
+    def _forma_del_commit(comando=_comando, bloccato=_bloccato, da_fuori=_da_fuori):
+        hook, repository = _hook_e_repository()
+        trovati = hook.controlla({
+            "tool_input": {"command": comando.replace("{repo}", str(repository))},
+            "cwd": str(repository.parent if da_fuori else repository)})
+        if bloccato:
+            assert any("token Telegram" in t for t in trovati), (
+                f"il commit di un token passa senza controllo: {trovati}")
+        else:
+            assert not trovati, f"bloccato un comando che non fa commit: {trovati}"
+
+
+@prova("hook dei commit: un errore nel riconoscimento controlla comunque la cartella")
+def _hook_commit_errore_interno():
+    hook, repository = _hook_e_repository()
+    originale = hook.cartelle_dei_commit
+
+    def guasto(*_):
+        raise RecursionError("prova")
+    hook.cartelle_dei_commit = guasto
+    try:
+        trovati = hook.controlla({"tool_input": {"command": "git commit -m x"},
+                                  "cwd": str(repository)})
+    finally:
+        hook.cartelle_dei_commit = originale
+    assert any("token Telegram" in t for t in trovati), trovati
 
 
 @prova("impostazioni: un modo di verifica sconosciuto viene rifiutato")
