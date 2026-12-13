@@ -30,7 +30,8 @@ paths:
   sostituiscano.
 - Un messaggio da reinviare si registra nello storico con `messaggio` (il
   dizionario da ricomporre) e `consegnato = 0`; `NULL` vuol dire nessun
-  messaggio dovuto, anche con l'invio simulato. Registrazione e `accoda` stanno
+  messaggio dovuto. Lo decide la registrazione (invio spento, sorgente
+  simulata), mai l'esito dell'invio. Registrazione e `accoda` stanno
   sotto `coda.prenotazione`, come il reinvio: senza, un'allerta appena
   registrata partirebbe due volte.
 - Il ritardo nel messaggio si calcola da `creato_il`, l'ora del PC, mai da

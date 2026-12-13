@@ -243,8 +243,8 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     riceve restano da consegnare, anche se il PC si riavvia: VESTA riprova
     ogni due minuti e, appena la rete torna, li invia con scritto di quanto
     sono in ritardo. Dopo un giorno smette di riprovare. Nello Storico
-    l'allerta porta la nota <i>da consegnare</i>, e il rapporto giornaliero
-    conta quelle non ancora arrivate.</p>
+    l'allerta porta la nota <i>da consegnare</i>, e dopo un giorno <i>non
+    consegnata</i>. Il rapporto giornaliero le conta entrambe.</p>
     """
 
     g7 = f"""

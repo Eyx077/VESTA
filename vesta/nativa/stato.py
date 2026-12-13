@@ -4,6 +4,8 @@ import json
 from datetime import datetime
 from typing import Any, Dict, NamedTuple, Optional
 
+from ..notifiche import REINVIO_ENTRO
+
 PUNTI_CARDINALI = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
                    "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"]
 
@@ -228,5 +230,6 @@ def etichetta_evento(e: Dict[str, Any]) -> "tuple[str, str]":
         testo += " (criterio in prova: allerta)"
     # le righe di prima della 2.1.1 hanno consegnato 0 anche senza un messaggio dovuto
     if e.get("allerta") and e.get("consegnato") == 0 and e.get("messaggio"):
-        testo += " (da consegnare)"
+        scaduta = str(e.get("istante") or "") < (datetime.now() - REINVIO_ENTRO).isoformat()
+        testo += " (non consegnata)" if scaduta else " (da consegnare)"
     return testo, classe

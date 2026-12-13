@@ -4,8 +4,9 @@ import queue
 import re
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -16,6 +17,9 @@ TIMEOUT = 20
 TENTATIVI = 3
 # sotto questa soglia il ritardo è quello normale dei tentativi
 RITARDO_SEGNALATO = 120
+# un messaggio più vecchio non si reinvia: dopo un giorno l'allerta è superata, e
+# il rapporto giornaliero la conta fra quelle mai consegnate
+REINVIO_ENTRO = timedelta(hours=24)
 
 
 @dataclass
@@ -56,7 +60,7 @@ def _righe_ritardo(evento: Dict[str, Any]) -> list:
     secondi = (datetime.now() - creato).total_seconds()
     if secondi < RITARDO_SEGNALATO:
         return []
-    return [f"\u23F1 *In ritardo di {_durata(secondi)}:* Telegram non era raggiungibile."]
+    return [f"\u23F1 *Messaggio in ritardo di {_durata(secondi)}*"]
 
 
 class NotificatoreTelegram:
@@ -241,6 +245,10 @@ class CodaInvio:
         self._evento_stop = threading.Event()
         self._lock = threading.Lock()
         self._id_in_coda: set = set()
+        # a parte, perché un'allerta nuova passi davanti ai reinvii: con la rete
+        # lenta ognuno può durare un minuto
+        self._reinvii: deque = deque()
+        self.reinvio_ammesso: Optional[Callable[[], bool]] = None
         # chi registra un messaggio nello storico e lo accoda lo fa tenendo questo
         # lock, come il reinvio: fra le due operazioni il reinvio lo vedrebbe
         # non consegnato e fuori dalla coda, e partirebbe due volte
@@ -274,7 +282,10 @@ class CodaInvio:
         identificativo = evento.get("id")
         try:
             with self._lock:
-                self._coda.put_nowait((evento, immagine))
+                if evento.get("reinvio"):
+                    self._reinvii.append((evento, immagine))
+                else:
+                    self._coda.put_nowait((evento, immagine))
                 if identificativo is not None:
                     self._id_in_coda.add(identificativo)
             return True
@@ -285,21 +296,37 @@ class CodaInvio:
 
     @property
     def in_attesa(self) -> int:
-        return self._coda.qsize()
+        return self._coda.qsize() + len(self._reinvii)
 
     def in_coda(self, identificativo: Any) -> bool:
         with self._lock:
             return identificativo in self._id_in_coda
 
+    def id_in_coda(self) -> set:
+        with self._lock:
+            return set(self._id_in_coda)
+
+    def _annulla_reinvii(self) -> None:
+        # restano da consegnare nello storico: li riprende il giro successivo
+        with self._lock:
+            self._id_in_coda -= {evento.get("id") for evento, _ in self._reinvii}
+            self._reinvii.clear()
+
+    def _prossima(self) -> "Optional[Tuple[Dict[str, Any], Optional[Path]]]":
+        try:
+            return self._coda.get(timeout=0 if self._reinvii else 1.0)
+        except queue.Empty:
+            pass
+        if self._reinvii and self.reinvio_ammesso is not None and not self.reinvio_ammesso():
+            self._annulla_reinvii()
+        with self._lock:
+            return self._reinvii.popleft() if self._reinvii else None
 
     def _ciclo_invio(self) -> None:
         while not self._evento_stop.is_set():
-            try:
-                voce = self._coda.get(timeout=1.0)
-            except queue.Empty:
-                continue
+            voce = self._prossima()
             if voce is None:
-                # senza stop è il segnale di un ferma() già seguito da avvia()
+                # nessun messaggio, o il segnale di un ferma() già seguito da avvia()
                 continue
             evento, immagine = voce
             try:
@@ -317,7 +344,6 @@ class CodaInvio:
             # storico ancora "da consegnare" e accoderebbe un doppione
             with self._lock:
                 self._id_in_coda.discard(evento.get("id"))
-            self._coda.task_done()
 
     def _consegna(self, evento: Dict[str, Any], immagine: Optional[Path]) -> EsitoInvio:
         scadenza = time.monotonic() + self.minuti_massimi_tentativi * 60.0

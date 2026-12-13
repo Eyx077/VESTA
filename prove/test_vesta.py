@@ -886,7 +886,7 @@ def _reinvio_allerte():
                "dettaglio": "in consegna", "creato_il": prima}
     originale = sup.notificatore.componi_messaggio(dict(allerta))
     id_allerta = st.registra(allerta, allerta)
-    id_simulata = st.registra({**allerta, "creato_il": prima}, {**allerta, "creato_il": prima})
+    id_simulata = st.registra({**allerta, "creato_il": prima})
     st.aggiorna_consegna(id_simulata, None, "invio disattivato (simulazione)")
     vecchia = {**allerta, "istante": adesso - timedelta(days=2),
                "creato_il": adesso - timedelta(days=2)}
@@ -900,11 +900,9 @@ def _reinvio_allerte():
             f"rete assente: {len(testi)} tentativi invece di uno. Un reinvio deve fare "
             f"un tentativo solo, o tiene ferma la coda per 15 minuti")
         assert st.per_id(id_allerta)["consegnato"] == 0, "un tentativo fallito l'ha tolta dai reinvii"
-        assert testi[0].replace("\u23F1 *In ritardo di 30 min:* Telegram non era raggiungibile.\n",
-                                "") == originale.replace(
-            "\u23F1 *In ritardo di 30 min:* Telegram non era raggiungibile.\n", ""), (
+        assert testi[0] == originale, (
             f"il messaggio ricomposto dallo storico è diverso:\n{testi[0]}\n---\n{originale}")
-        assert "In ritardo di 30 min" in testi[0], f"il ritardo non è scritto:\n{testi[0]}"
+        assert "in ritardo di 30 min" in testi[0], f"il ritardo non è scritto:\n{testi[0]}"
 
         sup._reinvio_se_dovuto(adesso, False)
         assert sup.coda.in_attesa == 0 and len(testi) == 1, "reinvio ripetuto prima dell'intervallo"
@@ -924,14 +922,6 @@ def _reinvio_allerte():
         _attendi_coda(sup.coda, [id_allerta])
         assert len(testi) == 2, "un'allerta consegnata è partita una seconda volta"
 
-        sup.notificatore.invio_attivo = False
-        spenta = {**allerta, "istante": adesso, "creato_il": adesso}
-        with sup.coda.prenotazione:
-            spenta["id"] = st.registra(spenta, spenta)
-            sup.coda.accoda(spenta)
-        _attendi_coda(sup.coda, [spenta["id"]])
-        assert st.per_id(spenta["id"])["consegnato"] is None, (
-            "con l'invio spento l'allerta resta da consegnare: partirebbe quando lo si accende")
     finally:
         sup.coda.ferma()
 
@@ -965,7 +955,7 @@ def _reinvio_senza_doppioni():
         rapporto = st.ultimi(1)[0]
         _attendi_coda(sup.coda, [rapporto["id"]])
         testo = sup.notificatore.testi[-1]
-        assert "non ancora consegnate: 1" in testo, f"il rapporto non le conta:\n{testo}"
+        assert "ancora da consegnare: 1" in testo, f"il rapporto non le conta:\n{testo}"
         assert "CON ANOMALIE" in testo, "un'allerta non consegnata non è un giorno regolare"
         rapporto = st.per_id(rapporto["id"])
         assert rapporto["consegnato"] == 0 and "Telecamere attive" in rapporto["dettaglio"], (
@@ -1016,6 +1006,185 @@ def _coda_dopo_riavvio():
         libera.set()
         coda.ferma()
     assert not coda._thread.is_alive(), "ferma() non arresta più l'invio"
+
+
+def _motore_per_allerte(sup, simulato=False):
+    import threading
+    from vesta.config import Telecamera
+    from vesta.motore import MotoreTelecamera
+
+    m = MotoreTelecamera.__new__(MotoreTelecamera)
+    m.telecamera = Telecamera(nome="Nord")
+    m.storico, m.coda, m.notificatore = sup.storico, sup.coda, sup.notificatore
+    m.sorgente = type("Sorgente", (), {"tempo_simulato": simulato})()
+    m._lock = threading.Lock()
+    m.eventi_recenti = []
+    return m
+
+
+def _allerta_di_prova(istante):
+    return {"istante": istante, "stato": "allerta", "allerta": True, "telecamera": "Nord",
+            "azimut": 90.0, "dettaglio": "in consegna"}
+
+
+@prova("reinvio: le allerte di una dimostrazione o nate con l'invio spento non ripartono, quelle dovute sì")
+def _reinvio_solo_dovute():
+    from datetime import datetime
+
+    sup, _ = _supervisore_con_rete("prova-reinvio-dovute.db")
+    st, adesso = sup.storico, datetime.now()
+    sup.coda.minuti_massimi_tentativi = 0.0
+
+    def nasce(simulato):
+        ev = _allerta_di_prova(adesso)
+        _motore_per_allerte(sup, simulato)._registra_e_accoda(ev, None)
+        _attendi_coda(sup.coda, [ev["id"]])
+        return ev["id"]
+
+    def reinvia():
+        prima = len(sup.notificatore.testi)
+        sup._ultimo_reinvio = None
+        sup._reinvio_se_dovuto(adesso, False)
+        _attendi_coda(sup.coda, range(1, 10))
+        return len(sup.notificatore.testi) - prima
+
+    try:
+        nasce(simulato=True)
+        assert len(sup.notificatore.testi) == 1, "il primo invio della dimostrazione è cambiato"
+        assert reinvia() == 0, "chiusa la dimostrazione, la sua allerta parte come vera"
+        assert st.non_consegnate(adesso) == 0, "il rapporto conta l'allerta della dimostrazione"
+
+        sup.notificatore.invio_attivo = False
+        nasce(simulato=False)
+        sup.notificatore.invio_attivo = True
+        assert reinvia() == 0, "un'allerta nata con l'invio spento parte quando lo si accende"
+
+        # dovuta, ma elaborata dalla coda mentre l'invio era spento
+        ev = _allerta_di_prova(adesso)
+        ev["id"] = st.registra(ev, ev)
+        sup.notificatore.invio_attivo = False
+        sup.coda.accoda(ev)
+        _attendi_coda(sup.coda, [ev["id"]])
+        sup.notificatore.invio_attivo = True
+        assert reinvia() == 1, "spegnere e riaccendere l'invio ha perso un'allerta dovuta"
+    finally:
+        sup.coda.ferma()
+
+
+@prova("reinvio: un'allerta consegnata non riparte se lo storico non si può scrivere")
+def _reinvio_storico_bloccato():
+    import sqlite3
+    from datetime import datetime
+
+    sup, _ = _supervisore_con_rete("prova-reinvio-bloccato.db")
+    st, adesso = sup.storico, datetime.now()
+    sup.notificatore.attiva = True
+    ev = _allerta_di_prova(adesso)
+    ev["id"] = st.registra(ev, ev)
+    vera = st._connetti
+
+    def sola_lettura():
+        c = vera()
+        c.execute("PRAGMA query_only = ON")
+        return c
+
+    def giro():
+        sup._ultimo_reinvio = None
+        sup._reinvio_se_dovuto(adesso, False)
+        _attendi_coda(sup.coda, [ev["id"]])
+
+    try:
+        st._connetti = sola_lettura
+        for _ in range(3):
+            giro()
+        assert len(sup.notificatore.testi) == 1, (
+            f"stessa allerta inviata {len(sup.notificatore.testi)} volte")
+        st._connetti = vera
+        giro()
+        assert len(sup.notificatore.testi) == 1, "sbloccato lo storico, l'allerta è ripartita"
+        assert st.per_id(ev["id"])["consegnato"] == 1, "l'esito non è stato scritto dopo lo sblocco"
+    finally:
+        st._connetti = vera
+        sup.coda.ferma()
+
+
+@prova("rapporto: un'allerta mai consegnata resta nel rapporto finché uno non arriva")
+def _rapporto_allerte_scadute():
+    from datetime import datetime, timedelta
+    from vesta.nativa.stato import etichetta_evento
+
+    sup, _ = _supervisore_con_rete("prova-rapporto-scadute.db")
+    st = sup.storico
+    sup.coda.minuti_massimi_tentativi = 0.0
+    otto = datetime.now().replace(hour=8, minute=0, second=0, microsecond=0)
+
+    def rapporto(giorno):
+        sup._rapporto_giornaliero_se_dovuto(giorno, False)
+        riga = st.ultimi(1)[0]
+        assert riga["stato"] == "rapporto_giornaliero", riga
+        _attendi_coda(sup.coda, [riga["id"]])
+        return sup.notificatore.testi[-1]
+
+    try:
+        ev = _allerta_di_prova(otto - timedelta(days=2, hours=1))
+        ev["id"] = st.registra(ev, ev)
+        assert "ancora da consegnare: 1" in rapporto(otto - timedelta(days=2))
+        assert "mai consegnate: 1" in rapporto(otto - timedelta(days=1))
+        sup.notificatore.attiva = True
+        testo = rapporto(otto)
+        assert "mai consegnate: 1" in testo and "CON ANOMALIE" in testo, (
+            f"l'allerta persa sparisce dal primo rapporto che arriva:\n{testo}")
+        assert "mai consegnate" not in rapporto(otto + timedelta(days=1)), (
+            "già comunicata, ma il rapporto la ripete")
+        assert "(non consegnata)" in etichetta_evento(st.per_id(ev["id"]))[0], (
+            "oltre le 24 ore lo Storico dice ancora che è da consegnare")
+        # consegnato un rapporto che la dava in attesa, e poi scaduta
+        ev = _allerta_di_prova(otto + timedelta(days=1, hours=23))
+        ev["id"] = st.registra(ev, ev)
+        assert "ancora da consegnare: 1" in rapporto(otto + timedelta(days=2))
+        assert "mai consegnate: 1" in rapporto(otto + timedelta(days=3)), (
+            "scaduta dopo un rapporto che prometteva il reinvio, e nessuno lo dice")
+    finally:
+        sup.coda.ferma()
+
+
+@prova("reinvio: un'allerta nuova passa davanti, una che fallisce non ferma le altre, sospesi non partono")
+def _reinvio_precedenza():
+    import threading
+    from vesta.notifiche import CodaInvio, EsitoInvio
+
+    partiti, in_corso, libera = [], threading.Event(), threading.Event()
+    esiti = {}
+
+    class Lento:
+        def invia(self, evento, immagine=None):
+            partiti.append(evento["id"])
+            in_corso.set()
+            libera.wait(5)
+            return esiti.get(evento["id"], EsitoInvio(True, "consegnato"))
+
+    def prova_giro(nuovo=None, ammesso=lambda: True):
+        partiti.clear(), in_corso.clear(), libera.clear()
+        coda = CodaInvio(Lento())
+        coda.reinvio_ammesso = ammesso
+        try:
+            for i in (1, 2, 3):
+                coda.accoda({"id": i, "reinvio": True})
+            if ammesso():
+                assert in_corso.wait(5)
+            if nuovo:
+                coda.accoda({"id": nuovo})
+            libera.set()
+            _attendi_coda(coda, [1, 2, 3, nuovo])
+            return list(partiti)
+        finally:
+            libera.set()
+            coda.ferma()
+
+    assert prova_giro(nuovo=9) == [1, 9, 2, 3], f"ordine di partenza: {partiti}"
+    esiti[1] = EsitoInvio(False, "ConnectionError: rete assente")
+    assert prova_giro() == [1, 2, 3], f"un messaggio che fallisce ferma gli altri: {partiti}"
+    assert prova_giro(ammesso=lambda: False) == [], "notifiche sospese, ma i reinvii partono"
 
 
 def _coda_finta(metodi):
@@ -1565,10 +1734,10 @@ def _memoria_processo():
         m.stato_accesso_automatico = lambda: None
         registrati = []
         m.storico = type("S", (), {
-            "ultimo_istante": lambda self, stato: None,
+            "ultimo_istante": lambda self, stato, consegnato=False: None,
             "registra": lambda self, evento, messaggio=None: registrati.append(evento),
             "riepilogo": lambda self, giorni=7: {"cicli": 1440, "allerte": 0},
-            "non_consegnate": lambda self, dal: 0,
+            "non_consegnate": lambda self, dal, al=None: 0,
         })()
         inviati = []
         m.coda = _coda_finta({"accoda": lambda self, ev, img=None: inviati.append(ev)})

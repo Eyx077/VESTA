@@ -12,8 +12,6 @@ from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from vesta import config as cfgmod
-
 # regola scritta prima di guardare qualunque risultato (#42): si cambia solo
 # rifacendo la scelta da capo, mai dopo aver misurato
 DAL_ANNO = "2022"

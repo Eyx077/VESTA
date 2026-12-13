@@ -447,12 +447,16 @@ vede niente, come i pesi di oggi.
 | 8 | 3,5 s (6,1 U) |
 
 Il conto vale solo con la cache dei ritagli, un ritaglio nuovo per sospetto e
-per minuto: ricalcolando i 20 ritagli di ogni sospetto, con 3 sospetti si sale a
-19 s al minuto. La memoria di picco del processo, con i buffer di due
-telecamere a 2048 px, passa da 767 MB a circa 940 MB con l'arena ONNX del
-giudice spenta e lotti da 4 ritagli; con l'arena accesa e lotti da 20 il giudice
-aggiunge 265 MB. Far decidere i pesi di oggi e usare la v8.3.0 solo per il
-giudice costa circa 1,2 s in più al minuto e porta il picco a 1350 MB.
+per minuto. La memoria di picco del processo, con i buffer di due telecamere a
+2048 px, l'arena ONNX del giudice spenta e lotti da 4 ritagli, è di 971 MB.
+
+Le varianti vengono dalla prima misura dello stesso giorno, sulla stessa
+macchina (U 0,57 s), riportata solo nella
+[#41](https://github.com/Eyx077/VESTA/issues/41) e senza un file in `misure/`:
+senza cache, con 3 sospetti si sale a 19 s al minuto; il picco passa da 767 MB
+con il solo rilevatore a 939 MB con il giudice, che con l'arena accesa e lotti
+da 20 aggiunge 265 MB; far decidere i pesi di oggi e usare la v8.3.0 solo per il
+giudice costa circa 1,2 s in più al minuto e porta il picco a 1353 MB.
 
 ---
 
