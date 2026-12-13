@@ -178,6 +178,6 @@ La pagina **Guida** spiega ogni funzione dentro il programma.
 Si comincia da [docs/STATO.md](docs/STATO.md), che dice a che punto è il
 progetto e dove sta ogni documento.
 
-Codice di VESTA: uso libero. I pesi del modello Pyronear inclusi nel programma
+Codice di VESTA: tutti i diritti riservati ([LICENSE](LICENSE)). I pesi del modello Pyronear inclusi nel programma
 sono AGPL-3.0, e Qt è LGPL-3.0: prima di distribuire VESTA fuori dalla VAB sez.
 C.M. leggere [docs/TECNICA.md](docs/TECNICA.md#licenze).

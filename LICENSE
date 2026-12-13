@@ -1,0 +1,25 @@
+Copyright (c) 2026 Tommaso Pieri. Tutti i diritti riservati.
+
+Il codice sorgente e la documentazione di VESTA sono pubblicati solo per la
+consultazione. Senza un permesso scritto del titolare è vietato usare, copiare,
+modificare, distribuire, concedere in licenza o vendere tutto o parte di VESTA,
+o ricavarne opere derivate.
+
+Restano salvi i diritti di visualizzazione e di fork all'interno di GitHub
+previsti dai Termini di servizio di GitHub, le eccezioni inderogabili di legge
+e i permessi già concessi per iscritto dal titolare.
+
+I componenti di terzi (tra cui i pesi Pyronear, AGPL-3.0, e Qt/PySide6,
+LGPL-3.0) restano soggetti alle rispettive licenze, che questo testo non
+limita.
+
+VESTA è fornito "così com'è", senza garanzie. Il titolare non risponde dei
+danni derivanti dal suo uso, nei limiti consentiti dalla legge.
+
+
+Copyright (c) 2026 Tommaso Pieri. All rights reserved.
+
+VESTA source code and documentation are published for reference only. No
+permission is granted to use, copy, modify, distribute, sublicense or sell any
+part of it without prior written permission. Third-party components remain
+under their own licenses.
