@@ -332,7 +332,7 @@ consigliati* li riporta a mano.
 
 ## Licenze
 
-Codice di VESTA: uso libero.
+Codice di VESTA: tutti i diritti riservati (`LICENSE`).
 Pesi Pyronear usati da VESTA: **AGPL-3.0** (scheda del modello
 `pyronear/yolo11s_rapid-raccoon_v8.1.0`, verificata il 01/11/2026).
 Dataset `pyro-sdis`: Apache-2.0.
