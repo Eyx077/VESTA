@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Tommaso Pieri
+# SPDX-License-Identifier: AGPL-3.0-only
 from __future__ import annotations
 
 import argparse
@@ -20,6 +22,7 @@ SPEC = RADICE / "VESTA.spec"
 SPEC_INSTALLATORE = RADICE / "Installatore.spec"
 USCITA = RADICE / "dist" / "VESTA"
 ARCHIVIO_PROGRAMMA = RADICE / "build" / "programma" / "VESTA.zip"
+FILE_LICENZA = ("LICENSE", "ECCEZIONE_AGPL.md", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md")
 
 
 def pesi_da_includere() -> Optional[Path]:
@@ -277,13 +280,16 @@ def _compila(pesi: Path, revisione: Optional[str], args) -> int:
     else:
         print("  Verifica del pacchetto...")
         problemi = verifica(exe, revisione)
+        problemi += [f"manca {n}: il programma non si può distribuire" for n in FILE_LICENZA
+                     if not (USCITA / "_internal" / n).is_file()]
         if problemi:
             print("\n  VERIFICA DEL PACCHETTO NON SUPERATA:\n")
             for g in problemi:
                 print(f"    [!] {g}")
             print()
             return 1
-        print("  il pacchetto si avvia, riporta la revisione corretta e include i pesi.\n")
+        print("  il pacchetto si avvia, riporta la revisione corretta e include i pesi.")
+        print(f"  licenze nel pacchetto: {', '.join(FILE_LICENZA)}, licenze/\n")
 
     if args.senza_installatore:
         return 0

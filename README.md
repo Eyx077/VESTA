@@ -1,18 +1,67 @@
-# VESTA (alpha)
+<div align="center">
+
+<img src="docs/schermate/intestazione.png" alt="VESTA, rilevamento precoce degli incendi boschivi" width="100%">
+
+[![prove](https://github.com/Eyx077/VESTA/actions/workflows/prove.yml/badge.svg?branch=master)](https://github.com/Eyx077/VESTA/actions/workflows/prove.yml)
+![stato](https://img.shields.io/badge/stato-alpha-e08a00)
+![sistema](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+![Python](https://img.shields.io/badge/Python-3.12-3776ab)
+[![licenza](https://img.shields.io/badge/licenza-AGPL--3.0--only-blue)](LICENSE)
+
+[Come funziona](#come-funziona) •
+[Installare](#installare) •
+[Configurare](#configurare-la-prima-volta) •
+[Usare](#usare-vesta) •
+[Limiti](#limiti-da-conoscere)
+
+</div>
+
+---
 
 VESTA guarda le immagini di una o più telecamere fisse, fino a sei, e avvisa su
 Telegram quando vede il fumo di un incendio boschivo. Il messaggio contiene la
-foto, la direzione e il nome della telecamera. Analizza un fotogramma al minuto e
-conferma il fumo su più minuti prima di avvisare, per non mandare falsi allarmi.
+foto, la direzione e il nome della telecamera. Funziona su un normale PC Windows,
+senza scheda grafica, senza servizi cloud e senza account.
 
-Funziona su un normale PC Windows, senza scheda grafica, senza servizi cloud e
-senza account.
+<p align="center">
+  <img src="docs/schermate/sorveglianza.png" alt="La finestra di VESTA durante un'allerta" width="100%">
+  <br>
+  <sub>Scena sintetica di dimostrazione, non un incendio reale.</sub>
+</p>
 
-**Cosa aspettarsi.** Su 30 incendi reali di prova VESTA ne ha riconosciuti 22,
-con un ritardo medio di 13 minuti, e nessun falso allarme su quasi 20 ore di
-immagini senza incendi. Non vede il fumo di notte né nelle immagini in bianco e
-nero. **Non sostituisce chi sorveglia**: ogni allerta va verificata prima di
-inviare una squadra. I dettagli sono in [docs/MISURE.md](docs/MISURE.md).
+## In numeri
+
+Misure su 30 incendi reali. I dettagli sono in [docs/MISURE.md](docs/MISURE.md).
+
+<div align="center">
+
+| 🔥 incendi riconosciuti | ⏱️ ritardo medio | ✅ falsi allarmi | 📷 telecamere |
+|:---:|:---:|:---:|:---:|
+| **22 su 30** | **13 minuti** | **0** in quasi 20 ore | **fino a 6** |
+
+</div>
+
+> [!IMPORTANT]
+> VESTA **non sostituisce chi sorveglia**: ogni allerta va verificata prima di
+> inviare una squadra. Non vede il fumo di notte né nelle immagini in bianco e nero.
+
+## Come funziona
+
+```mermaid
+flowchart LR
+    A["📷 Telecamera<br/>1 fotogramma al minuto"] --> B["🔎 Modello<br/>cerca il fumo"]
+    B --> C["⏳ Persistenza<br/>stesso punto, più volte"]
+    C --> D["📈 Verifica temporale<br/>il fumo cresce e sale?"]
+    D --> E["📲 Allerta Telegram<br/>foto e direzione"]
+```
+
+| | |
+|---|---|
+| 🖥️ **Tutto sul PC** | nessun cloud, nessun account |
+| 🧭 **Direzione del fumo** | l'allerta dice da che parte guardare |
+| ✋ **Segnalazione manuale** | chi vede il fumo per primo manda subito l'allerta |
+| 💓 **Rapporto giornaliero** | se non arriva, VESTA è ferma |
+| 🗂️ **Storico** | tutto quello che ha visto, con le immagini |
 
 ---
 
@@ -22,11 +71,9 @@ inviare una squadra. I dettagli sono in [docs/MISURE.md](docs/MISURE.md).
 VESTA funziona ma riconosce meno incendi (19 su 30 invece di 22). La connessione
 a internet serve solo per mandare i messaggi Telegram.
 
-1. **Scaricare il programma di installazione** `VESTA-<versione>-setup.exe`
-   (circa 200 MB) dall'ultima versione:
-   <https://github.com/Eyx077/VESTA/releases/latest>.
-   Il repository è privato: chi non ha accesso riceve il file da chi gestisce
-   VESTA.
+1. **Procurarsi il programma di installazione** `VESTA-<versione>-setup.exe`
+   (circa 200 MB). Si scarica dalla [pagina dei rilasci](https://github.com/Eyx077/VESTA/releases),
+   alla voce *Assets* della versione più recente.
 2. **Aprirlo.** Windows mostra "Windows ha protetto il PC", perché il programma
    non è firmato. Premere **Ulteriori informazioni**, poi **Esegui comunque**.
 3. **Seguire la procedura**, in cinque passi:
@@ -178,6 +225,21 @@ La pagina **Guida** spiega ogni funzione dentro il programma.
 Si comincia da [docs/STATO.md](docs/STATO.md), che dice a che punto è il
 progetto e dove sta ogni documento.
 
-Codice di VESTA: tutti i diritti riservati ([LICENSE](LICENSE)). I pesi del modello Pyronear inclusi nel programma
-sono AGPL-3.0, e Qt è LGPL-3.0: prima di distribuire VESTA fuori dalla VAB sez.
-C.M. leggere [docs/TECNICA.md](docs/TECNICA.md#licenze).
+| documento | contenuto |
+|---|---|
+| [TECNICA](docs/TECNICA.md) | funzionamento, programma compilato, licenze |
+| [MISURE](docs/MISURE.md) | prove e risultati |
+| [TELECAMERA](docs/TELECAMERA.md) | quale telecamera usare |
+| [SVILUPPO](docs/SVILUPPO.md) | preparare il PC di sviluppo |
+| [ROADMAP](docs/ROADMAP.md) | stagioni e rischi |
+
+## Licenza
+
+Copyright (c) 2026 Tommaso Pieri. Il codice di VESTA è software libero sotto
+[AGPL-3.0-only](LICENSE), senza alcuna garanzia, con un
+[permesso aggiuntivo](ECCEZIONE_AGPL.md) per i componenti binari di terzi. Chi
+distribuisce VESTA, anche modificata, deve dare anche il codice sorgente con la
+stessa licenza.
+
+- [Componenti e materiali di terzi](THIRD_PARTY_NOTICES.md)
+- [Nome e logo](TRADEMARKS.md): una versione modificata deve usare un altro nome

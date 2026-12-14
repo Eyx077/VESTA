@@ -1,4 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
+# SPDX-FileCopyrightText: 2026 Tommaso Pieri
+# SPDX-License-Identifier: AGPL-3.0-only
 # si lancia SOLO con:  python vesta.py compila   (strumenti/compila.py)
 
 import os
@@ -36,7 +38,9 @@ analisi = Analysis(
     [str(RADICE / "strumenti" / "installatore.py")],
     pathex=[str(RADICE)],
     binaries=[],
-    datas=[(str(RISORSE), "vesta/nativa/risorse"), (ARCHIVIO_PROGRAMMA, "programma")],
+    datas=[(str(RISORSE), "vesta/nativa/risorse"), (ARCHIVIO_PROGRAMMA, "programma")]
+    + [(str(RADICE / n), ".") for n in
+       ("LICENSE", "ECCEZIONE_AGPL.md", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md")],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],

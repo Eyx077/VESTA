@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Tommaso Pieri
+# SPDX-License-Identifier: AGPL-3.0-only
 # Qt Rich Text capisce un sottoinsieme di HTML4/CSS2: niente border-radius né box-shadow
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
@@ -379,6 +381,10 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     g12 = """
     <h3><a name="g12"></a>12. Fonti e licenze</h3>
     <ul>
+      <li><b>VESTA</b>: Copyright (c) 2026 Tommaso Pieri, software libero con licenza
+      AGPL-3.0-only, senza alcuna garanzia. Codice sorgente:
+      <code>https://github.com/Eyx077/VESTA</code>. Testi delle licenze nella cartella
+      del programma.</li>
       <li><b>Modello</b>: pesi Pyronear (licenza AGPL-3.0), addestrati sul
       dataset <code>pyro-sdis</code> (Apache-2.0) di fotografie di incendi da torri di
       avvistamento.</li>
