@@ -49,4 +49,5 @@ altgraph (MIT), anyio (MIT), click (BSD-3-Clause), colorama (BSD), filelock
 pywin32-ctypes (BSD-3-Clause), setuptools (MIT), tqdm (MPL-2.0 e MIT),
 truststore (MIT), typing-extensions (PSF-2.0).
 
-Licenze delle librerie verificate su PyPI il 14/12/2026.
+Licenze verificate alla fonte il 14/12/2026: le librerie su PyPI, pesi e dataset
+sulle schede di Hugging Face.
