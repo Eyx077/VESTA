@@ -9,5 +9,5 @@ onnxruntime>=1.32.0,<2
 # 3.12) la 6.12.0 non va in crash: il limite tiene la stessa versione ovunque
 PySide6>=6.6,<6.12
 requests>=2.31,<3
-huggingface_hub>=0.23,<3
+huggingface_hub>=2.7.0,<3
 onnx>=1.16,<2          # solo per le prove
