@@ -6,7 +6,7 @@
 ![stato](https://img.shields.io/badge/stato-alpha-e08a00)
 ![sistema](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab)
-[![licenza](https://img.shields.io/badge/licenza-tutti%20i%20diritti%20riservati-b22222)](LICENSE)
+[![licenza](https://img.shields.io/badge/licenza-AGPL--3.0--only-blue)](LICENSE)
 
 [Come funziona](#come-funziona) •
 [Installare](#installare) •
@@ -72,8 +72,8 @@ VESTA funziona ma riconosce meno incendi (19 su 30 invece di 22). La connessione
 a internet serve solo per mandare i messaggi Telegram.
 
 1. **Procurarsi il programma di installazione** `VESTA-<versione>-setup.exe`
-   (circa 200 MB). Non è scaricabile pubblicamente: lo consegna chi gestisce
-   VESTA.
+   (circa 200 MB). Si scarica dalla [pagina dei rilasci](https://github.com/Eyx077/VESTA/releases),
+   alla voce *Assets* della versione più recente.
 2. **Aprirlo.** Windows mostra "Windows ha protetto il PC", perché il programma
    non è firmato. Premere **Ulteriori informazioni**, poi **Esegui comunque**.
 3. **Seguire la procedura**, in cinque passi:
@@ -235,6 +235,11 @@ progetto e dove sta ogni documento.
 
 ## Licenza
 
-Codice di VESTA: tutti i diritti riservati ([LICENSE](LICENSE)). I pesi del modello Pyronear inclusi nel programma
-sono AGPL-3.0, e Qt è LGPL-3.0: prima di distribuire VESTA fuori dalla VAB sez.
-C.M. leggere [docs/TECNICA.md](docs/TECNICA.md#licenze).
+Copyright (c) 2026 Tommaso Pieri. Il codice di VESTA è software libero sotto
+[AGPL-3.0-only](LICENSE), senza alcuna garanzia, con un
+[permesso aggiuntivo](ECCEZIONE_AGPL.md) per i componenti binari di terzi. Chi
+distribuisce VESTA, anche modificata, deve dare anche il codice sorgente con la
+stessa licenza.
+
+- [Componenti e materiali di terzi](THIRD_PARTY_NOTICES.md)
+- [Nome e logo](TRADEMARKS.md): una versione modificata deve usare un altro nome

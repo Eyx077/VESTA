@@ -163,7 +163,7 @@ jobs:
           if-no-files-found: ignore
 
       # solo su avvio manuale: 200 MB a ogni push esaurirebbero lo spazio degli
-      # artifact di un repository privato
+      # artifact
       - name: Programma di installazione
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
