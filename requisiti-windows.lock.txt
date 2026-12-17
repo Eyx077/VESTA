@@ -194,9 +194,9 @@ colorama==0.4.6 \
     --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
     # via tqdm
-filelock==4.5.1 \
-    --hash=sha256:12898bdcbcf55f9e8aaca891edb9d8005cec14e6526e5f8e76d35046e168d405 \
-    --hash=sha256:45cc800b5371a30a688357e39462584ea36dfacc1409aa6e9fc384de395922aa
+filelock==4.6.0 \
+    --hash=sha256:2551a23c23cc31420d022ffcbba97c6fc6999a1abb40a2ddeda38a72b91028c5 \
+    --hash=sha256:3ace890db0e3a1ac9491681fc86467f5f48cef4c90ffb82a2692aedd52f6fb15
     # via huggingface-hub
 flatbuffers==25.12.19 \
     --hash=sha256:7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4
