@@ -5,16 +5,15 @@ Serve a scoprire dove si blocca chi installa VESTA senza aiuto. È l'attività
 installa VESTA dal link, collega una telecamera e riceve il messaggio di prova
 nel gruppo Telegram.
 
-Questa scheda è per chi osserva. Il volontario ha solo il link e il
+Questa scheda è per chi osserva. Il volontario ha solo il file e il
 [README](../README.md).
 
 ## Prima della prova
 
 - **Un PC Windows 10 o 11 senza VESTA**, oppure un utente Windows nuovo su un PC
   qualsiasi. Non il PC di chi sviluppa: lì le cose funzionano per abitudine.
-- **Il link** all'ultima versione:
-  <https://github.com/Eyx077/VESTA/releases/latest>. Se il volontario non ha
-  accesso al repository, il file `VESTA-<versione>-setup.exe` su una chiavetta.
+- **Il programma di installazione** `VESTA-<versione>-setup.exe` su una
+  chiavetta.
 - **La telecamera:**
   - la Reolink, se c'è, accesa e in rete, con indirizzo IP, utente e password
     scritti su un foglio;

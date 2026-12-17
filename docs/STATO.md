@@ -18,8 +18,8 @@ messaggi, restare acceso da solo.
   senza incendi ([MISURE.md](MISURE.md)).
 - **La postazione**: installatore, configurazione guidata, avvio e accesso
   automatico, rapporto giornaliero, copia di sicurezza, fino a sei telecamere.
-- **La 2.1.0-alpha è pubblicata** (16/11/2026) nei
-  [rilasci](https://github.com/Eyx077/VESTA/releases).
+- **Il programma di installazione** si scarica dai
+  [rilasci](https://github.com/Eyx077/VESTA/releases). Il codice è AGPL-3.0-only.
 
 ## Cosa manca
 

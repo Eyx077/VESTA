@@ -339,21 +339,12 @@ consigliati* li riporta a mano.
 
 ## Licenze
 
-Codice di VESTA: uso libero.
-Pesi Pyronear usati da VESTA: **AGPL-3.0** (scheda del modello
-`pyronear/yolo11s_rapid-raccoon_v8.1.0`, verificata il 01/11/2026).
-Dataset `pyro-sdis`: Apache-2.0.
-OpenCV: BSD. ONNX Runtime: MIT. **PySide6/Qt: LGPL-3.0.**
+Codice di VESTA: **AGPL-3.0-only** (`LICENSE`), con il permesso aggiuntivo di
+`ECCEZIONE_AGPL.md` per Intel IPP (dentro OpenCV) e il runtime Microsoft.
+Componenti, pesi e dati di terzi: `THIRD_PARTY_NOTICES.md`. Nome e logo:
+`TRADEMARKS.md`.
 
-La LGPL si applica dalla 2.0.5, da quando l'interfaccia usa Qt. È un copyleft
-debole: chi riceve VESTA deve poter sostituire Qt con un'altra versione, ma il
-codice di VESTA non diventa LGPL. Il pacchetto lo consente perché le librerie Qt
-restano file separati accanto all'eseguibile.
-
-**Ultralytics usa invece la AGPL-3.0**, un copyleft forte che si estende anche a
-chi offre il programma in rete, ed è uno dei motivi per cui è stato rimosso
-insieme al supporto GPU. Il codice di Ultralytics non è più in VESTA, ma i pesi
-Pyronear sì, e portano la stessa AGPL-3.0: il programma di installazione li
-contiene, quindi chi lo distribuisce, per esempio a un'altra sezione VAB, deve
-rispettare anche quella licenza oltre alla LGPL di Qt. Quali obblighi ne derivino
-in pratica va verificato prima di distribuire il pacchetto fuori dalla VAB sez. C.M.
+Chi distribuisce il programma di installazione deve rendere disponibile il codice
+sorgente della stessa versione: il tag del rilascio su GitHub. Le librerie Qt
+(LGPL-3.0) restano file separati accanto all'eseguibile, quindi si possono
+sostituire.

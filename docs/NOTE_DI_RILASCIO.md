@@ -1,3 +1,5 @@
+VESTA è ora software libero con licenza AGPL-3.0: il codice sorgente di questa versione è nel tag `v2.1.1-alpha` di [Eyx077/VESTA](https://github.com/Eyx077/VESTA).
+
 Chi aggiorna dalla 2.0.11 ritrova impostazioni, storico e immagini: basta eseguire il nuovo programma di installazione. Le novità per chi è già configurato sono in fondo.
 
 **Si configura da sola, al primo avvio.** Una finestra guida in cinque passi:

@@ -1,7 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
+# SPDX-FileCopyrightText: 2026 Tommaso Pieri
+# SPDX-License-Identifier: AGPL-3.0-only
 # si lancia SOLO con:  python vesta.py compila   (strumenti/compila.py)
 
 import os
+import sys
+from importlib import metadata
 from pathlib import Path
 
 # eseguire "pyinstaller VESTA.spec" manualmente riuscirebbe comunque e produrrebbe
@@ -19,6 +23,25 @@ PESI = os.environ["VESTA_PESI"]
 
 dati = [(str(RADICE / "vesta" / "nativa" / "risorse"), "vesta/nativa/risorse"),
         (PESI, "pesi")]
+
+# chi riceve il programma deve ricevere anche licenza e avvisi di terzi
+dati += [(str(RADICE / n), ".") for n in
+         ("LICENSE", "ECCEZIONE_AGPL.md", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md")]
+dati += [(str(RADICE / "licenze_terzi"), "licenze")]
+for riga in (RADICE / "requisiti-windows.lock.txt").read_text(encoding="utf-8").splitlines():
+    if "==" not in riga or riga.startswith((" ", "#")):
+        continue
+    nome = riga.split("==")[0]
+    try:
+        distribuzione = metadata.distribution(nome)
+    except metadata.PackageNotFoundError:
+        continue
+    for f in distribuzione.files or []:
+        if any(c in f.name.upper() for c in ("LICENSE", "COPYING", "NOTICE")) and f.suffix != ".py":
+            dati.append((str(f.locate()), f"licenze/{nome}"))
+python_licenza = Path(sys.base_prefix) / "LICENSE.txt"
+if python_licenza.is_file():
+    dati.append((str(python_licenza), "licenze/python"))
 
 # PySide6 installato pesa 663 MB e VESTA importa QtCore, QtGui e QtWidgets:
 # senza queste esclusioni la cartella finita arriva a più di un gigabyte

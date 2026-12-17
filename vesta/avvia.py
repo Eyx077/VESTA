@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Tommaso Pieri
+# SPDX-License-Identifier: AGPL-3.0-only
 """
 Avvia la sorveglianza. Ci si arriva da 'vesta.py avvia'.
 
