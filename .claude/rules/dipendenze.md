@@ -16,6 +16,9 @@ paths:
 - `requisiti-windows.lock.txt` fissa con gli hash le librerie del pacchetto.
   Dopo una modifica agli intervalli si rigenera con il comando
   nell'intestazione; una prova controlla che rispetti gli intervalli.
+- Dependabot usa `increase-if-necessary`: aggiorna il lock e alza un limite di
+  `requisiti.txt` solo se la versione nuova ne resta fuori. Alzare i minimi
+  all'ultima versione escludeva Python 3.11.
 - In `setup-python` serve `cache-dependency-path`, altrimenti il job fallisce.
 - PySide6 resta sotto la 6.12: su Linux la 6.12.0 fa uscire le prove con codice
   134 dopo che sono passate tutte. Chi alza il limite guarda il codice di

@@ -425,6 +425,39 @@ tempo di analisi che occupava già meno del 2% del minuto. È stata rimossa.
 esegue su Colab quando serve, quindi la postazione non richiede hardware
 dedicato.
 
+**Il modello temporale di Pyronear costa poco, se ricorda i ritagli già
+calcolati** ([#41](https://github.com/Eyx077/VESTA/issues/41)). Misura del
+27/11/2026 in cloud, Xeon a 2,1 GHz, 1 thread, con i pesi `tenacious-tiger`
+v8.3.0 e il modello temporale v0.6.1 (`misure/costo_giudice_30.csv`). Il PC
+della sede sarà diverso: per trasferire i tempi conta il rapporto con U, il
+tempo del rilevatore sullo stesso computer (qui 0,58 s).
+
+Sulle 30 sequenze, con la v8.3.0 a soglia 0,10, i sospetti da giudicare ogni
+minuto sono in mediana 1, al 95° percentile 2, al massimo 4, e nel 43% dei
+minuti nessuno. Sono contati su tutti i minuti, quindi per eccesso: il giudice
+voterebbe solo su quelli confermati dalla persistenza. Su `hp-w` la v8.3.0 non
+vede niente, come i pesi di oggi.
+
+| sospetti per telecamera | minuto con 2 telecamere, 95° percentile |
+|---|---:|
+| 0 | 1,2 s (2,2 U) |
+| 1 | 1,5 s (2,6 U) |
+| 3 | 2,2 s (3,8 U) |
+| 5 | 2,6 s (4,6 U) |
+| 8 | 3,5 s (6,1 U) |
+
+Il conto vale solo con la cache dei ritagli, un ritaglio nuovo per sospetto e
+per minuto. La memoria di picco del processo, con i buffer di due telecamere a
+2048 px, l'arena ONNX del giudice spenta e lotti da 4 ritagli, è di 971 MB.
+
+Le varianti vengono dalla prima misura dello stesso giorno, sulla stessa
+macchina (U 0,57 s), riportata solo nella
+[#41](https://github.com/Eyx077/VESTA/issues/41) e senza un file in `misure/`:
+senza cache, con 3 sospetti si sale a 19 s al minuto; il picco passa da 767 MB
+con il solo rilevatore a 939 MB con il giudice, che con l'arena accesa e lotti
+da 20 aggiunge 265 MB; far decidere i pesi di oggi e usare la v8.3.0 solo per il
+giudice costa circa 1,2 s in più al minuto e porta il picco a 1353 MB.
+
 ---
 
 ## Come si misura
@@ -450,6 +483,22 @@ python vesta.py benchmark --imposta persistenza_k=3          modifica un paramet
 python vesta.py benchmark --csv misure/nuova.csv             salva una nuova baseline
 python vesta.py benchmark --confronta misure/baseline_30.csv confronta con la baseline
 ```
+
+**Il modello temporale e il banco sigillato:**
+
+```
+python strumenti/costo_giudice.py --rilevatore <v8.3.0> --giudice <model_onnx>   tempi e memoria, 2 telecamere
+python strumenti/costo_giudice.py ... --sorgente-tubi <temporal-model/core/src>  anche i sospetti per minuto
+python strumenti/banco_sigillato.py                                              sceglie e scarica il banco V
+python strumenti/banco_sigillato.py --verifica                                   le sequenze sono quelle del manifest?
+```
+
+Il banco sigillato V (`misure/banco_v.csv`, [#42](https://github.com/Eyx077/VESTA/issues/42))
+contiene tutti i 97 incendi FIgLib dal 2022 a colori, accesi fra le 8 e le 16
+ora locale, uno per incendio, esclusi quelli delle 30 sequenze della baseline.
+Pyronear ha addestrato su FIgLib fino al 2021: le 30 sequenze servono solo a
+controllare che niente peggiori, V a misurare un recupero. Su V si esegue una
+sola misura, il 28/02/2027, e nessuno ne guarda i risultati prima.
 
 Regola del progetto: **ogni modifica richiede prove e benchmark; se il
 confronto segnala un peggioramento, la modifica si annulla.** Tre sequenze non

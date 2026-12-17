@@ -136,6 +136,13 @@ l'accesso automatico non è pronto, e quando VESTA riparte entro 15 minuti
 dall'avvio di Windows manda un messaggio con l'ora del riavvio e i minuti di
 sorveglianza persi.
 
+**I messaggi non consegnati.** Allerte e rapporti giornalieri si registrano
+nello storico con il testo da ricomporre. Quelli che Telegram non conferma si
+reinviano ogni 2 minuti, per 24 ore, anche dopo un riavvio; un'allerta nuova
+passa davanti. Dopo 24 ore il rapporto giornaliero conta le allerte come mai
+consegnate, finché un rapporto non arriva. Le allerte di una dimostrazione, o
+nate con l'invio spento, non si reinviano.
+
 **Il controllo esterno.** Il rapporto giornaliero dice che VESTA era ferma solo
 il giorno dopo. In Impostazioni, Notifiche Telegram, si può inserire l'indirizzo
 di un controllo di [Healthchecks.io](https://healthchecks.io) (piano gratuito,

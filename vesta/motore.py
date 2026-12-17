@@ -26,7 +26,7 @@ from .config import (Config, Telecamera, CARTELLA_IMMAGINI, FILE_DB, FILE_LOG,
                      memoria_processo_mb, avvio_sistema, da_configurare,
                      descrivi_modifica, leggi_modifiche)
 from .accesso_automatico import stato_corrente as stato_accesso_automatico
-from .notifiche import CodaInvio, NotificatoreTelegram
+from .notifiche import REINVIO_ENTRO, CodaInvio, NotificatoreTelegram
 from .rilevatori import Rilevatore, costruisci_rilevatore
 from .sorgenti import FrameNonDisponibile, SorgenteFrame, costruisci_sorgente
 from .temporale import (FINESTRA_MINUTI, ZoneEscluse, PipelineTemporale,
@@ -54,6 +54,8 @@ CONTROLLO_ESTERNO_SECONDI = 300
 # non una ripartenza dopo un'interruzione
 RIPARTENZA_ENTRO = timedelta(minutes=15)
 COPIE_CONSERVATE = 7
+REINVIO_OGNI_SECONDI = 120
+REINVII_PER_GIRO = 20
 _NOME_COPIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 STATI_RINOMINATI = {
@@ -73,6 +75,9 @@ class Storico:
         self.percorso.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._riepilogo_cache: Optional[Tuple[int, float, Dict[str, Any]]] = None
+        # con il disco pieno o lo storico bloccato l'esito resta qui: senza, un
+        # messaggio già arrivato ripartirebbe ogni due minuti
+        self._esiti_da_scrivere: Dict[int, Tuple[Optional[int], Optional[str]]] = {}
         self._crea()
 
     def _connetti(self) -> sqlite3.Connection:
@@ -98,7 +103,8 @@ class Storico:
                     immagine      TEXT,
                     consegnato    INTEGER,
                     dettaglio     TEXT,
-                    telecamera    TEXT
+                    telecamera    TEXT,
+                    messaggio     TEXT
                 )""")
             # un database scritto da una versione precedente ha colonne con altri
             # nomi o in meno: si rinominano e si aggiungono, non si ricrea la
@@ -112,18 +118,30 @@ class Storico:
                               [(nuovo, vecchio) for vecchio, nuovo in STATI_RINOMINATI.items()])
             if "telecamera" not in colonne:
                 c.execute("ALTER TABLE eventi ADD COLUMN telecamera TEXT")
+            # consegnato: 1 consegnato, 0 da consegnare (con il messaggio da
+            # ricomporre), NULL nessun messaggio dovuto. Le righe scritte prima
+            # non hanno il messaggio e non si reinviano
+            if "messaggio" not in colonne:
+                c.execute("ALTER TABLE eventi ADD COLUMN messaggio TEXT")
             c.execute("CREATE INDEX IF NOT EXISTS idx_istante ON eventi(istante)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_allerta ON eventi(allerta)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_telecamera ON eventi(telecamera)")
 
-    def registra(self, evento: Dict[str, Any]) -> int:
+    def registra(self, evento: Dict[str, Any],
+                 messaggio: Optional[Dict[str, Any]] = None) -> int:
         istante = evento.get("istante")
+        testo_messaggio = None
+        if messaggio is not None:
+            messaggio.setdefault("creato_il", datetime.now())
+            testo_messaggio = json.dumps(
+                {k: v for k, v in _serializza(messaggio).items() if k != "id"},
+                default=str)
         with self._lock, self._connetti() as c:
             cur = c.execute(
                 """INSERT INTO eventi (istante, stato, allerta, confidenza_rilevatore, punteggio_verifica,
                                        conteggio, minuti, azimut, bbox, metriche,
-                                       immagine, consegnato, dettaglio, telecamera)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                       immagine, consegnato, dettaglio, telecamera, messaggio)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     (istante.isoformat() if isinstance(istante, datetime) else str(istante)),
                     evento.get("stato", "?"),
@@ -136,24 +154,74 @@ class Storico:
                     json.dumps(evento.get("bbox")) if evento.get("bbox") else None,
                     json.dumps(evento.get("metriche_verifica") or {}),
                     evento.get("immagine"),
-                    (1 if evento.get("consegnato") else 0) if evento.get("allerta") else None,
+                    0 if messaggio is not None else None,
                     evento.get("dettaglio"),
                     evento.get("telecamera"),
+                    testo_messaggio,
                 ),
             )
             self._riepilogo_cache = None
             return int(cur.lastrowid)
 
-    def aggiorna_consegna(self, evento_id: int, consegnato: bool, dettaglio: str) -> None:
-        with self._lock, self._connetti() as c:
-            c.execute("UPDATE eventi SET consegnato = ?, dettaglio = ? WHERE id = ?",
-                      (1 if consegnato else 0, dettaglio, int(evento_id)))
+    def aggiorna_consegna(self, evento_id: int, consegnato: Optional[bool],
+                          dettaglio: Optional[str]) -> None:
+        # None lascia il valore che c'è
+        valore = None if consegnato is None else (1 if consegnato else 0)
+        with self._lock:
+            self._esiti_da_scrivere[int(evento_id)] = (valore, dettaglio)
+            self._scrivi_esiti()
 
-    def ultimo_istante(self, stato: str) -> Optional[datetime]:
+    def _scrivi_esiti(self) -> None:
+        if not self._esiti_da_scrivere:
+            return
+        with self._connetti() as c:
+            c.executemany(
+                "UPDATE eventi SET consegnato = COALESCE(?, consegnato), "
+                "dettaglio = COALESCE(?, dettaglio) WHERE id = ?",
+                [(v, d, i) for i, (v, d) in self._esiti_da_scrivere.items()])
+        self._esiti_da_scrivere.clear()
+
+    def da_reinviare(self, dal: datetime, limite: int = REINVII_PER_GIRO) -> List[Dict[str, Any]]:
+        with self._lock:
+            try:
+                self._scrivi_esiti()
+            except sqlite3.Error:
+                pass
+            arrivati = {i for i, (v, _) in self._esiti_da_scrivere.items() if v}
+            with self._connetti() as c:
+                righe = c.execute(
+                    "SELECT id, immagine, messaggio FROM eventi WHERE istante >= ? "
+                    "AND consegnato = 0 AND messaggio IS NOT NULL ORDER BY id LIMIT ?",
+                    (dal.isoformat(), int(limite))).fetchall()
+            righe = [r for r in righe if r["id"] not in arrivati]
+        messaggi = []
+        for riga in righe:
+            try:
+                messaggio = json.loads(riga["messaggio"])
+            except ValueError:
+                continue
+            for chiave in ("istante", "creato_il"):
+                try:
+                    messaggio[chiave] = datetime.fromisoformat(str(messaggio[chiave]))
+                except (KeyError, ValueError):
+                    pass
+            messaggio["id"] = int(riga["id"])
+            messaggi.append(messaggio)
+        return messaggi
+
+    def non_consegnate(self, dal: datetime, al: datetime = datetime.max) -> int:
+        with self._lock, self._connetti() as c:
+            return int(c.execute(
+                "SELECT COUNT(*) n FROM eventi WHERE istante >= ? AND istante < ? "
+                "AND allerta = 1 AND consegnato = 0 AND messaggio IS NOT NULL",
+                (dal.isoformat(), al.isoformat())).fetchone()["n"])
+
+    def ultimo_istante(self, stato: str, consegnato: bool = False) -> Optional[datetime]:
         with self._lock, self._connetti() as c:
             riga = c.execute(
                 "SELECT istante FROM eventi WHERE stato = ? "
-                "ORDER BY id DESC LIMIT 1", (stato,)).fetchone()
+                + ("AND consegnato = 1 " if consegnato else "")
+                + "ORDER BY id DESC LIMIT 1", (stato,)).fetchone()
         if not riga:
             return None
         try:
@@ -524,8 +592,7 @@ class MotoreTelecamera:
                 esito["dettaglio"] = "in consegna"
                 self.pausa_allerte_fino = adesso + timedelta(minutes=self.config.pausa_allerte_minuti)
                 self.allerta_in_corso = True
-                self._registra(esito)
-                self.coda.accoda(esito, Path(immagine) if immagine else None)
+                self._registra_e_accoda(esito, immagine)
                 return
 
         self._registra(esito)
@@ -560,27 +627,33 @@ class MotoreTelecamera:
         evento["dettaglio"] = invio.dettaglio
         identificativo = evento.get("id")
         if identificativo:
-            try:
-                self.storico.aggiorna_consegna(int(identificativo), invio.consegnato,
-                                               invio.dettaglio)
-            except Exception as exc:
-                log.error("esito della consegna non scritto nello storico: %s", exc)
+            _scrivi_esito_consegna(self.storico, evento, invio)
         with self._lock:
             for riga in self.eventi_recenti:
                 if riga.get("id") == identificativo:
                     riga["consegnato"] = invio.consegnato
                     riga["dettaglio"] = invio.dettaglio
                     break
-        if not invio.consegnato and not invio.simulato:
+        # un reinvio fallito si ripete ogni due minuti: nel registro basta il primo
+        if not invio.consegnato and not invio.simulato and not evento.get("reinvio"):
             log.error("messaggio Telegram non consegnato: %s", invio.dettaglio)
 
-    def _registra(self, evento: Dict[str, Any]) -> None:
+    def _registra_e_accoda(self, evento: Dict[str, Any], immagine: Optional[str]) -> None:
+        # si decide qui se è da reinviare: più tardi la dimostrazione può essere chiusa
+        # e l'invio riacceso, e l'allerta partirebbe come un incendio vero
+        dovuto = (self.notificatore.invio_attivo and self.notificatore.configurato
+                  and not getattr(self.sorgente, "tempo_simulato", False))
+        with self.coda.prenotazione:
+            self._registra(evento, da_consegnare=dovuto)
+            self.coda.accoda(evento, Path(immagine) if immagine else None)
+
+    def _registra(self, evento: Dict[str, Any], da_consegnare: bool = False) -> None:
         evento.setdefault("telecamera", self.telecamera.nome)
         posizione = self.telecamera.posizione()
         if posizione and evento.get("azimut") is not None:
             evento.setdefault("posizione", posizione)
         try:
-            evento["id"] = self.storico.registra(evento)
+            evento["id"] = self.storico.registra(evento, evento if da_consegnare else None)
         except Exception as exc:
             log.error("storico non scrivibile: %s", exc)
         with self._lock:
@@ -699,8 +772,7 @@ class MotoreTelecamera:
         # automatico perché non si ripeta da solo; qui a premere è una persona
         self.pausa_allerte_fino = adesso + timedelta(minutes=self.config.pausa_allerte_minuti)
         self.allerta_in_corso = True
-        self._registra(evento)
-        self.coda.accoda(evento, Path(immagine) if immagine else None)
+        self._registra_e_accoda(evento, immagine)
         return "segnalazione manuale inviata"
 
     def istantanea(self) -> Dict[str, Any]:
@@ -795,6 +867,7 @@ class Supervisore:
         )
         self.coda = CodaInvio(self.notificatore)
         self.coda.al_termine_consegna = self._consegna_conclusa
+        self.coda.reinvio_ammesso = self._invio_dovuto
 
         self.rilevatore: Optional[Rilevatore] = None
         self._lock_rilevatore = threading.Lock()
@@ -811,6 +884,7 @@ class Supervisore:
         self._ripartenza_controllata = False
         self._ultimo_controllo_esterno: Optional[float] = None
         self.esito_controllo_esterno: Optional[str] = None
+        self._ultimo_reinvio: Optional[float] = None
 
     @property
     def config(self) -> Config:
@@ -917,14 +991,18 @@ class Supervisore:
             self.memoria_mb = memoria_processo_mb()
             simulato = any(getattr(m.sorgente, "tempo_simulato", False)
                            for m in self.motori.values())
-            try:
-                self._pulizia_se_dovuta()
-                self._copia_se_dovuta(adesso)
-                self._controllo_memoria_se_dovuto()
-                self._rapporto_giornaliero_se_dovuto(adesso, simulato)
-                self._controllo_esterno_se_dovuto(simulato)
-            except Exception:
-                log.exception("manutenzione: operazione non riuscita")
+            # separate: una copia che non riesce non deve saltare il reinvio delle allerte
+            for operazione in (
+                    self._pulizia_se_dovuta,
+                    lambda: self._copia_se_dovuta(adesso),
+                    self._controllo_memoria_se_dovuto,
+                    lambda: self._rapporto_giornaliero_se_dovuto(adesso, simulato),
+                    lambda: self._reinvio_se_dovuto(adesso, simulato),
+                    lambda: self._controllo_esterno_se_dovuto(simulato)):
+                try:
+                    operazione()
+                except Exception:
+                    log.exception("manutenzione: operazione non riuscita")
             self._evento_stop.wait(timeout=30.0)
 
     def _consegna_conclusa(self, evento: Dict[str, Any], invio) -> None:
@@ -933,14 +1011,37 @@ class Supervisore:
         if motore is not None:
             motore._consegna_conclusa(evento, invio)
             return
-        evento["consegnato"] = invio.consegnato
-        evento["dettaglio"] = invio.dettaglio
         if evento.get("id"):
-            try:
-                self.storico.aggiorna_consegna(int(evento["id"]), invio.consegnato,
-                                               invio.dettaglio)
-            except Exception as exc:
-                log.error("esito della consegna non scritto nello storico: %s", exc)
+            _scrivi_esito_consegna(self.storico, evento, invio)
+        if not invio.consegnato and not invio.simulato and not evento.get("reinvio"):
+            log.error("messaggio Telegram non consegnato: %s", invio.dettaglio)
+
+    def _invio_dovuto(self) -> bool:
+        c = self._config
+        return bool(c.invio_attivo and c.telegram_token and c.telegram_chat_id
+                    and not c.notifiche_sospese)
+
+    def _reinvio_se_dovuto(self, adesso: datetime, simulato: bool) -> None:
+        # le allerte e i rapporti rimasti da consegnare, per la rete assente oltre
+        # i tentativi o per un riavvio con il messaggio ancora in coda
+        if simulato or not self._invio_dovuto():
+            return
+        ora = time.monotonic()
+        if (self._ultimo_reinvio is not None
+                and ora - self._ultimo_reinvio < REINVIO_OGNI_SECONDI):
+            return
+        self._ultimo_reinvio = ora
+        with self.coda.prenotazione:
+            # prima dello storico: una consegna che finisce fra le due letture
+            # sembrerebbe ancora dovuta e già fuori dalla coda
+            in_coda = self.coda.id_in_coda()
+            for messaggio in self.storico.da_reinviare(adesso - REINVIO_ENTRO):
+                if messaggio["id"] in in_coda:
+                    continue
+                messaggio["reinvio"] = True
+                immagine = messaggio.get("immagine")
+                percorso = percorso_immagine(immagine) if immagine else None
+                self.coda.accoda(messaggio, percorso if percorso and percorso.exists() else None)
 
     def esegui_ciclo_subito(self) -> None:
         for motore in self.motori.values():
@@ -1186,6 +1287,21 @@ class Supervisore:
         if giorno["cicli"] == 0:
             righe.append("⚠️ Nessun fotogramma analizzato: controllare le sorgenti.")
             regolare = False
+        scadenza = adesso - REINVIO_ENTRO
+        in_attesa = self.storico.non_consegnate(scadenza)
+        if in_attesa:
+            righe.append(f"⚠️ Allerte ancora da consegnare: {in_attesa}. "
+                         "VESTA le reinvia appena Telegram risponde.")
+            regolare = False
+        # dall'ultimo rapporto arrivato, comprese le allerte che dava ancora in
+        # attesa: i rapporti non consegnati non le hanno dette a nessuno
+        arrivato = self.storico.ultimo_istante("rapporto_giornaliero", consegnato=True)
+        scadute = self.storico.non_consegnate(
+            arrivato - REINVIO_ENTRO if arrivato else datetime.min, scadenza)
+        if scadute:
+            righe.append(f"⚠️ Allerte mai consegnate: {scadute}. Sono passate più di 24 ore "
+                         "e VESTA non le reinvia più: controllare la pagina Storico.")
+            regolare = False
         if self.esito_copia:
             righe.append(f"⚠️ Copia di sicurezza dello storico non riuscita ({self.esito_copia}).")
             regolare = False
@@ -1205,20 +1321,35 @@ class Supervisore:
         evento = {"istante": adesso, "stato": "rapporto_giornaliero", "allerta": False,
                   "confidenza_rilevatore": 0.0, "punteggio_verifica": 0.0, "conteggio": 0,
                   "dettaglio": " ".join(righe)}
-        try:
-            self.storico.registra(evento)
-        except Exception as exc:
-            log.error("rapporto giornaliero non scritto nello storico: %s", exc)
-        if self._config.notifiche_sospese:
-            return
-        self.coda.accoda({
+        messaggio = {
             "istante": adesso, "azimut": None, "conteggio": 0,
             "minuti_persistenza": 0, "confidenza_rilevatore": 0.0, "punteggio_verifica": 0.0,
             "rapporto_giornaliero": "\n".join(righe), "rapporto_regolare": regolare,
-        })
+        }
+        with self.coda.prenotazione:
+            try:
+                messaggio["id"] = self.storico.registra(
+                    evento, messaggio if self._invio_dovuto() else None)
+            except Exception as exc:
+                log.error("rapporto giornaliero non scritto nello storico: %s", exc)
+            if not self._config.notifiche_sospese:
+                self.coda.accoda(messaggio)
 
 
 MODIFICHE_NEL_RAPPORTO = 3
+
+
+def _scrivi_esito_consegna(storico: Storico, evento: Dict[str, Any], invio) -> None:
+    # un invio simulato non cambia se il messaggio è dovuto: lo ha deciso la
+    # registrazione. Il rapporto tiene nel dettaglio il suo testo
+    consegnato = None if invio.simulato else invio.consegnato
+    if evento.get("reinvio") and invio.consegnato:
+        log.info("messaggio Telegram consegnato in ritardo (evento %s)", evento["id"])
+    dettaglio = None if evento.get("rapporto_giornaliero") else invio.dettaglio
+    try:
+        storico.aggiorna_consegna(int(evento["id"]), consegnato, dettaglio)
+    except Exception as exc:
+        log.error("esito della consegna non scritto nello storico: %s", exc)
 
 
 # su un PC che resta acceso da solo, il rapporto è l'unico posto dove la squadra

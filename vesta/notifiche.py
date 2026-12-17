@@ -6,8 +6,9 @@ import queue
 import re
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -16,6 +17,11 @@ from .config import maschera_credenziali_nel_testo
 API = "https://api.telegram.org/bot{token}/{metodo}"
 TIMEOUT = 20
 TENTATIVI = 3
+# sotto questa soglia il ritardo è quello normale dei tentativi
+RITARDO_SEGNALATO = 120
+# un messaggio più vecchio non si reinvia: dopo un giorno l'allerta è superata, e
+# il rapporto giornaliero la conta fra quelle mai consegnate
+REINVIO_ENTRO = timedelta(hours=24)
 
 
 @dataclass
@@ -37,6 +43,26 @@ def _righe_posizione(evento: Dict[str, Any]) -> list:
     except (TypeError, ValueError, IndexError, KeyError):
         return []
     return [f"*Punto di vista:* [{lat:.5f}, {lon:.5f}]({MAPPA.format(lat=lat, lon=lon)})"]
+
+
+def _durata(secondi: float) -> str:
+    minuti = int(secondi // 60)
+    if minuti < 120:
+        return f"{minuti} min"
+    ore, minuti = divmod(minuti, 60)
+    return f"{ore} h {minuti} min"
+
+
+def _righe_ritardo(evento: Dict[str, Any]) -> list:
+    creato = evento.get("creato_il")
+    if not isinstance(creato, datetime):
+        return []
+    # creato_il è l'ora del PC e non quella del fotogramma: con una sorgente a
+    # tempo simulato l'istante dell'evento può essere di giorni prima
+    secondi = (datetime.now() - creato).total_seconds()
+    if secondi < RITARDO_SEGNALATO:
+        return []
+    return [f"\u23F1 *Messaggio in ritardo di {_durata(secondi)}*"]
 
 
 class NotificatoreTelegram:
@@ -72,6 +98,7 @@ class NotificatoreTelegram:
                 else "\U0001F7E1 *VESTA: IN FUNZIONE, CON ANOMALIE*",
                 f"*Postazione:* {self.postazione}",
                 f"*Ora:* {istante}",
+                *_righe_ritardo(evento),
                 "",
                 str(evento["rapporto_giornaliero"]),
                 "",
@@ -83,6 +110,7 @@ class NotificatoreTelegram:
                 "\U0001F504 *VESTA: RIPARTITA DOPO UN RIAVVIO*",
                 f"*Postazione:* {self.postazione}",
                 f"*Ora:* {istante}",
+                *_righe_ritardo(evento),
                 "",
                 str(evento["ripartenza"]),
                 "",
@@ -95,6 +123,7 @@ class NotificatoreTelegram:
                 "\u26A0\uFE0F *VESTA: AVVISO TECNICO*",
                 *dove,
                 f"*Ora:* {istante}",
+                *_righe_ritardo(evento),
                 "",
                 str(evento["avviso_tecnico"]),
                 "",
@@ -118,6 +147,7 @@ class NotificatoreTelegram:
             else "\U0001F525 *ALLERTA FUMO*",
             *dove,
             f"*Ora:* {istante}",
+            *_righe_ritardo(evento),
         ]
         if azimut is not None:
             riga = f"*Direzione:* {azimut:.0f}° ({_punto_cardinale(azimut)})"
@@ -216,14 +246,25 @@ class CodaInvio:
         self._thread: Optional[threading.Thread] = None
         self._evento_stop = threading.Event()
         self._lock = threading.Lock()
+        self._id_in_coda: set = set()
+        # a parte, perché un'allerta nuova passi davanti ai reinvii: con la rete
+        # lenta ognuno può durare un minuto
+        self._reinvii: deque = deque()
+        self.reinvio_ammesso: Optional[Callable[[], bool]] = None
+        # chi registra un messaggio nello storico e lo accoda lo fa tenendo questo
+        # lock, come il reinvio: fra le due operazioni il reinvio lo vedrebbe
+        # non consegnato e fuori dalla coda, e partirebbe due volte
+        self.prenotazione = threading.Lock()
         self.al_termine_consegna: Optional[Callable[[Dict[str, Any], EsitoInvio], None]] = None
         self.ultimo_esito: Optional[EsitoInvio] = None
 
 
     def avvia(self) -> None:
+        # prima del controllo: un invio più lungo dell'attesa di ferma() è ancora
+        # vivo, e con lo stop attivo finirebbe lasciando ferma la coda
+        self._evento_stop.clear()
         if self._thread and self._thread.is_alive():
             return
-        self._evento_stop.clear()
         self._thread = threading.Thread(target=self._ciclo_invio, name="vesta-notifiche", daemon=True)
         self._thread.start()
 
@@ -239,8 +280,16 @@ class CodaInvio:
 
     def accoda(self, evento: Dict[str, Any], immagine: Optional[Path] = None) -> bool:
         self.avvia()
+        evento.setdefault("creato_il", datetime.now())
+        identificativo = evento.get("id")
         try:
-            self._coda.put_nowait((evento, immagine))
+            with self._lock:
+                if evento.get("reinvio"):
+                    self._reinvii.append((evento, immagine))
+                else:
+                    self._coda.put_nowait((evento, immagine))
+                if identificativo is not None:
+                    self._id_in_coda.add(identificativo)
             return True
         except queue.Full:
             print("[telegram] coda piena: messaggio non inviato "
@@ -249,17 +298,38 @@ class CodaInvio:
 
     @property
     def in_attesa(self) -> int:
-        return self._coda.qsize()
+        return self._coda.qsize() + len(self._reinvii)
 
+    def in_coda(self, identificativo: Any) -> bool:
+        with self._lock:
+            return identificativo in self._id_in_coda
+
+    def id_in_coda(self) -> set:
+        with self._lock:
+            return set(self._id_in_coda)
+
+    def _annulla_reinvii(self) -> None:
+        # restano da consegnare nello storico: li riprende il giro successivo
+        with self._lock:
+            self._id_in_coda -= {evento.get("id") for evento, _ in self._reinvii}
+            self._reinvii.clear()
+
+    def _prossima(self) -> "Optional[Tuple[Dict[str, Any], Optional[Path]]]":
+        try:
+            return self._coda.get(timeout=0 if self._reinvii else 1.0)
+        except queue.Empty:
+            pass
+        if self._reinvii and self.reinvio_ammesso is not None and not self.reinvio_ammesso():
+            self._annulla_reinvii()
+        with self._lock:
+            return self._reinvii.popleft() if self._reinvii else None
 
     def _ciclo_invio(self) -> None:
         while not self._evento_stop.is_set():
-            try:
-                voce = self._coda.get(timeout=1.0)
-            except queue.Empty:
-                continue
+            voce = self._prossima()
             if voce is None:
-                break
+                # nessun messaggio, o il segnale di un ferma() già seguito da avvia()
+                continue
             evento, immagine = voce
             try:
                 esito = self._consegna(evento, immagine)
@@ -272,13 +342,21 @@ class CodaInvio:
                     self.al_termine_consegna(evento, esito)
                 except Exception:
                     pass
-            self._coda.task_done()
+            # dopo aver scritto l'esito: tolto prima, il reinvio leggerebbe lo
+            # storico ancora "da consegnare" e accoderebbe un doppione
+            with self._lock:
+                self._id_in_coda.discard(evento.get("id"))
 
     def _consegna(self, evento: Dict[str, Any], immagine: Optional[Path]) -> EsitoInvio:
         scadenza = time.monotonic() + self.minuti_massimi_tentativi * 60.0
         while True:
             esito = self.notificatore.invia(evento, immagine)
             if esito.consegnato or esito.simulato:
+                return esito
+            # un reinvio fa un tentativo solo e torna in coda al giro successivo:
+            # con un errore che non passa, dieci messaggi da 15 minuti l'uno
+            # terrebbero ferma per ore un'allerta nuova
+            if evento.get("reinvio"):
                 return esito
             if self._evento_stop.is_set() or time.monotonic() >= scadenza:
                 return esito

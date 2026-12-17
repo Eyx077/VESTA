@@ -1,6 +1,6 @@
 # A che punto è VESTA
 
-Aggiornata al 16/11/2026.
+Aggiornata al 13/12/2026.
 
 ## Cos'è
 
@@ -27,8 +27,8 @@ messaggi, restare acceso da solo.
   ([TELECAMERA.md](TELECAMERA.md)).
 - **La prova con chi non è tecnico**: installare e configurare da soli, con la
   scheda [PROVA_VOLONTARIO.md](PROVA_VOLONTARIO.md).
-- **Un'allerta può andare persa**: dopo 15 minuti senza rete, o con un riavvio
-  mentre è in coda, non viene più reinviata.
+- **I nomi con `_` o `*`** (`crinale_nord`): Telegram può rifiutare il messaggio,
+  e l'allerta non arriva. Fino alla correzione si usano nomi con spazi.
 - **Limiti che restano**: niente allerte di notte e in bianco e nero, 8 incendi
   su 30 non riconosciuti.
 

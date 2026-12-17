@@ -241,6 +241,12 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     token è una password: chi lo conosce può scrivere a nome del bot.</p>
     <p>Il messaggio di prova ha un'intestazione diversa da quella di
     un'allerta: nessuno deve poter scambiare una prova per un allarme.</p>
+    <p><b>Senza internet.</b> Un'allerta o un rapporto che Telegram non
+    riceve restano da consegnare, anche se il PC si riavvia: VESTA riprova
+    ogni due minuti e, appena la rete torna, li invia con scritto di quanto
+    sono in ritardo. Dopo un giorno smette di riprovare. Nello Storico
+    l'allerta porta la nota <i>da consegnare</i>, e dopo un giorno <i>non
+    consegnata</i>. Il rapporto giornaliero le conta entrambe.</p>
     """
 
     g7 = f"""
