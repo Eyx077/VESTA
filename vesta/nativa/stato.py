@@ -228,7 +228,7 @@ def etichetta_evento(e: Dict[str, Any]) -> "tuple[str, str]":
     testo, classe = ETICHETTE_EVENTO.get(e.get("stato") or "", (e.get("stato") or "?", "osservazione"))
     if inizio_criterio_luminosita(e):
         testo += " (criterio in prova: allerta)"
-    # le righe di prima della 2.1.1 hanno consegnato 0 anche senza un messaggio dovuto
+    # le righe di prima del reinvio hanno consegnato 0 anche senza un messaggio dovuto
     if e.get("allerta") and e.get("consegnato") == 0 and e.get("messaggio"):
         scaduta = str(e.get("istante") or "") < (datetime.now() - REINVIO_ENTRO).isoformat()
         testo += " (non consegnata)" if scaduta else " (da consegnare)"
