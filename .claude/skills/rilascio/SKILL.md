@@ -30,6 +30,8 @@ lo compila e lo pubblica la CI: nessun PC, nessun comando locale.
 - `__version__` in `vesta/__init__.py`. Il programma di installazione si chiama
   `VESTA-<versione>-setup.exe`. Una versione con il trattino (`-alpha`) esce come
   pre-rilascio.
+- In `CITATION.cff` la stessa versione (una prova lo controlla) e la data di
+  pubblicazione in `date-released`.
 - `docs/NOTE_DI_RILASCIO.md` diventa il testo del rilascio su GitHub. Va riscritto
   per la nuova versione, per chi usa VESTA e non per chi la sviluppa: cosa cambia
   sulla postazione, in parole semplici, e cosa fare dopo l'aggiornamento.
@@ -42,7 +44,8 @@ GitHub *Actions → prove → Run workflow*, ramo `master`, casella **rilascio**
 spuntata. La CI:
 1. rifiuta una versione già pubblicata;
 2. compila e prova il programma di installazione, poi lo allega a una bozza di
-   rilascio;
+   rilascio, aggiungendo in fondo alle note la sua impronta SHA-256 (il README
+   dice di confrontarla);
 3. pubblica la bozza, creando il tag `v<versione>`, solo se sono verdi anche le
    prove su Windows e Linux.
 

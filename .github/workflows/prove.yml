@@ -189,9 +189,17 @@ jobs:
           gh release delete "v$versione" --yes 2>/dev/null || true
           opzioni=()
           [[ $versione == *-* ]] && opzioni+=(--prerelease)
-          gh release create "v$versione" "dist/VESTA-$versione-setup.exe" \
+          # l'impronta nelle note permette di riconoscere una copia alterata
+          # scaricata da un altro sito: il README rimanda a questa riga
+          installatore="dist/VESTA-$versione-setup.exe"
+          impronta=$(python -c "import hashlib, sys; sys.stdout.write(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest().upper())" "$installatore")
+          cp docs/NOTE_DI_RILASCIO.md note.md
+          printf '\n---\n\n**Impronta SHA-256** di `VESTA-%s-setup.exe`:\n\n```\n%s\n```\n\nSi controlla in PowerShell con `Get-FileHash .\\VESTA-%s-setup.exe`: le due impronte devono essere uguali. L'\''unica fonte ufficiale del programma di installazione è questa pagina.\n' \
+            "$versione" "$impronta" "$versione" >> note.md
+          echo "SHA-256 $impronta" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "v$versione" "$installatore" \
             --draft --target "$GITHUB_SHA" --title "VESTA $versione" \
-            --notes-file docs/NOTE_DI_RILASCIO.md "${opzioni[@]}"
+            --notes-file note.md "${opzioni[@]}"
 
   rilascio:
     if: github.event_name == 'workflow_dispatch' && inputs.rilascio && github.ref == 'refs/heads/master'
