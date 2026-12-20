@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Tommaso Pieri
 # SPDX-License-Identifier: AGPL-3.0-only
+# Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md
 # Qt Rich Text capisce un sottoinsieme di HTML4/CSS2: niente border-radius né box-shadow
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
@@ -388,9 +389,14 @@ def sezioni_html(p: Palette) -> List[Tuple[str, str, str]]:
     <h3><a name="g12"></a>12. Fonti e licenze</h3>
     <ul>
       <li><b>VESTA</b>: Copyright (c) 2026 Tommaso Pieri, software libero con licenza
-      AGPL-3.0-only, senza alcuna garanzia. Codice sorgente:
+      AGPL-3.0-only, senza alcuna garanzia, con il permesso e i termini aggiuntivi
+      di <code>ECCEZIONE_AGPL.md</code>. Codice sorgente:
       <code>https://github.com/Eyx077/VESTA</code>. Testi delle licenze nella cartella
       del programma.</li>
+      <li><b>Attribuzione</b>: chi distribuisce una versione modificata deve
+      conservare qui la frase &laquo;Basato su VESTA di Tommaso Pieri,
+      https://github.com/Eyx077/VESTA&raquo; e usare un altro nome e un altro
+      logo (<code>TRADEMARKS.md</code>).</li>
       <li><b>Modello</b>: pesi Pyronear (licenza AGPL-3.0), addestrati sul
       dataset <code>pyro-sdis</code> (Apache-2.0) di fotografie di incendi da torri di
       avvistamento.</li>

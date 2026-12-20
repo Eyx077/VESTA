@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Tommaso Pieri
 # SPDX-License-Identifier: AGPL-3.0-only
+# Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md
 from __future__ import annotations
 
 import os
@@ -2516,6 +2517,70 @@ def _guida_numerata():
     assert numeri == atteso, (
         f"i capitoli della guida sono numerati {numeri}: chi legge trova un "
         f"salto e pensa che manchi una sezione")
+
+
+@prova("licenza: la Guida mostra licenza, termini aggiuntivi e attribuzione")
+def _guida_avvisi_legali():
+    from vesta.nativa.guida_contenuto import sezioni_html
+    from vesta.nativa.stile import palette_preferita
+
+    # sono gli Appropriate Legal Notices della AGPL: il termine 7(b) obbliga chi
+    # distribuisce una versione modificata a conservarli, e vale solo se ci sono
+    html = {a: h for a, _e, h in sezioni_html(palette_preferita())}["g12"]
+    for testo in ("Tommaso Pieri", "AGPL-3.0-only", "senza alcuna garanzia",
+                  "ECCEZIONE_AGPL.md", "Basato su VESTA di Tommaso Pieri",
+                  "https://github.com/Eyx077/VESTA", "TRADEMARKS.md"):
+        assert testo in html, f"la Guida non mostra più {testo!r} in Fonti e licenze"
+
+
+@prova("licenza: il programma compilato porta licenza, termini, avvisi e marchio")
+def _pacchetto_file_licenza():
+    from pathlib import Path
+    from strumenti.compila import FILE_LICENZA
+
+    radice = Path(__file__).resolve().parent.parent
+    attesi = ("LICENSE", "ECCEZIONE_AGPL.md", "THIRD_PARTY_NOTICES.md", "TRADEMARKS.md")
+    for nome in attesi:
+        assert (radice / nome).is_file(), f"manca {nome} nel repository"
+        assert nome in FILE_LICENZA, f"compila non verifica che {nome} sia nel pacchetto"
+        for spec in ("VESTA.spec", "Installatore.spec"):
+            assert f'"{nome}"' in (radice / spec).read_text(encoding="utf-8"), (
+                f"{spec} non include {nome}: chi riceve il programma non lo riceve")
+
+
+@prova("licenza: ogni sorgente rimanda ai termini aggiuntivi")
+def _intestazioni_termini_aggiuntivi():
+    from pathlib import Path
+
+    # la sezione 7 della AGPL chiede di indicare nei file sorgente dove sono i
+    # termini aggiuntivi: un file senza il rimando ne indebolisce l'efficacia
+    radice = Path(__file__).resolve().parent.parent
+    file = [*radice.glob("*.py"), *radice.glob("*.spec")]
+    for cartella in ("vesta", "strumenti", "prove", ".claude/hooks", ".claude/skills"):
+        file += (radice / cartella).rglob("*.py")
+    righe = ("SPDX-License-Identifier: AGPL-3.0-only",
+             "Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md")
+    senza = []
+    for f in file:
+        if f.name == "_revisione_build.py":
+            continue
+        intestazione = "\n".join(f.read_text(encoding="utf-8").splitlines()[:5])
+        if not all(r in intestazione for r in righe):
+            senza.append(str(f.relative_to(radice)))
+    assert not senza, f"intestazione senza licenza o rimando ai termini: {senza}"
+
+
+@prova("licenza: CITATION.cff riporta autore, licenza e versione attuale")
+def _citazione():
+    from pathlib import Path
+    import vesta
+
+    testo = (Path(__file__).resolve().parent.parent / "CITATION.cff").read_text(encoding="utf-8")
+    assert f"version: {vesta.__version__}\n" in testo, (
+        f"CITATION.cff non riporta la versione {vesta.__version__}: va aggiornato al rilascio")
+    for riga in ("cff-version: 1.2.0", "license: AGPL-3.0-only", "family-names: Pieri",
+                 "given-names: Tommaso", 'repository-code: "https://github.com/Eyx077/VESTA"'):
+        assert riga in testo, f"CITATION.cff non contiene {riga!r}"
 
 
 @prova("storico: ogni stato che il motore sa scrivere ha un nome in italiano")

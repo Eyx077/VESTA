@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Tommaso Pieri
 # SPDX-License-Identifier: AGPL-3.0-only
+# Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md
 # Su Windows gli hook girano in Git Bash, dove 'python3' spesso non esiste o e'
 # l'alias del Microsoft Store: un hook che non parte non blocca niente, e il
 # commit passerebbe senza controllo. Fino alla scelta dell'interprete si usano

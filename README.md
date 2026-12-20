@@ -73,7 +73,9 @@ a internet serve solo per mandare i messaggi Telegram.
 
 1. **Procurarsi il programma di installazione** `VESTA-<versione>-setup.exe`
    (circa 200 MB). Si scarica dalla [pagina dei rilasci](https://github.com/Eyx077/VESTA/releases),
-   alla voce *Assets* della versione più recente.
+   alla voce *Assets* della versione più recente. È l'unica fonte ufficiale: le
+   note del rilascio riportano l'impronta SHA-256, da confrontare con quella che
+   dà PowerShell, `Get-FileHash .\VESTA-<versione>-setup.exe`.
 2. **Aprirlo.** Windows mostra "Windows ha protetto il PC", perché il programma
    non è firmato. Premere **Ulteriori informazioni**, poi **Esegui comunque**.
 3. **Seguire la procedura**, in cinque passi:
@@ -236,14 +238,26 @@ progetto e dove sta ogni documento.
 | [TELECAMERA](docs/TELECAMERA.md) | quale telecamera usare |
 | [SVILUPPO](docs/SVILUPPO.md) | preparare il PC di sviluppo |
 | [ROADMAP](docs/ROADMAP.md) | stagioni e rischi |
+| [TUTELA](docs/TUTELA.md) | licenza, attribuzione, marchio e cosa non si può impedire |
+
+Contributi: [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilità:
+[SECURITY.md](SECURITY.md), mai nelle issue pubbliche.
 
 ## Licenza
 
 Copyright (c) 2026 Tommaso Pieri. Il codice di VESTA è software libero sotto
-[AGPL-3.0-only](LICENSE), senza alcuna garanzia, con un
-[permesso aggiuntivo](ECCEZIONE_AGPL.md) per i componenti binari di terzi. Chi
-distribuisce VESTA, anche modificata, deve dare anche il codice sorgente con la
-stessa licenza.
+[AGPL-3.0-only](LICENSE), senza alcuna garanzia, con il
+[permesso e i termini aggiuntivi](ECCEZIONE_AGPL.md) della sezione 7. Chi
+distribuisce VESTA, anche modificata, deve:
+- dare anche il codice sorgente, con la stessa licenza;
+- conservare gli avvisi di copyright e l'attribuzione **"Basato su VESTA di
+  Tommaso Pieri, https://github.com/Eyx077/VESTA"**, nell'interfaccia e in
+  questa documentazione;
+- usare un altro nome e un altro logo, e dire che la versione è modificata
+  ([Nome e logo](TRADEMARKS.md)).
 
-- [Componenti e materiali di terzi](THIRD_PARTY_NOTICES.md)
-- [Nome e logo](TRADEMARKS.md): una versione modificata deve usare un altro nome
+[Componenti e materiali di terzi](THIRD_PARTY_NOTICES.md).
+
+**Una richiesta, non un obbligo:** chi usa o adatta VESTA è invitato a dirlo
+all'autore aprendo una [issue](https://github.com/Eyx077/VESTA/issues/new) su
+GitHub. Serve a sapere dove VESTA sorveglia e a migliorarla.
