@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Tommaso Pieri
 # SPDX-License-Identifier: AGPL-3.0-only
+# Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md
 # Prepara una sessione di Claude Code sul cloud: da sorgente VESTA richiede
 # dipendenze Python, librerie Qt di sistema e i pesi del rilevatore, e il
 # container riparte vuoto a ogni sessione.

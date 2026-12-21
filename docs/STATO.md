@@ -53,6 +53,7 @@ Cosa si fa adesso, con chi lo fa e la scadenza: la [bacheca](https://github.com/
 | stagioni 2027 e rischi | [ROADMAP.md](ROADMAP.md) |
 | misure e numeri | [MISURE.md](MISURE.md), file in `misure/` |
 | funzionamento, programma compilato, licenze | [TECNICA.md](TECNICA.md) |
+| cosa è tutelato e cosa no, prossimi passi | [TUTELA.md](TUTELA.md) |
 | telecamera da comprare | [TELECAMERA.md](TELECAMERA.md) |
 | telecamera pubblica di Montalbano | [FIREWEB.md](FIREWEB.md) |
 | regole per lo sviluppo con Claude | [CLAUDE.md](../CLAUDE.md), `.claude/rules/`, `.claude/skills/` |

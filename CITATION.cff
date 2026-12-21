@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "Chi usa VESTA in un lavoro o in un progetto la citi così, con il nome dell'autore."
+type: software
+title: VESTA
+abstract: "Rilevamento precoce del fumo degli incendi boschivi da telecamere fisse."
+authors:
+  - family-names: Pieri
+    given-names: Tommaso
+version: 2.1.1-alpha
+date-released: 2026-12-14
+license: AGPL-3.0-only
+repository-code: "https://github.com/Eyx077/VESTA"
+url: "https://github.com/Eyx077/VESTA"
+keywords:
+  - incendi boschivi
+  - rilevamento del fumo
+  - wildfire detection

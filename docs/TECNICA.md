@@ -339,10 +339,15 @@ consigliati* li riporta a mano.
 
 ## Licenze
 
-Codice di VESTA: **AGPL-3.0-only** (`LICENSE`), con il permesso aggiuntivo di
-`ECCEZIONE_AGPL.md` per Intel IPP (dentro OpenCV) e il runtime Microsoft.
-Componenti, pesi e dati di terzi: `THIRD_PARTY_NOTICES.md`. Nome e logo:
-`TRADEMARKS.md`.
+Codice di VESTA: **AGPL-3.0-only** (`LICENSE`), con il permesso aggiuntivo per
+Intel IPP (dentro OpenCV) e il runtime Microsoft e i termini aggiuntivi su
+attribuzione, origine e marchio, tutti in `ECCEZIONE_AGPL.md`. Ogni file sorgente
+vi rimanda nell'intestazione, sotto le righe SPDX. Componenti, pesi e dati di
+terzi: `THIRD_PARTY_NOTICES.md`. Nome e logo: `TRADEMARKS.md`. Cosa è tutelato e
+cosa no: `docs/TUTELA.md`.
+
+La Guida (capitolo "Fonti e licenze") mostra gli avvisi legali che la AGPL chiede
+all'interfaccia, con l'attribuzione: una prova controlla che restino.
 
 Chi distribuisce il programma di installazione deve rendere disponibile il codice
 sorgente della stessa versione: il tag del rilascio su GitHub. Le librerie Qt

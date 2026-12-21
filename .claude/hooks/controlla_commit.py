@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Tommaso Pieri
 # SPDX-License-Identifier: AGPL-3.0-only
+# Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md
 # Blocca un 'git commit' che porterebbe nel repository dati della postazione o
 # credenziali: config.json contiene il token Telegram e le password RTSP, e un
 # commit su GitHub resta nella cronologia anche dopo averlo cancellato.

@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 # SPDX-FileCopyrightText: 2026 Tommaso Pieri
 # SPDX-License-Identifier: AGPL-3.0-only
+# Termini aggiuntivi AGPL sez. 7: ECCEZIONE_AGPL.md
 # si lancia SOLO con:  python vesta.py compila   (strumenti/compila.py)
 
 import os
