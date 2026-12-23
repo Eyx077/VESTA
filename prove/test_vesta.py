@@ -2908,6 +2908,48 @@ def _messaggio_con_posizione():
     assert "settore" in senza, "il settore non dipende dalle coordinate"
 
 
+def _markdown_di_telegram(testo: str) -> str:
+    # regole di parse_mode "Markdown": fuori dalle entità \ protegge _ * ` [,
+    # e un'entità non chiusa fa rifiutare il messaggio con un 400
+    visibile, i = [], 0
+    while i < len(testo):
+        c = testo[i]
+        if c == "\\" and testo[i + 1:i + 2] in ("_", "*", "`", "["):
+            visibile.append(testo[i + 1])
+            i += 2
+        elif c in "_*`[":
+            fine = testo.find("]" if c == "[" else c, i + 1)
+            assert fine >= 0, f"Telegram rifiuta il messaggio, {c!r} non chiuso: {testo}"
+            visibile.append(testo[i + 1:fine])
+            i = fine + 1
+            if c == "[" and testo[i:i + 1] == "(":
+                i = testo.index(")", i) + 1
+        else:
+            visibile.append(c)
+            i += 1
+    return "".join(visibile)
+
+
+@prova("telegram: nomi e testi con _ * ` [ non fanno rifiutare il messaggio")
+def _messaggio_con_caratteri_markdown():
+    from datetime import datetime
+    from vesta.notifiche import NotificatoreTelegram
+
+    base = {"istante": datetime(2026, 8, 30, 3, 14), "azimut": None}
+    for nome in ("crinale_nord", "VAB*", "torre `2`", "palo [est", "nord\\_1", "a_b_c"):
+        n = NotificatoreTelegram(postazione=nome)
+        for extra in ({}, {"manuale": True}, {"prova": True},
+                      {"avviso_tecnico": nome}, {"rapporto_giornaliero": nome},
+                      {"ripartenza": nome}):
+            visibile = _markdown_di_telegram(
+                n.componi_messaggio({**base, "telecamera": nome, **extra}))
+            assert f"Postazione: {nome}\n" in visibile, f"postazione alterata: {visibile}"
+            if not extra or "manuale" in extra or "avviso_tecnico" in extra:
+                assert f"Telecamera: {nome}\n" in visibile, f"telecamera alterata: {visibile}"
+            if extra and "manuale" not in extra and "prova" not in extra:
+                assert f"\n{nome}\n" in visibile, f"testo alterato: {visibile}"
+
+
 @prova("posizione: il settore sono i bordi del riquadro, non il centro")
 def _settore_dal_riquadro():
     from vesta.temporale import azimut_da_x
