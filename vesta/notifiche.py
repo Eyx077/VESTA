@@ -46,6 +46,12 @@ def _righe_posizione(evento: Dict[str, Any]) -> list:
     return [f"*Punto di vista:* [{lat:.5f}, {lon:.5f}]({MAPPA.format(lat=lat, lon=lon)})"]
 
 
+# un _ * ` [ non chiuso in un testo variabile fa rifiutare il messaggio a
+# Telegram; l'escape vale solo fuori da grassetto e corsivo
+def _letterale(testo: Any) -> str:
+    return re.sub(r"([_*`\[])", r"\\\1", str(testo))
+
+
 def _durata(secondi: float) -> str:
     minuti = int(secondi // 60)
     if minuti < 120:
@@ -89,19 +95,20 @@ class NotificatoreTelegram:
         if isinstance(istante, datetime):
             istante = istante.strftime("%d/%m/%Y %H:%M")
         telecamera = evento.get("telecamera")
-        dove = ([f"*Postazione:* {self.postazione}"]
-                + ([f"*Telecamera:* {telecamera}"] if telecamera else []))
+        postazione = f"*Postazione:* {_letterale(self.postazione)}"
+        dove = ([postazione]
+                + ([f"*Telecamera:* {_letterale(telecamera)}"] if telecamera else []))
 
         if evento.get("rapporto_giornaliero"):
             regolare = evento.get("rapporto_regolare", True)
             return "\n".join([
                 "\U0001F7E2 *VESTA: TUTTO REGOLARE*" if regolare
                 else "\U0001F7E1 *VESTA: IN FUNZIONE, CON ANOMALIE*",
-                f"*Postazione:* {self.postazione}",
+                postazione,
                 f"*Ora:* {istante}",
                 *_righe_ritardo(evento),
                 "",
-                str(evento["rapporto_giornaliero"]),
+                _letterale(evento["rapporto_giornaliero"]),
                 "",
                 "_Rapporto giornaliero. Se non arriva, VESTA non è in funzione._",
             ])
@@ -109,11 +116,11 @@ class NotificatoreTelegram:
         if evento.get("ripartenza"):
             return "\n".join([
                 "\U0001F504 *VESTA: RIPARTITA DOPO UN RIAVVIO*",
-                f"*Postazione:* {self.postazione}",
+                postazione,
                 f"*Ora:* {istante}",
                 *_righe_ritardo(evento),
                 "",
-                str(evento["ripartenza"]),
+                _letterale(evento["ripartenza"]),
                 "",
                 "_Windows si è riavviato, per esempio per un'interruzione di corrente "
                 "o un aggiornamento. Nessun incendio rilevato._",
@@ -126,7 +133,7 @@ class NotificatoreTelegram:
                 f"*Ora:* {istante}",
                 *_righe_ritardo(evento),
                 "",
-                str(evento["avviso_tecnico"]),
+                _letterale(evento["avviso_tecnico"]),
                 "",
                 "_Avviso tecnico, nessun incendio rilevato. "
                 "Finché il guasto persiste la sorveglianza è interrotta._",
@@ -135,7 +142,7 @@ class NotificatoreTelegram:
         if evento.get("prova"):
             return "\n".join([
                 "\u2705 *VESTA: MESSAGGIO DI PROVA*",
-                f"*Postazione:* {self.postazione}",
+                postazione,
                 f"*Ora:* {istante}",
                 "",
                 "_Verifica del canale Telegram, nessun incendio in corso._",
