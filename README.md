@@ -26,7 +26,9 @@ senza scheda grafica, senza servizi cloud e senza account.
 <p align="center">
   <img src="docs/schermate/sorveglianza.png" alt="La finestra di VESTA durante un'allerta" width="100%">
   <br>
-  <sub>Scena sintetica di dimostrazione, non un incendio reale.</sub>
+  <sub>VESTA su immagini d'archivio di un incendio reale (Boucher Hill, California, 10 giugno 2019): allerta 10 minuti dopo la comparsa del fumo. È una prova con la riproduzione accelerata e Telegram spento, non una sorveglianza dal vivo.</sub>
+  <br>
+  <sub>Data courtesy of HPWREN, University of California San Diego (<a href="https://www.hpwren.ucsd.edu/">hpwren.ucsd.edu</a>), <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. HPWREN data are not intended to be used as a decision-making tool, or as a replacement for such tools.</sub>
 </p>
 
 ## In numeri
