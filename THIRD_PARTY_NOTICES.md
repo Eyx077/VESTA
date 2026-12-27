@@ -10,10 +10,16 @@ testi completi stanno nella cartella `licenze`.
 |---|---|---|---|---|
 | Pesi `pyronear/yolo11s_rapid-raccoon_v8.1.0` ([scheda](https://huggingface.co/pyronear/yolo11s_rapid-raccoon_v8.1.0)) | rilevamento del fumo | AGPL-3.0 | compatibile | sì |
 | Dataset [`pyronear/pyro-sdis`](https://huggingface.co/datasets/pyronear/pyro-sdis) | addestramento dei pesi, fatto da Pyronear | Apache-2.0 | compatibile | no |
-| Sequenze FIgLib di [HPWREN / UC San Diego](https://www.hpwren.ucsd.edu/) | misure: nel repository solo i risultati numerici | uso con attribuzione | non ridistribuite | no |
+| Sequenze FIgLib di [HPWREN / UC San Diego](https://www.hpwren.ucsd.edu/) | misure; un fotogramma nella schermata del README | [CC BY-NC 4.0](https://www.hpwren.ucsd.edu/cc.html) | solo immagine di documentazione, fuori dal codice AGPL | no |
 | Telecamera pubblica [FireWeb](https://fireweb.cvt-aib.org/) | prova dal vivo: nessuna immagine nel repository | del gestore | non ridistribuita | no |
 
-Icone, logo e immagini in `docs/schermate` sono materiali del progetto.
+Icone, logo e immagini in `docs/schermate` sono materiali del progetto, tranne
+l'immagine della telecamera dentro `docs/schermate/sorveglianza.png`: Data
+courtesy of HPWREN, University of California San Diego
+(<https://www.hpwren.ucsd.edu/>), CC BY-NC 4.0. Sequenza
+`20190610_FIRE_bh-w-mobo-c` della raccolta FIgLib: Dewangan, A., et al. (2022),
+FIgLib & SmokeyNet, Remote Sensing 14(4), 1007. "HPWREN data are not intended to
+be used as a decision-making tool, or as a replacement for such tools."
 
 ## Librerie nel programma installato
 
