@@ -96,6 +96,20 @@ una: la scelta richiede le immagini della telecamera reale.
 Il criterio della luminosità, descritto sotto, è il tentativo di recuperarne una
 parte senza togliere il veto.
 
+**Gli otto che restano**, ripercorsi il 02/01/2027 fotogramma per fotogramma con
+le immagini:
+
+| dove si perde il fumo | incendi |
+|---|---|
+| il rilevatore lo vede, la persistenza conferma, la verifica temporale lo scarta | `mg-w`, `mlo-s`, `pi-e`, `bh-w` (a colori), `rm-s` (notte, bianco e nero) |
+| il rilevatore resta quasi sempre sotto 0,3 | `hp-w` (mai sopra 0,2), `mpo-w` (sopra 0,3 in 2 fotogrammi), `om-n` (bianco e nero) |
+
+La verifica risponde quasi sempre 0; solo su `pi-e` arriva a 0,498, contro una
+soglia di 0,55. Una verifica a risoluzione piena non serve: a 3072 px gli
+incendi rilevati scendono a 21 su 30, con una allerta prematura (1,2 falsi per
+telecamera-giorno sulle 19,7 ore senza incendi, fino a 5,8 al 95%) e `rm-e`
+perso (`misure/larghezza_3072_30.csv`).
+
 **Su un'immagine in bianco e nero la verifica temporale non rileva niente.** La
 maschera richiede un calo di saturazione, che senza colore non esiste
 (infrarosso, telecamere monocromatiche). `immagine_monocromatica()`
