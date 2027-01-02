@@ -96,6 +96,20 @@ una: la scelta richiede le immagini della telecamera reale.
 Il criterio della luminosità, descritto sotto, è il tentativo di recuperarne una
 parte senza togliere il veto.
 
+**Gli otto che restano**, ripercorsi il 02/01/2027 fotogramma per fotogramma con
+le immagini:
+
+| dove si perde il fumo | incendi |
+|---|---|
+| il rilevatore lo vede, la persistenza conferma, la verifica temporale lo scarta | `mg-w`, `mlo-s`, `pi-e`, `bh-w` (a colori), `rm-s` (notte, bianco e nero) |
+| il rilevatore resta quasi sempre sotto 0,3 | `hp-w` (mai sopra 0,2), `mpo-w` (sopra 0,3 in 2 fotogrammi), `om-n` (bianco e nero) |
+
+La verifica risponde quasi sempre 0; solo su `pi-e` arriva a 0,498, contro una
+soglia di 0,55. Una verifica a risoluzione piena non serve: a 3072 px gli
+incendi rilevati scendono a 21 su 30, con una allerta prematura (1,2 falsi per
+telecamera-giorno sulle 19,7 ore senza incendi, fino a 5,8 al 95%) e `rm-e`
+perso (`misure/larghezza_3072_30.csv`).
+
 **Su un'immagine in bianco e nero la verifica temporale non rileva niente.** La
 maschera richiede un calo di saturazione, che senza colore non esiste
 (infrarosso, telecamere monocromatiche). `immagine_monocromatica()`
@@ -204,10 +218,13 @@ spenti per impostazione predefinita** (30 sequenze, `misure/baseline_30.csv`
 contro `misure/tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
 allerte premature in entrambi i casi, ritardo censurato 20,3 contro 22,8 minuti,
 sette ritardi più brevi e sei più lunghi (`pi-s` e `lp-s` da 9-10 a 17 minuti). I
-tre recuperati sono sul fumo, controllati sulle immagini. Una spiegazione
-plausibile, non verificata: il buffer tiene **un solo riquadro per fotogramma**,
-il più sicuro, e i falsi positivi in più dei tasselli possono prenderne il posto
-al fumo. McNemar p = 0,25. Non c'è migrazione: `Config.salva()` scrive tutti i
+tre recuperati sono sul fumo, controllati sulle immagini. McNemar
+p = 0,25. La causa non è che il filtro guardasse solo il riquadro più sicuro di ogni
+fotogramma: da quando li valuta tutti, con i tasselli restano 19 incendi su 30,
+zero premature, ritardo censurato 22,7 minuti, e due ritardi si accorciano di 2 e
+1 minuti (`misure/tasselli_riquadri_multipli_30.csv`). Senza tasselli la stessa
+modifica non cambia nessuna delle 30 sequenze. La causa non è nota.
+Non c'è migrazione: `Config.salva()` scrive tutti i
 campi, quindi un `config.json` precedente ha `true` scritto e lo mantiene, e non
 si distingue da una scelta dell'utente. Per questo `avvertenze()` segnala i
 tasselli attivi, con i numeri.

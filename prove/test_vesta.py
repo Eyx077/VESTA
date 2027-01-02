@@ -128,6 +128,60 @@ def _persistenza():
     assert filtro.valuta(buffer2).confermato, "nessuna allerta su una zona persistente"
 
 
+def _scena_con_due_rilevamenti(minuti, disturbo, fumo, zone=None):
+    from datetime import datetime, timedelta
+    from vesta.temporale import PipelineTemporale, ZoneEscluse
+
+    def rilevamento(c, b):
+        return type("D", (), {"confidenza": c, "bbox": b, "classe": "smoke"})()
+
+    pipeline = PipelineTemporale(soglia_rilevamento=0.3, modo_verifica="disattivata",
+                                 zone_escluse=ZoneEscluse(zone))
+    frame = np.full((540, 960, 3), 120, np.uint8)
+    esiti = []
+    for i in range(minuti):
+        risultato = type("R", (), {"confidenza": 0.9, "rilevamenti": [
+            rilevamento(0.9, disturbo(i)), rilevamento(0.5, fumo(i))]})()
+        esiti.append(pipeline.elabora(datetime(2026, 1, 1, 12, i), frame, risultato))
+    return esiti
+
+
+def _fumo_che_cresce(i):
+    return (600, 200 - 8 * i, 650 + 8 * i, 260)
+
+
+@prova("rilevamenti multipli: un oggetto fermo più sicuro non nasconde il fumo altrove")
+def _oggetto_fermo_non_nasconde():
+    esiti = _scena_con_due_rilevamenti(5, lambda i: (40, 400, 70, 420), _fumo_che_cresce)
+    allerte = [e for e in esiti if e["allerta"]]
+    assert allerte, f"nessuna allerta: {[e['stato'] for e in esiti]}"
+    assert allerte[0]["bbox"][0] >= 590, f"allerta sull'oggetto fermo: {allerte[0]['bbox']}"
+    assert allerte[0]["confidenza_rilevatore"] == 0.5, allerte[0]["confidenza_rilevatore"]
+
+
+@prova("rilevamenti multipli: un falso positivo in zona esclusa non nasconde il fumo fuori")
+def _zona_esclusa_non_nasconde():
+    zona = [[(0.0, 0.6), (0.2, 0.6), (0.2, 1.0), (0.0, 1.0)]]
+    esiti = _scena_con_due_rilevamenti(5, lambda i: (40, 400, 70 + 4 * i, 430), _fumo_che_cresce, zona)
+    allerte = [e for e in esiti if e["allerta"]]
+    assert allerte, f"nessuna allerta: {[e['stato'] for e in esiti]}"
+    assert allerte[0]["bbox"][0] >= 590, f"allerta nella zona esclusa: {allerte[0]['bbox']}"
+
+
+@prova("rilevamenti multipli: il fumo accanto a un oggetto fermo genera l'allerta")
+def _fumo_accanto_a_oggetto_fermo():
+    esiti = _scena_con_due_rilevamenti(5, lambda i: (590, 240, 615, 262),
+                                       lambda i: (620, 200 - 8 * i, 660 + 8 * i, 260))
+    assert any(e["allerta"] for e in esiti), f"nessuna allerta: {[e['stato'] for e in esiti]}"
+
+
+@prova("rilevamenti multipli: due riquadri nello stesso fotogramma contano uno")
+def _due_riquadri_contano_uno():
+    esiti = _scena_con_due_rilevamenti(2, _fumo_che_cresce, lambda i: (660, 200, 700, 240))
+    assert not any(e["allerta"] for e in esiti), "allerta con due soli fotogrammi positivi"
+    assert esiti[-1]["conteggio"] == 2, esiti[-1]["conteggio"]
+
+
 @prova("bbox: esce nelle coordinate del fotogramma, non del buffer di analisi")
 def _bbox_coordinate():
     from datetime import datetime

@@ -65,6 +65,9 @@ class Campione:
     bbox: Optional[Tuple[int, int, int, int]] = None
     cella: Optional[Tuple[int, int]] = None
     etichetta: str = ""
+    # tutti i riquadri sopra soglia, dal più sicuro: fermarsi al primo lascia che
+    # un falso positivo fisso nasconda il fumo altrove
+    candidati: List[Tuple[float, Tuple[int, int, int, int], str]] = field(default_factory=list)
 
     @property
     def positivo(self) -> bool:
@@ -81,6 +84,7 @@ class EsitoPersistenza:
     minuti_dal_primo: float
     istanti: List[datetime] = field(default_factory=list)
     immobile: bool = False
+    ultima_confidenza: float = 0.0
 
     def descrizione(self) -> str:
         if self.cella is None:
@@ -124,16 +128,19 @@ class BufferTemporale:
         soglia_minima: float = 0.0,
     ) -> Campione:
         piccolo = self._riduci(frame)
-        conf, bbox, etichetta = self._estrai(risultato, frame.shape, piccolo.shape)
-        if conf < soglia_minima:
-            bbox, etichetta = None, ""
-        cella = self.cella_di(bbox, piccolo.shape) if bbox else None
-        campione = Campione(
-            istante=istante, frame=piccolo, confidenza=conf,
-            bbox=bbox, cella=cella, etichetta=etichetta,
-        )
+        conf = float(getattr(risultato, "confidenza", 0.0) or 0.0)
+        candidati = [c for c in self._estrai(risultato, frame.shape, piccolo.shape)
+                     if c[0] >= soglia_minima]
+        campione = Campione(istante=istante, frame=piccolo, confidenza=conf)
+        self.scegli(campione, candidati)
         self._campioni.append(campione)
         return campione
+
+    def scegli(self, campione: Campione, candidati) -> None:
+        campione.candidati = candidati
+        campione.bbox = candidati[0][1] if candidati else None
+        campione.cella = self.cella_di(campione.bbox, campione.frame.shape) if campione.bbox else None
+        campione.etichetta = candidati[0][2] if candidati else ""
 
     def _riduci(self, frame: "np.ndarray") -> "np.ndarray":
         h, w = frame.shape[:2]
@@ -143,21 +150,17 @@ class BufferTemporale:
         return cv2.resize(frame, (self.larghezza_analisi, max(1, int(round(h * scala)))))
 
     @staticmethod
-    def _estrai(risultato: Any, forma_orig, forma_ridotta) -> Tuple[float, Optional[Tuple[int, int, int, int]], str]:
-        if risultato is None:
-            return 0.0, None, ""
-        conf = float(getattr(risultato, "confidenza", 0.0) or 0.0)
-        rilevamenti = list(getattr(risultato, "rilevamenti", []) or [])
-        if not rilevamenti:
-            return conf, None, ""
-        migliore = max(rilevamenti, key=lambda r: float(getattr(r, "confidenza", 0.0) or 0.0))
-        bbox = getattr(migliore, "bbox", None)
-        etichetta = str(getattr(migliore, "classe", "") or "")
-        if bbox is None:
-            return conf, None, etichetta
+    def _estrai(risultato: Any, forma_orig, forma_ridotta) -> List[Tuple[float, Tuple[int, int, int, int], str]]:
         scala = forma_ridotta[1] / float(forma_orig[1])
-        x1, y1, x2, y2 = (int(round(v * scala)) for v in bbox)
-        return conf, (x1, y1, x2, y2), etichetta
+        candidati = []
+        for r in (getattr(risultato, "rilevamenti", []) or []):
+            bbox = getattr(r, "bbox", None)
+            if bbox is None:
+                continue
+            candidati.append((float(getattr(r, "confidenza", 0.0) or 0.0),
+                              tuple(int(round(v * scala)) for v in bbox),
+                              str(getattr(r, "classe", "") or "")))
+        return sorted(candidati, key=lambda c: c[0], reverse=True)
 
 
     def __len__(self) -> int:
@@ -237,34 +240,42 @@ class FiltroPersistenza:
         self.raggio = raggio
 
     def valuta(self, buffer: BufferTemporale) -> EsitoPersistenza:
-        campioni = [c for c in buffer.in_finestra(self.n) if c.positivo]
-        if not campioni:
-            return EsitoPersistenza(False, 0, self.k, None, None, 0.0)
+        return self.valuta_zone(buffer)[0]
 
-        gruppi: List[List[Campione]] = []
-        for c in campioni:
-            for g in gruppi:
-                if _celle_vicine(c.cella, g[0].cella, self.raggio):
-                    g.append(c)
-                    break
-            else:
-                gruppi.append([c])
+    def valuta_zone(self, buffer: BufferTemporale) -> List[EsitoPersistenza]:
+        """Un esito per zona: prima quelle confermate e non ferme, poi le più frequenti."""
+        gruppi: List[List[Tuple[datetime, float, Tuple[int, int, int, int], Tuple[int, int]]]] = []
+        for c in buffer.in_finestra(self.n):
+            for conf, bbox, _ in c.candidati:
+                cella = buffer.cella_di(bbox, c.frame.shape)
+                for g in gruppi:
+                    # un riquadro per fotogramma: il secondo nella stessa zona apre
+                    # un'altra zona, e così il fumo accanto a un oggetto fermo conta
+                    if g[-1][0] != c.istante and _celle_vicine(cella, g[0][3], self.raggio):
+                        g.append((c.istante, conf, bbox, cella))
+                        break
+                else:
+                    gruppi.append([(c.istante, conf, bbox, cella)])
 
-        migliore = max(gruppi, key=len)
-        conteggio = len(migliore)
-        istanti = [c.istante for c in migliore]
-        durata = (istanti[-1] - istanti[0]).total_seconds() / 60.0
-        unione = _unione_bbox([c.bbox for c in migliore])
-        return EsitoPersistenza(
-            immobile=conteggio >= self.k and _immobile([c.bbox for c in migliore]),
-            confermato=conteggio >= self.k,
-            conteggio=conteggio,
-            richiesti=self.k,
-            cella=migliore[0].cella,
-            bbox_unione=unione,
-            minuti_dal_primo=durata,
-            istanti=istanti,
-        )
+        if not gruppi:
+            return [EsitoPersistenza(False, 0, self.k, None, None, 0.0)]
+
+        esiti = []
+        for g in gruppi:
+            istanti = [m[0] for m in g]
+            riquadri = [m[2] for m in g]
+            esiti.append(EsitoPersistenza(
+                immobile=len(g) >= self.k and _immobile(riquadri),
+                confermato=len(g) >= self.k,
+                conteggio=len(g),
+                richiesti=self.k,
+                cella=g[0][3],
+                bbox_unione=_unione_bbox(riquadri),
+                minuti_dal_primo=(istanti[-1] - istanti[0]).total_seconds() / 60.0,
+                istanti=istanti,
+                ultima_confidenza=g[-1][1],
+            ))
+        return sorted(esiti, key=lambda e: (not (e.confermato and not e.immobile), -e.conteggio))
 
 
 def _unione_bbox(boxes: Sequence[Tuple[int, int, int, int]]) -> Optional[Tuple[int, int, int, int]]:
@@ -639,13 +650,19 @@ class PipelineTemporale:
         self.monocromatica = immagine_monocromatica(campione.frame)
         forma = frame.shape
 
-        if campione.bbox and self.zone_escluse.contiene(campione.bbox, campione.frame.shape):
-            campione.bbox, campione.cella = None, None
-            self._conferme_consecutive = 0
-            self._conferme_criterio_luminosita = 0
-            return self._esito("zona_esclusa", campione, forma_piena=forma)
+        if campione.candidati:
+            fuori = [c for c in campione.candidati
+                     if not self.zone_escluse.contiene(c[1], campione.frame.shape)]
+            if len(fuori) < len(campione.candidati):
+                self.buffer.scegli(campione, fuori)
+                if not fuori:
+                    self._conferme_consecutive = 0
+                    self._conferme_criterio_luminosita = 0
+                    return self._esito("zona_esclusa", campione, forma_piena=forma)
+                campione.confidenza = fuori[0][0]
 
-        persistenza = self.filtro.valuta(self.buffer)
+        zone = self.filtro.valuta_zone(self.buffer)
+        persistenza = zone[0]
         if persistenza.immobile:
             self._conferme_consecutive = 0
             self._conferme_criterio_luminosita = 0
@@ -666,7 +683,13 @@ class PipelineTemporale:
             return self._esito("allerta_senza_verifica", campione, forma_piena=forma,
                                persistenza=persistenza, allerta=True)
 
-        temporale = self.verificatore.verifica(self.buffer, roi=persistenza.bbox_unione)
+        # la zona più frequente può essere respinta dalla verifica mentre il fumo
+        # è in un'altra
+        verificate = [(p, self.verificatore.verifica(self.buffer, roi=p.bbox_unione))
+                      for p in zone if p.confermato and not p.immobile]
+        persistenza, temporale = (
+            next((v for v in verificate if v[1].punteggio >= self.soglia_verifica), None)
+            or next((v for v in verificate if not v[1].statico), verificate[0]))
         if temporale.punteggio >= self.soglia_verifica:
             return self._esito("allerta", campione, forma_piena=forma,
                                persistenza=persistenza, temporale=temporale,
@@ -715,6 +738,11 @@ class PipelineTemporale:
     def _esito(self, stato, campione, *, forma_piena, persistenza=None,
                temporale=None, allerta=False, verifica_concorde=False) -> Dict[str, Any]:
         bbox = (persistenza.bbox_unione if persistenza else None) or campione.bbox
+        confidenza = campione.confidenza
+        # con più riquadri la confidenza è quella della zona segnalata, non del
+        # più sicuro del fotogramma
+        if persistenza and campione.candidati:
+            confidenza = persistenza.ultima_confidenza
         bbox = _scala_bbox(bbox, campione.frame.shape[1], forma_piena[1])
         larghezza = forma_piena[1]
         azimut = azimut_da_x((bbox[0] + bbox[2]) / 2.0, larghezza,
@@ -728,7 +756,7 @@ class PipelineTemporale:
             "stato": stato,
             "allerta": allerta,
             "istante": campione.istante,
-            "confidenza_rilevatore": campione.confidenza,
+            "confidenza_rilevatore": confidenza,
             "bbox": bbox,
             "azimut": round(azimut, 1) if azimut is not None else None,
             "azimut_min": settore[0] if settore else None,
