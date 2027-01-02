@@ -204,10 +204,13 @@ spenti per impostazione predefinita** (30 sequenze, `misure/baseline_30.csv`
 contro `misure/tasselli_30.csv`): senza tasselli 22 incendi su 30 contro 19, zero
 allerte premature in entrambi i casi, ritardo censurato 20,3 contro 22,8 minuti,
 sette ritardi più brevi e sei più lunghi (`pi-s` e `lp-s` da 9-10 a 17 minuti). I
-tre recuperati sono sul fumo, controllati sulle immagini. Una spiegazione
-plausibile, non verificata: il buffer tiene **un solo riquadro per fotogramma**,
-il più sicuro, e i falsi positivi in più dei tasselli possono prenderne il posto
-al fumo. McNemar p = 0,25. Non c'è migrazione: `Config.salva()` scrive tutti i
+tre recuperati sono sul fumo, controllati sulle immagini. McNemar
+p = 0,25. La causa non è che il filtro guardasse solo il riquadro più sicuro di ogni
+fotogramma: da quando li valuta tutti, con i tasselli restano 19 incendi su 30,
+zero premature, ritardo censurato 22,7 minuti, e due ritardi si accorciano di 2 e
+1 minuti (`misure/tasselli_riquadri_multipli_30.csv`). Senza tasselli la stessa
+modifica non cambia nessuna delle 30 sequenze. La causa non è nota.
+Non c'è migrazione: `Config.salva()` scrive tutti i
 campi, quindi un `config.json` precedente ha `true` scritto e lo mantiene, e non
 si distingue da una scelta dell'utente. Per questo `avvertenze()` segnala i
 tasselli attivi, con i numeri.
